@@ -1,0 +1,387 @@
+// Inimigos: modelos, inteligência (máquina de estados), projéteis e orbes.
+//
+// Como a IA pensa:
+//  - "pensar" (decidir o que fazer) roda ~8 vezes por segundo, em horários espalhados;
+//  - "mover" roda todo quadro, seguindo o objetivo escolhido;
+//  - fichas de ataque: só alguns corpo a corpo atacam ao mesmo tempo, o resto cerca e espera;
+//  - perigo: inimigos fogem de meteoros, tempestades e tornados (cada tipo reage diferente).
+import * as THREE from 'three';
+import { Q } from '../config.js';
+import { S, player, stats, mods } from '../state.js';
+import { V, rand, rv, clamp, distXZ, prune, pick } from '../core/util.js';
+import { scene, camera } from '../core/engine.js';
+import { M, boxGeo } from '../core/materials.js';
+import { rockGeo } from '../world/vegetation.js';
+import { sound } from '../core/audio.js';
+import { glow, dust, sparks, fire, FIRE0, FIRE1 } from '../fx/particles.js';
+import { flagAt } from '../world/terrain.js';
+import { F_WATER, F_BUILD, EDGE } from '../world/mapdata.js';
+import { groundY } from '../world/buildings.js';
+import { near, pushOut } from '../world/things.js';
+import { sheep } from '../world/life.js';
+import { dangers } from '../magic/spells.js';
+import { damagePlayer } from '../player.js';
+import { battle, tokens } from './battle.js';
+import { popNumber } from '../ui/hud.js';
+
+export const enemies = [], orbs = [], shots = [], corpses = [];
+const sphereG = new THREE.SphereGeometry(1, 20, 14);
+const bone = new THREE.MeshStandardMaterial({ color: '#d9d2bf', roughness: .7 });
+const robe = new THREE.MeshStandardMaterial({ color: '#2f5a3a', roughness: .9 });
+
+const TYPES = {
+  knight: { hp: 3, speed: 3.4, dmg: 10, reach: 1.9, cd: 1.1, points: 10, role: 'melee', dodge: .6, height: 2.3, radius: .45 },
+  golem: { hp: 14, speed: 2.1, dmg: 25, reach: 3.2, cd: 1.8, points: 50, role: 'melee', dodge: .15, height: 4.6, radius: 1.4 },
+  wisp: { hp: 1, speed: 7, dmg: 12, reach: 1.6, cd: 0, points: 15, role: 'kamikaze', dodge: .3, height: 2.2, radius: .6, fly: true },
+  archer: { hp: 2, speed: 3.8, dmg: 8, reach: 30, cd: 2.2, points: 20, role: 'ranged', dodge: .9, height: 2.1, radius: .42 },
+  shaman: { hp: 4, speed: 3, dmg: 12, reach: 34, cd: 2.8, points: 30, role: 'support', dodge: .8, height: 2.2, radius: .5 },
+  boss: { hp: 140, speed: 2.4, dmg: 30, reach: 5.5, cd: 2.4, points: 500, role: 'boss', dodge: 0, height: 11, radius: 3.4 }
+};
+
+function model(type) {
+  const g = new THREE.Group(), mats = [];
+  const own = m => { const c = m.clone(); mats.push(c); return c; };
+  const part = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !!Q.shadow; parent.add(m); return m; };
+  const pivot = (x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); g.add(p); return p; };
+  let legs = [], arms = [];
+  if (type === 'knight') {
+    const armor = own(M.armor), cloth = own(M.tabard);
+    legs = [pivot(-.15, 1, 0), pivot(.15, 1, 0)]; arms = [pivot(-.4, 1.68, 0), pivot(.4, 1.68, 0)];
+    for (const L of legs) { part(boxGeo(.2, .95, .24), armor, 0, -.47, 0, L); part(boxGeo(.22, .12, .36), armor, 0, -.95, .06, L); }
+    part(boxGeo(.56, .72, .34), armor, 0, 1.38, 0); part(boxGeo(.6, .55, .37), cloth, 0, 1.24, 0);
+    part(new THREE.CylinderGeometry(.21, .23, .42, 10), armor, 0, 1.98, 0);
+    part(boxGeo(.28, .05, .03), M.eye, 0, 2.0, .22); part(boxGeo(.05, .22, .34), cloth, 0, 2.26, 0);
+    for (const s of [-1, 1]) part(sphereG, armor, s * .36, 1.72, 0).scale.set(.17, .13, .17);
+    for (const A of arms) part(boxGeo(.16, .66, .18), armor, 0, -.33, 0, A);
+    part(boxGeo(.06, .015, 1.1), M.steel, 0, -.66, .52, arms[1]); part(boxGeo(.3, .04, .05), M.gold, 0, -.66, -.02, arms[1]);
+    part(boxGeo(.08, .7, .55), cloth, -.12, -.42, .12, arms[0]); // escudo
+  } else if (type === 'golem' || type === 'boss') {
+    const rock = own(M.golem), s = type === 'boss' ? 2.4 : 1;
+    legs = [pivot(-.6 * s, 1.5 * s, 0), pivot(.6 * s, 1.5 * s, 0)]; arms = [pivot(-1.35 * s, 3.3 * s, 0), pivot(1.35 * s, 3.3 * s, 0)];
+    for (const L of legs) part(rockGeo, rock, 0, -.8 * s, 0, L).scale.set(.55 * s, .85 * s, .6 * s);
+    part(rockGeo, rock, 0, 2.7 * s, 0).scale.set(1.3 * s, 1.25 * s, .95 * s);
+    part(rockGeo, rock, 0, 4.1 * s, .2 * s).scale.set(.55 * s, .5 * s, .5 * s);
+    for (const x of [-1, 1]) part(boxGeo(.15 * s, .08 * s, .05 * s), M.eye, x * .2 * s, 4.15 * s, .66 * s);
+    for (const A of arms) { part(rockGeo, rock, 0, -.9 * s, 0, A).scale.set(.45 * s, 1 * s, .45 * s); part(rockGeo, rock, 0, -2.1 * s, .1 * s, A).scale.set(.6 * s, .55 * s, .6 * s); }
+    if (type === 'boss') for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; part(new THREE.ConeGeometry(.3, 1.6, 6), M.eye, Math.cos(a) * 1.1, 4.65 * s, .2 * s + Math.sin(a) * 1.1); }
+  } else if (type === 'archer') {
+    const b = own(bone);
+    legs = [pivot(-.13, .95, 0), pivot(.13, .95, 0)]; arms = [pivot(-.32, 1.6, 0), pivot(.32, 1.6, 0)];
+    for (const L of legs) part(boxGeo(.09, .95, .09), b, 0, -.47, 0, L);
+    part(boxGeo(.36, .6, .18), b, 0, 1.32, 0); part(boxGeo(.4, .5, .22), own(M.hide), 0, 1.25, -.02);
+    part(sphereG, b, 0, 1.88, 0).scale.set(.18, .2, .18);
+    for (const x of [-1, 1]) part(sphereG, M.eye, x * .07, 1.9, .15).scale.setScalar(.035);
+    for (const A of arms) part(boxGeo(.07, .62, .07), b, 0, -.31, 0, A);
+    part(new THREE.TorusGeometry(.5, .025, 4, 16, Math.PI), M.wood, 0, -.6, .1, arms[0]).rotation.set(0, Math.PI / 2, Math.PI / 2);
+  } else if (type === 'shaman') {
+    const r = own(robe);
+    part(new THREE.ConeGeometry(.55, 1.7, 10), r, 0, .85, 0);
+    part(sphereG, own(M.hide), 0, 1.85, 0).scale.set(.2, .22, .2);
+    part(boxGeo(.36, .42, .06), M.gold, 0, 1.86, .17);
+    for (const x of [-1, 1]) part(sphereG, M.eye, x * .08, 1.9, .21).scale.setScalar(.035);
+    arms = [pivot(-.3, 1.55, 0), pivot(.3, 1.55, 0)];
+    for (const A of arms) part(boxGeo(.12, .6, .12), r, 0, -.3, 0, A);
+    part(new THREE.CylinderGeometry(.03, .03, 2.2, 5), M.wood, 0, -.3, .2, arms[1]);
+    part(sphereG, new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 4, 1.5) }), 0, .8, .2, arms[1]).scale.setScalar(.14);
+  } else { // espectro
+    const cloak = own(M.cloak);
+    part(new THREE.ConeGeometry(.7, 2, 12, 1, true), cloak, 0, 0, 0).rotation.x = Math.PI;
+    part(sphereG, cloak, 0, 1.05, 0).scale.setScalar(.38);
+    part(sphereG, M.core, 0, .55, .1).scale.setScalar(.22);
+    for (const x of [-1, 1]) part(sphereG, M.eye, x * .12, 1.08, .32).scale.setScalar(.05);
+  }
+  return { g, legs, arms, mats };
+}
+
+export function spawnEnemy(type, at) {
+  for (let tries = 0; tries < 25; tries++) {
+    const a = rand(0, 7), d = type === 'boss' ? 90 : rand(110, 170);
+    const x = at ? at.x : clamp(player.x + Math.cos(a) * d, -EDGE, EDGE), z = at ? at.z : clamp(player.z + Math.sin(a) * d, -EDGE, EDGE);
+    if (!at && flagAt(x, z) & (F_WATER | F_BUILD)) continue;
+    const T = TYPES[type];
+    const e = { type, ...T, ...model(type), alive: true, maxHp: T.hp, vel: V(), knock: V(), mv: V(), goal: V(x, 0, z), state: 'approach',
+      stun: 0, frozen: 0, chill: 0, air: false, held: false, phase: rand(0, 7), cdT: rand(.5, 1.5), swing: 0, hit: false, flash: 0,
+      think: rand(0, .12), slot: rand(0, Math.PI * 2), strafe: Math.random() < .5 ? 1 : -1, fear: 0, special: rand(3, 6), summon: 12, enraged: false };
+    if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
+    e.pos = e.g.position; e.pos.set(x, groundY(x, z), z);
+    scene.add(e.g); enemies.push(e);
+    dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
+    return e;
+  }
+}
+
+export function damageEnemy(e, dmg, from, knock = 0, area = false) {
+  if (!e.alive) return;
+  // cavaleiro com escudo: bloqueia parte do dano que vem de frente (menos de área)
+  if (e.type === 'knight' && !area && e.swing <= 0) {
+    const toSrc = Math.atan2(from.x - e.pos.x, from.z - e.pos.z), diff = Math.abs(((toSrc - e.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (diff < 1) { dmg *= .4; sparks(e.pos.clone().add(V(0, 1.4, 0)), 6, [5, 4, 2], 4); }
+  }
+  if (e.frozen > 0) dmg *= 2; // congelado quebra fácil
+  e.hp -= dmg; e.flash = 1;
+  if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, e.frozen > 0 ? '#9be7ff' : '#ffd36b');
+  const dir = V(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
+  e.knock.addScaledVector(dir, knock / (e.type === 'golem' ? 3 : e.type === 'boss' ? 10 : 1));
+  if (knock) e.stun = Math.max(e.stun, .3);
+  e.fear += dmg / e.maxHp;
+  if (e.hp <= 0) killEnemy(e, from, knock + 6); else if (dmg >= .5) sound.hit();
+}
+export function killEnemy(e, from, force, silentBody = false) {
+  if (!e.alive) return;
+  e.alive = false; e.held = false;
+  const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++;
+  if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
+  tokens.delete(e);
+  sound.die(e.pos);
+  if (e.type === 'boss') { S.hitStop = .6; S.screenFlash = .8; for (let i = 0; i < 6; i++) dropOrb(e.pos.clone().add(V(rv(4), 2, rv(4))), i % 2 ? 'hp' : 'mp'); }
+  else if (Math.random() < .55) dropOrb(e.pos.clone().add(V(0, 1, 0)), Math.random() < .3 ? 'hp' : 'mp');
+  if (combo >= 3) S.hitStop = Math.max(S.hitStop, .08);
+  // os vizinhos ficam com medo
+  for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
+  if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }
+  if (silentBody) { e.gone = true; return; }
+  const dir = V(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
+  corpses.push({ e, v: dir.multiplyScalar(force * (e.type === 'golem' ? .3 : e.type === 'boss' ? .05 : 1)).add(V(0, force * .5, 0)), spin: V(rv(4), rv(2), rv(4)), life: 4 });
+  if (e.fly) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, 0, 0, 0, .5, 4, 8, [3, 1.2, 6], [.5, .2, 1], 1, 0, 0);
+}
+export function hurtArea(p, r, dmg, knock, area = true) {
+  for (const e of enemies) if (e.alive && !e.held && distXZ(e.pos, p) < r + e.radius) damageEnemy(e, dmg, p, knock, area);
+  for (const s of sheep) if (s.alive && distXZ(s.pos, p) < r * .7) {
+    s.alive = false;
+    corpses.push({ e: { g: s.g, pos: s.pos, mats: [], sheep: true }, v: V(s.pos.x - p.x, 0, s.pos.z - p.z).normalize().multiplyScalar(knock).add(V(0, knock * .6, 0)), spin: V(rv(5), rv(3), rv(5)), life: 4 });
+  }
+}
+const orbGeo = new THREE.IcosahedronGeometry(.35, 2);
+export function dropOrb(p, kind) {
+  const m = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: kind === 'hp' ? new THREE.Color(1, 5, 1.5) : new THREE.Color(1, 2.5, 6) }));
+  m.position.copy(p); scene.add(m); orbs.push({ m, kind, life: 30, t: rand(0, 7) });
+}
+
+// ---------- projéteis inimigos ----------
+const arrowGeo = boxGeo(.05, .05, 1.1, 1), fireGeo = new THREE.IcosahedronGeometry(.45, 1);
+const fireMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.4, .3) });
+function shoot(e, kind) {
+  const from = e.pos.clone().add(V(0, e.type === 'boss' ? 8 : 1.5, 0));
+  const speed = kind === 'arrow' ? 42 : kind === 'rock' ? 26 : 17;
+  // mira com previsão: calcula onde o jogador vai estar quando o tiro chegar
+  const to = V(player.x, camera.position.y - .5, player.z), t = from.distanceTo(to) / speed;
+  if (kind !== 'fire') { to.x += player.vx * t * .8; to.z += player.vz * t * .8; }
+  const vel = to.sub(from).normalize().multiplyScalar(speed);
+  if (kind !== 'fire') vel.y += 9.8 * t * .5 * (kind === 'rock' ? 1.6 : .35); // compensa a gravidade
+  const mesh = new THREE.Mesh(kind === 'arrow' ? arrowGeo : kind === 'rock' ? rockGeo : fireGeo, kind === 'arrow' ? M.wood : kind === 'rock' ? M.golem : fireMat);
+  if (kind === 'rock') mesh.scale.setScalar(1.4);
+  mesh.position.copy(from); scene.add(mesh);
+  shots.push({ mesh, vel, kind, dmg: e.dmg, src: e, friendly: false, life: 6 });
+  sound.shoot(kind, e.pos);
+}
+function updateShots(dt) {
+  for (const s of shots) {
+    s.life -= dt;
+    if (s.kind === 'fire' && !s.friendly) { // bola de fogo persegue um pouco
+      const want = V(player.x, camera.position.y - .5, player.z).sub(s.mesh.position).normalize().multiplyScalar(s.vel.length());
+      s.vel.lerp(want, dt * .8);
+      fire(s.mesh.position, 1, .2, .5, 1.2, .4);
+    } else s.vel.y -= (s.kind === 'rock' ? 9.8 * 1.6 : 9.8 * .35) * dt;
+    s.mesh.position.addScaledVector(s.vel, dt);
+    if (s.kind === 'arrow') s.mesh.lookAt(s.mesh.position.clone().add(s.vel));
+    else s.mesh.rotation.x += dt * 6;
+    const p = s.mesh.position;
+    if (!s.friendly) {
+      const dp = Math.hypot(p.x - player.x, p.z - player.z), dy = Math.abs(p.y - (camera.position.y - .6));
+      if (stats.shield && dp < 3.3 && dy < 3.3) { // escudo devolve o tiro
+        s.friendly = true; s.dmg *= 2 * mods.reflect;
+        const src = s.src?.alive ? s.src.pos.clone().add(V(0, 1.2, 0)) : p.clone().add(s.vel.clone().negate());
+        s.vel = src.sub(p).normalize().multiplyScalar(s.vel.length() * 1.2);
+        stats.blockT = .25; sound.block(); sparks(p, 12, [5, 4, 1.5], 6); continue;
+      }
+      if (dp < .9 && dy < 1.2) { s.life = 0; damagePlayer(s.dmg, s.src); }
+    } else for (const e of enemies) if (e.alive && distXZ(e.pos, p) < e.radius + 1 && Math.abs(p.y - e.pos.y - e.height / 2) < e.height) { s.life = 0; damageEnemy(e, s.dmg, p, 6); break; }
+    if (p.y < groundY(p.x, p.z) || near(p.x, p.z, 1).some(t => t.solid && !t.dead && distXZ(t.pos, p) < t.radius && p.y < t.pos.y + t.height)) {
+      s.life = 0;
+      if (s.kind !== 'arrow') { dust(p, 6, 1, 2); if (s.kind === 'fire') fire(p, 8, .5, 3, 1.5); }
+    }
+    if (s.life <= 0) scene.remove(s.mesh);
+  }
+  prune(shots, s => s.life > 0);
+}
+
+// ---------- decisão (roda ~8x por segundo para cada inimigo) ----------
+function think(e) {
+  const dx = player.x - e.pos.x, dz = player.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+  // 1) perigo à vista? quem é esperto foge
+  for (const z of dangers) {
+    const dd = Math.hypot(e.pos.x - z.x, e.pos.z - z.z);
+    if (dd < z.r + e.radius && Math.random() < e.dodge) {
+      const k = (z.r - dd + 5) / (dd || 1);
+      e.state = 'dodge'; e.goal.set(e.pos.x + (e.pos.x - z.x) * k, 0, e.pos.z + (e.pos.z - z.z) * k); e.dodgeT = 1; return;
+    }
+  }
+  if (e.state === 'dodge' && (e.dodgeT -= .12) > 0) return;
+  // 2) moral: machucado e assustado, foge
+  if (e.role !== 'boss' && e.role !== 'kamikaze' && e.hp / e.maxHp < .35 && e.fear > .8) { e.state = 'flee'; e.goal.set(e.pos.x - dx / d * 30, 0, e.pos.z - dz / d * 30); tokens.delete(e); return; }
+  e.fear = Math.max(0, e.fear - .02);
+  const toward = (r, ang = 0) => { const a = Math.atan2(-dx, -dz) + ang; e.goal.set(player.x + Math.sin(a) * r, 0, player.z + Math.cos(a) * r); };
+  if (e.role === 'melee' || e.role === 'boss') {
+    // fichas de ataque: poucos atacam de cada vez, os outros cercam
+    const maxTok = 2 + Math.floor(battle.wave / 3);
+    if (!tokens.has(e) && d < 16 && (tokens.size < maxTok || e.role === 'boss')) tokens.add(e);
+    if (tokens.has(e)) {
+      e.state = d < e.reach + .5 ? 'attack' : 'approach';
+      const slotA = e.slot; e.goal.set(player.x + Math.cos(slotA) * e.reach * .7, 0, player.z + Math.sin(slotA) * e.reach * .7);
+      if (e.type === 'golem' && d > 9 && d < 22 && e.special <= 0) { e.state = 'charge'; e.chargeT = 1.3; e.chargeDir = V(dx / d, 0, dz / d); e.special = rand(6, 9); sound.roar(e.pos); }
+    } else { e.state = 'circle'; e.slot += .15 * e.strafe; e.goal.set(player.x + Math.cos(e.slot) * 8, 0, player.z + Math.sin(e.slot) * 8); }
+  } else if (e.role === 'ranged') {
+    // arqueiro: fica entre 16 e 28 m, anda de lado e troca de direção às vezes
+    if (Math.random() < .08) e.strafe *= -1;
+    if (d < 14) toward(24, e.strafe * .3); else if (d > 30) toward(22); else toward(Math.min(d, 26), e.strafe * .45);
+    e.state = d < 32 ? 'shoot' : 'approach';
+  } else if (e.role === 'support') {
+    // xamã: cura aliados feridos; se não houver, lança fogo de longe
+    const hurt = enemies.find(o => o.alive && o !== e && o.hp < o.maxHp && distXZ(o.pos, e.pos) < 16);
+    e.healTarget = hurt;
+    if (d < 20) toward(32, e.strafe * .3); else toward(Math.min(d, 30), e.strafe * .4);
+    e.state = 'cast';
+  } else { // espectro: zigue-zague até o jogador
+    const side = Math.sin(performance.now() / 300 + e.phase) * 5;
+    e.goal.set(player.x + -dz / d * side, 0, player.z + dx / d * side); e.state = 'approach';
+  }
+}
+
+// desvio de obstáculos: testa frente, diagonais e lados e pega o caminho livre
+const probeDirs = [0, .6, -.6, 1.2, -1.2, 1.8, -1.8];
+function steer(e, dir) {
+  if (e.fly) return dir;
+  for (const a of probeDirs) {
+    const c = Math.cos(a), s = Math.sin(a), x = dir.x * c - dir.z * s, z = dir.x * s + dir.z * c;
+    const px = e.pos.x + x * (e.radius + 2.2), pz = e.pos.z + z * (e.radius + 2.2);
+    if (!(flagAt(px, pz) & F_BUILD) && !near(px, pz, 1).some(t => t.solid && !t.dead && distXZ(t.pos, { x: px, z: pz }) < (t.box ? 0 : t.radius + e.radius))) return V(x, 0, z);
+  }
+  return dir;
+}
+
+export function updateEnemies(dt, now) {
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    e.flash = Math.max(0, e.flash - dt * 4); e.cdT -= dt; e.special -= dt;
+    for (const m of e.mats) m.emissive?.setRGB(e.flash * 3 + (e.frozen > 0 ? .2 : 0), e.flash * .3 + (e.frozen > 0 ? .5 : 0), e.flash * .2 + (e.frozen > 0 ? .8 : 0));
+    if (e.held) continue; // na telecinese: quem manda é o jogador
+    const gy = groundY(e.pos.x, e.pos.z);
+    if (e.air) { // arremessado ou no tornado
+      e.vel.y -= 20 * dt; e.pos.addScaledVector(e.vel, dt); e.g.rotation.x += dt * 4;
+      if (e.pos.y <= gy) {
+        const impact = e.vel.length();
+        e.pos.y = gy; e.air = false; e.g.rotation.x = 0; e.stun = .8; dust(e.pos, 5, 1.5, 2);
+        if (impact > 10) damageEnemy(e, (impact - 8) * (e.thrown ? .4 : .15) * mods.dmg, e.pos.clone().sub(e.vel), 0, true);
+        if (e.thrown) { hurtArea(e.pos, 3, 2 * mods.dmg, 10); e.thrown = false; }
+        e.vel.set(0, 0, 0);
+      }
+      continue;
+    }
+    if (e.frozen > 0) { e.frozen -= dt; if (e.frozen <= 0 && e.shell) { e.g.remove(e.shell); e.shell = null; } e.pos.y = gy; continue; }
+    if ((e.think -= dt) <= 0) { e.think = .12 + rand(0, .04); think(e); }
+    e.stun -= dt; e.knock.multiplyScalar(Math.pow(.04, dt));
+    const dx = player.x - e.pos.x, dz = player.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+    let speed = e.stun > 0 ? 0 : e.speed * (1 - Math.min(.7, (e.chill || 0) * .7)) * (e.enraged ? 1.35 : 1);
+    if (e.state === 'dodge') speed *= 1.5; else if (e.state === 'flee') speed *= 1.2; else if (e.state === 'circle') speed *= .7;
+    let want;
+    if (e.state === 'charge') { // golem: investida em linha reta
+      e.chargeT -= dt; want = e.chargeDir; speed = e.speed * 3;
+      if (Math.random() < .5) dust(e.pos, 1, 1, 2);
+      if (d < e.reach + .5) { damagePlayer(e.dmg * .8, e); e.chargeT = 0; S.shake = 1.2; player.pushX = dx / d * 14; player.pushZ = dz / d * 14; }
+      if (e.chargeT <= 0) e.state = 'approach';
+    } else {
+      const gx = e.goal.x - e.pos.x, gz = e.goal.z - e.pos.z, gd = Math.hypot(gx, gz);
+      want = gd > .6 ? steer(e, V(gx / gd, 0, gz / gd)) : V();
+      if (gd < .6) speed = 0;
+    }
+    e.mv.lerp(want.multiplyScalar(speed), 1 - Math.pow(.02, dt)); // aceleração suave
+    e.pos.x += (e.mv.x + e.knock.x) * dt; e.pos.z += (e.mv.z + e.knock.z) * dt;
+    for (const o of enemies) if (o !== e && o.alive && !o.held) { // não se amontoam
+      const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz), min = e.radius + o.radius;
+      if (od < min && od > 0) { e.pos.x += ox / od * (min - od) * .5; e.pos.z += oz / od * (min - od) * .5; }
+    }
+    if (!e.fly) pushOut(e.pos, e.radius);
+    e.pos.x = clamp(e.pos.x, -EDGE, EDGE); e.pos.z = clamp(e.pos.z, -EDGE, EDGE);
+    e.pos.y = groundY(e.pos.x, e.pos.z) + (e.fly ? 1.6 + Math.sin(now / 300 + e.phase) * .4 : 0);
+    // vira suavemente para onde anda (ou para o jogador quando ataca)
+    const face = e.state === 'flee' || e.state === 'dodge' ? Math.atan2(e.mv.x, e.mv.z) : Math.atan2(dx, dz);
+    let diff = face - e.g.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); e.g.rotation.y += diff * Math.min(1, dt * 8);
+    // animação de caminhada
+    const moving = e.mv.length() / Math.max(.1, e.speed);
+    e.phase += dt * 7 * Math.min(1.5, moving);
+    const sw = Math.sin(e.phase) * .7 * Math.min(1, moving);
+    if (e.legs.length) { e.legs[0].rotation.x = sw; e.legs[1].rotation.x = -sw; }
+    if (e.arms.length && e.swing <= 0) { e.arms[0].rotation.x = -sw * .7; e.arms[1].rotation.x = sw * .7; }
+    // ataques
+    if (e.swing > 0) {
+      e.swing -= dt; const t = 1 - e.swing / e.swingT;
+      e.arms[1] && (e.arms[1].rotation.x = -Math.sin(t * Math.PI) * 2);
+      if (e.type === 'boss' && e.arms[0]) e.arms[0].rotation.x = -Math.sin(t * Math.PI) * 2;
+      if (!e.hit && t > .55) {
+        e.hit = true;
+        if (e.type === 'boss') { bossSlam(e); }
+        else if (d < e.reach + .8) damagePlayer(e.dmg, e);
+      }
+    } else if (e.cdT <= 0 && e.stun <= 0) {
+      if ((e.state === 'attack' || e.role === 'boss') && d < e.reach) { e.cdT = e.cd; e.swingT = e.type === 'boss' ? 1.1 : .45; e.swing = e.swingT; e.hit = false; if (e.type === 'boss') e.slamAt = V(player.x, 0, player.z); }
+      else if (e.state === 'shoot') { e.cdT = e.cd + rand(0, .8); shoot(e, 'arrow'); e.arms[1] && (e.arms[1].rotation.x = -1.5); }
+      else if (e.state === 'cast') {
+        e.cdT = e.cd + rand(0, 1);
+        if (e.healTarget?.alive) { const h = e.healTarget; h.hp = Math.min(h.maxHp, h.hp + 3); for (let i = 0; i < 16; i++) { const p = e.pos.clone().lerp(h.pos, i / 16).add(V(0, 1.5, 0)); glow.add(p.x, p.y, p.z, 0, 1, 0, .6, .8, .1, [1, 4, 1.5], [.2, 1, .3], 1, 0, 0); } sound.heal(e.pos); }
+        else if (d < e.reach) shoot(e, 'fire');
+      }
+    }
+    if (e.type === 'boss') bossThink(e, dt, d);
+    if (e.fly) {
+      if (Math.random() < .5) glow.add(e.pos.x + rv(.3), e.pos.y + .3, e.pos.z + rv(.3), 0, -.5, 0, .6, .6, .1, [1.5, .5, 3], [.3, .1, .6], 1, 0, 0);
+      if (d < 1.6) { damagePlayer(e.dmg, e); killEnemy(e, player, 2); }
+    }
+  }
+  updateShots(dt);
+  for (const c of corpses) {
+    c.life -= dt;
+    const e = c.e, g = e.g, gy = groundY(e.pos.x, e.pos.z);
+    c.v.y -= 20 * dt; e.pos.addScaledVector(c.v, dt);
+    g.rotation.x += c.spin.x * dt; g.rotation.z += c.spin.z * dt;
+    if (e.pos.y < gy) { e.pos.y = gy; c.v.multiplyScalar(.35); c.spin.multiplyScalar(.5); }
+    if (c.life < 1) e.pos.y -= 2 * dt;
+    if (c.life <= 0) { scene.remove(g); e.mats.forEach(m => m.dispose()); e.gone = true; }
+  }
+  prune(corpses, c => c.life > 0);
+  prune(enemies, e => e.alive || !e.gone);
+  for (const o of orbs) {
+    o.life -= dt; o.t += dt;
+    const me = V(player.x, camera.position.y - .8, player.z), d = o.m.position.distanceTo(me);
+    if (d < 10) o.m.position.lerp(me, Math.min(1, dt * (12 - d) * .6));
+    else o.m.position.y = groundY(o.m.position.x, o.m.position.z) + 1 + Math.sin(o.t * 3) * .2;
+    if (Math.random() < .4) glow.add(o.m.position.x, o.m.position.y, o.m.position.z, rv(.5), rand(.5, 1.5), rv(.5), .6, .5, .1, o.kind === 'hp' ? [1, 4, 1.2] : [1, 2, 5], [.2, .5, .2], 1, 0, 0);
+    if (d < 1.4) { o.life = 0; if (o.kind === 'hp') stats.hp = Math.min(stats.maxHp, stats.hp + 20); else stats.mp = Math.min(100, stats.mp + 30); sound.pickup(); }
+    if (o.life <= 0) { scene.remove(o.m); o.m.material.dispose(); }
+  }
+  prune(orbs, o => o.life > 0);
+}
+
+// ---------- chefão: o Colosso ----------
+const slamRing = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, .6, .2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+slamRing.visible = false; scene.add(slamRing);
+function bossThink(e, dt, d) {
+  if (!e.enraged && e.hp < e.maxHp * .5) { e.enraged = true; sound.roar(e.pos); S.shake = 1.5; for (const m of e.mats) m.emissiveIntensity = 2; }
+  if (e.swing > 0 && e.slamAt) { // aviso no chão antes da pancada: dá tempo de fugir
+    slamRing.visible = true; slamRing.position.set(e.slamAt.x, groundY(e.slamAt.x, e.slamAt.z) + .3, e.slamAt.z);
+    slamRing.scale.setScalar(10 * (1 - e.swing / e.swingT) + .1); slamRing.material.opacity = .8;
+  } else slamRing.visible = false;
+  if (e.special <= 0 && d > 12) { e.special = e.enraged ? 3.5 : 5; shoot(e, 'rock'); e.arms[0] && (e.arms[0].rotation.x = -2.2); }
+  if ((e.summon -= dt) <= 0) { e.summon = e.enraged ? 10 : 15; for (let i = 0; i < 2; i++) spawnEnemy('wisp', e.pos.clone().add(V(rv(6), 0, rv(6)))); }
+}
+function bossSlam(e) {
+  const p = e.slamAt || e.pos;
+  S.shake = 2.5; dust(V(p.x, groundY(p.x, p.z), p.z), 25, 6, 5); sound.boom(p);
+  if (Math.hypot(player.x - p.x, player.z - p.z) < 10) { damagePlayer(e.dmg, e); player.pushX = (player.x - p.x) * 2.5; player.pushZ = (player.z - p.z) * 2.5; }
+  for (const t of near(p.x, p.z, 10)) if (!t.dead && distXZ(t.pos, p) < 10 && t.kind !== 'building') t.hp = 0;
+}
+export function clearEnemies() {
+  for (const e of enemies) { scene.remove(e.g); e.mats.forEach(m => m.dispose()); }
+  for (const s of shots) scene.remove(s.mesh);
+  enemies.length = shots.length = 0; tokens.clear(); slamRing.visible = false;
+}

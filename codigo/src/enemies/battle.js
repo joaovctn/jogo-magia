@@ -1,0 +1,71 @@
+// Modo batalha: ondas de inimigos, chefão a cada 5 ondas e melhorias (cartas) entre as ondas.
+import { Q } from '../config.js';
+import { S, stats, mods } from '../state.js';
+import { rand, pick } from '../core/util.js';
+import { sound } from '../core/audio.js';
+import { enemies, spawnEnemy } from './enemies.js';
+import { banner, showPerks } from '../ui/hud.js';
+
+export const battle = { on: false, wave: 0, toSpawn: 0, spawnT: 0, breakT: 0, kills: 0, boss: null, choosing: false };
+export const tokens = new Set(); // quem pode atacar corpo a corpo agora
+
+// melhorias: cada uma muda um modificador usado pelas magias
+export const PERKS = [
+  { id: 'regen', icon: '💧', name: 'Mana fluida', desc: '+35% de regeneração de mana', apply: () => mods.manaRegen *= 1.35 },
+  { id: 'dmg', icon: '🔥', name: 'Fúria arcana', desc: '+25% de dano em todas as magias', apply: () => mods.dmg *= 1.25 },
+  { id: 'cheap', icon: '📜', name: 'Pergaminho antigo', desc: 'Magias custam 15% menos mana', apply: () => mods.cost *= .85 },
+  { id: 'chain', icon: '⚡', name: 'Corrente', desc: 'Cada raio salta para mais 2 inimigos', apply: () => mods.chain += 2 },
+  { id: 'meteors', icon: '☄️', name: 'Chuva de meteoros', desc: 'O meteoro cai em dobro', apply: () => mods.meteors = 2, once: true },
+  { id: 'echo', icon: '💥', name: 'Eco', desc: 'A onda de choque dispara duas vezes', apply: () => mods.echo = true, once: true },
+  { id: 'freeze', icon: '❄️', name: 'Gelo profundo', desc: 'Congela 50% mais rápido e por mais tempo', apply: () => mods.freeze *= 1.5 },
+  { id: 'tornado', icon: '🌪️', name: 'Olho do furacão', desc: 'Tornados duram 4 s a mais', apply: () => mods.tornado += 4 },
+  { id: 'vamp', icon: '🩸', name: 'Vampirismo arcano', desc: 'Cada inimigo derrotado cura 4 de vida', apply: () => mods.vamp += 4 },
+  { id: 'hp', icon: '🪨', name: 'Pele de pedra', desc: '+30 de vida máxima (e cura tudo)', apply: () => { stats.maxHp += 30; stats.hp = stats.maxHp; } },
+  { id: 'reflect', icon: '🛡️', name: 'Espelho', desc: 'Tiros devolvidos pelo escudo causam o dobro', apply: () => mods.reflect *= 2 },
+  { id: 'fire', icon: '🗡️', name: 'Lâmina flamejante', desc: 'O corte deixa um rastro de fogo', apply: () => mods.slashFire = true, once: true }
+];
+const taken = new Set();
+
+export function startBattle() {
+  Object.assign(battle, { on: true, wave: 0, toSpawn: 0, spawnT: 1, breakT: 0, kills: 0, boss: null, choosing: false });
+  taken.clear(); tokens.clear();
+  nextWave();
+}
+function nextWave() {
+  battle.wave++; battle.breakT = 0;
+  const bossWave = battle.wave % 5 === 0;
+  battle.toSpawn = bossWave ? 4 + battle.wave : 3 + battle.wave * 2;
+  if (bossWave) { battle.boss = spawnEnemy('boss'); banner('O Colosso despertou!', 3.5); sound.roar(); }
+  else banner(`Onda ${battle.wave}`);
+}
+function pickType() {
+  const w = battle.wave, r = Math.random();
+  if (w >= 3 && r < .08 + w * .015) return 'golem';
+  if (w >= 3 && r < .2) return 'shaman';
+  if (w >= 2 && r < .42) return 'archer';
+  if (w >= 2 && r < .6) return 'wisp';
+  return 'knight';
+}
+export function updateBattle(dt, now) {
+  if (!battle.on || battle.choosing) return;
+  const alive = enemies.filter(e => e.alive).length;
+  if (battle.toSpawn > 0 && alive < Q.enemies && (battle.spawnT -= dt) <= 0) {
+    // chegam em grupos de 2 ou 3, como um esquadrão
+    const n = Math.min(battle.toSpawn, Math.random() < .5 ? 2 : 3), first = spawnEnemy(pickType());
+    for (let i = 1; i < n && first; i++) spawnEnemy(pickType(), first.pos.clone().add({ x: rand(-6, 6), y: 0, z: rand(-6, 6) }));
+    battle.toSpawn -= n; battle.spawnT = Math.max(1.2, 4 - battle.wave * .2);
+  }
+  if (battle.boss && !battle.boss.alive) battle.boss = null;
+  if (battle.toSpawn <= 0 && alive === 0) {
+    if (battle.breakT === 0) {
+      battle.breakT = 1.5; banner('Onda concluída!'); stats.hp = Math.min(stats.maxHp, stats.hp + 25);
+    } else if ((battle.breakT -= dt) <= 0) {
+      // escolha de melhoria: o jogo pausa até o jogador decidir
+      const pool = PERKS.filter(p => !(p.once && taken.has(p.id))), cards = [];
+      while (cards.length < 3 && pool.length) cards.push(pool.splice(Math.random() * pool.length | 0, 1)[0]);
+      battle.choosing = true;
+      showPerks(cards, p => { p.apply(); taken.add(p.id); battle.choosing = false; sound.perk(); nextWave(); });
+    }
+  }
+  if (now - stats.lastHurt > 4000) stats.hp = Math.min(stats.maxHp, stats.hp + 2 * dt);
+}

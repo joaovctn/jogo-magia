@@ -1,0 +1,106 @@
+// Motor gráfico: renderizador, cena, câmera, céu, luz do sol e pós-processamento.
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { Q, level } from '../config.js';
+import { $, V } from './util.js';
+
+export const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: !Q.bloom, powerPreference: 'high-performance' });
+let ratio = Math.min(devicePixelRatio, Q.ratio);
+renderer.setPixelRatio(ratio);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // comprime luz forte como uma câmera de cinema
+renderer.toneMappingExposure = .62;
+renderer.shadowMap.enabled = Q.shadow > 0;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true; // necessário para o corte dimensional
+
+export const scene = new THREE.Scene();
+export const camera = new THREE.PerspectiveCamera(70, 1, .1, 3200);
+camera.rotation.order = 'YXZ';
+
+// ---------- céu físico ----------
+export const sky = new Sky();
+sky.scale.setScalar(10000);
+// limita o brilho do céu: o sol não "vaza" no efeito de brilho e não embaça a cena
+sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( min( retColor, vec3( 2.2 ) ), 1.0 );');
+Object.entries({ turbidity: 3.5, rayleigh: 1.1, mieCoefficient: .004, mieDirectionalG: .86 }).forEach(([k, v]) => sky.material.uniforms[k].value = v);
+scene.add(sky);
+scene.fog = new THREE.FogExp2('#a9bfd6', .0011);
+
+// o céu vira "ambiente": ilumina e reflete nos materiais. É refeito de tempos em tempos (dia/noite).
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene(); envScene.add(sky.clone());
+let envRT = null;
+export function updateEnvironment() {
+  const old = envRT;
+  envScene.children[0].material = sky.material;
+  envRT = pmrem.fromScene(envScene);
+  scene.environment = handScene.environment = envRT.texture;
+  old?.dispose();
+}
+
+// luz do sol (de noite vira a lua); a sombra acompanha o jogador
+export const sunDir = V().setFromSphericalCoords(1, THREE.MathUtils.degToRad(60), THREE.MathUtils.degToRad(215));
+export const sun = new THREE.DirectionalLight('#fff1dc', 3.2);
+scene.add(sun, sun.target);
+if (Q.shadow) {
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+  Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 500 });
+  sun.shadow.bias = -.0004; sun.shadow.normalBias = .06;
+}
+export const ambient = new THREE.HemisphereLight('#bcd2ff', '#2a2418', 0);
+scene.add(ambient);
+
+// ---------- cena da mão: desenhada por cima, nunca atravessa paredes ----------
+export const handScene = new THREE.Scene();
+export const handCam = new THREE.PerspectiveCamera(50, 1, .1, 100);
+
+// ---------- pós-processamento ----------
+// correção de cor: um pouco mais de contraste e saturação, mais vinheta nas bordas
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, tint: { value: new THREE.Vector3(1.02, 1, .97) } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float contrast; uniform float saturation; uniform vec3 tint; varying vec2 vUv;
+    void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 col = (c.rgb - .5) * contrast + .5;
+      float l = dot(col, vec3(.299, .587, .114)); col = mix(vec3(l), col, saturation) * tint;
+      gl_FragColor = vec4(clamp(col, 0., 1.), c.a); }`
+};
+export let composer = null;
+let fxaa = null;
+export const grade = new ShaderPass(GradeShader);
+if (Q.bloom) {
+  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: level === 2 ? 4 : 0 });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  const hp = new RenderPass(handScene, handCam); hp.clear = false; hp.clearDepth = true;
+  composer.addPass(hp);
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 2.6)); // limiar alto: só magia brilha
+  composer.addPass(new OutputPass());
+  composer.addPass(grade);
+  if (Q.fxaa) { fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); } // suaviza serrilhado sem custo de MSAA
+}
+
+const resizeHooks = [];
+export const onResize = fn => resizeHooks.push(fn);
+export function getRatio() { return ratio; }
+export function setRatio(r) { ratio = r; renderer.setPixelRatio(r); resize(); }
+export function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  composer?.setPixelRatio(ratio); composer?.setSize(innerWidth, innerHeight);
+  fxaa?.material.uniforms.resolution.value.set(1 / (innerWidth * ratio), 1 / (innerHeight * ratio));
+  for (const c of [camera, handCam]) { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }
+  resizeHooks.forEach(fn => fn(ratio));
+}
+addEventListener('resize', resize);
+export function render() {
+  if (composer) { composer.render(); return; }
+  renderer.autoClear = true; renderer.render(scene, camera);
+  renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam);
+  renderer.autoClear = true;
+}

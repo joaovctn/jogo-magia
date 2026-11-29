@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Reino Arcano</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="world"></canvas>
+<canvas id="fx"></canvas>
+<div id="vig"></div><div id="hurt"></div>
+<video id="cam" playsinline muted></video>
+<div id="hudwrap" class="hide">
+  <div id="hud"></div>
+  <div id="combo"></div>
+  <div id="bossbar" class="hide">O Colosso<div class="bar"><i id="bosshp"></i></div></div>
+  <div id="bars" class="hide"><div class="bar"><i id="hp"></i></div><div class="bar mana" id="mpbar"><i id="mp"></i></div></div>
+  <div id="spells"></div>
+  <canvas id="map" width="240" height="240"></canvas>
+  <button id="pausebtn" title="Pausar (Esc)">⏸</button>
+</div>
+<div id="banner"></div>
+<div id="menu" class="overlay">
+  <h1 id="title">Reino Arcano</h1>
+  <p id="result" class="small"></p>
+  <p class="small">Controle o mago com a sua mão pela câmera.<br>Abra o grimório para ver os 10 gestos de magia.</p>
+  <p class="small only-touch">Dedo na metade esquerda: andar · direita: olhar · ícones: lançar magia</p>
+  <p class="small only-pc">WASD: andar · Shift: correr · Espaço: pular · arraste o mouse: olhar · Esc: pausar</p>
+  <div class="row">
+    <button id="battle" disabled>⚔️ Modo batalha</button>
+    <button id="free" disabled>🌿 Modo livre</button>
+  </div>
+  <div class="row">
+    <button id="book" class="alt">📖 Grimório</button>
+    <button id="quality" class="alt"></button>
+    <button id="sound" class="alt"></button>
+    <button id="daycycle" class="alt"></button>
+  </div>
+  <p id="status" class="small">Gerando o reino...</p>
+</div>
+<div id="grimoire" class="overlay" hidden>
+  <h2>📖 Grimório</h2>
+  <div id="spelllist"></div>
+  <button id="closebook">Fechar</button>
+</div>
+<div id="perks" class="overlay" hidden>
+  <h2>Escolha uma melhoria</h2>
+  <p class="small">Toque, clique, aperte 1, 2 ou 3 — ou levante 1, 2 ou 3 dedos por um segundo</p>
+  <div id="perkcards"></div>
+</div>
+<div id="pause" class="overlay" hidden>
+  <h2>Pausado</h2>
+  <div class="row"><button id="resume">Continuar</button><button id="quit" class="alt">Sair para o menu</button></div>
+</div>
+<div id="loading"><div id="loadbar"></div></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

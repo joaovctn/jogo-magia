@@ -1,0 +1,100 @@
+// Jogador: controles (teclado, mouse, toque), movimento, dano e mana.
+import { S, player, stats, mods } from './state.js';
+import { $, clamp, rv } from './core/util.js';
+import { camera } from './core/engine.js';
+import { sound } from './core/audio.js';
+import { EDGE } from './world/mapdata.js';
+import { groundY } from './world/buildings.js';
+import { pushOut } from './world/things.js';
+import { aimPoint, assist } from './aim.js';
+import { castMeteor, castWave, castQuake, castTornado, castBlink, strokeDown, strokeMove, strokeUp } from './magic/spells.js';
+import { gameOver, togglePause } from './ui/hud.js';
+
+export const keys = {};
+let move = null, look = null;
+export const touch = { get move() { return move; } };
+const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
+
+addEventListener('keydown', e => {
+  if (e.repeat) { keys[e.code] = true; return; }
+  keys[e.code] = true;
+  if (e.code === 'Escape' && S.playing) togglePause();
+  if (!S.playing || S.paused) return;
+  const c = center();
+  if (e.code === 'Digit1') castMeteor(assist(aimPoint(c)));
+  if (e.code === 'Digit2') castWave();
+  if (e.code === 'Digit3') castQuake();
+  if (e.code === 'Digit4') castTornado(Math.random() < .5 ? 1 : -1);
+  if (e.code === 'Digit8') castBlink(c);
+});
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+const world = $('world');
+world.addEventListener('contextmenu', e => e.preventDefault());
+world.onpointerdown = e => {
+  world.setPointerCapture(e.pointerId);
+  const t = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+  if (e.pointerType === 'mouse') { if (e.button === 2) strokeDown({ x: e.clientX, y: e.clientY }, performance.now(), 'mouse'); else look = t; }
+  else if (e.clientX < innerWidth / 2) move = t; else look = t;
+};
+world.onpointermove = e => {
+  if (move?.id === e.pointerId) { move.x = e.clientX; move.y = e.clientY; }
+  if (look?.id === e.pointerId) {
+    const sens = e.pointerType === 'mouse' ? .0045 : .006;
+    player.yaw -= (e.clientX - look.x) * sens;
+    player.pitch = clamp(player.pitch - (e.clientY - look.y) * sens * .7, -1.2, 1.1);
+    look.x = e.clientX; look.y = e.clientY;
+  }
+  if (e.pointerType === 'mouse' && (e.buttons & 2)) strokeMove({ x: e.clientX, y: e.clientY }, performance.now());
+};
+world.onpointerup = world.onpointercancel = e => {
+  if (move?.id === e.pointerId) move = null;
+  if (look?.id === e.pointerId) look = null;
+  if (e.pointerType === 'mouse' && e.button === 2) strokeUp();
+};
+
+export function updatePlayer(dt) {
+  let f = 0, s = 0, speed = keys.ShiftLeft || keys.ShiftRight ? 20 : 9;
+  if (S.playing && !S.paused) {
+    if (keys.KeyW || keys.ArrowUp) f++;
+    if (keys.KeyS || keys.ArrowDown) f--;
+    if (keys.KeyD || keys.ArrowRight) s++;
+    if (keys.KeyA || keys.ArrowLeft) s--;
+    if (move) { s = clamp((move.x - move.x0) / 60, -1, 1); f = clamp((move.y0 - move.y) / 60, -1, 1); speed = 14; }
+    // ☝️ só o indicador: anda para frente; a posição da mão na tela vira a câmera
+    if (S.hand && S.hand.gesture === 'point') { f = 1; speed = 9; player.yaw -= (S.hand.pts[8].x / innerWidth - .5) * 2.4 * dt; }
+  }
+  const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
+  const { yaw } = player, ox = player.x, oz = player.z;
+  // empurrões (pancada do golem, chefão) decaem com o tempo
+  player.x += ((-Math.sin(yaw) * f + Math.cos(yaw) * s) * speed) * dt;
+  player.z += ((-Math.cos(yaw) * f - Math.sin(yaw) * s) * speed) * dt;
+  player.x += (player.pushX || 0) * dt; player.z += (player.pushZ || 0) * dt;
+  const decay = Math.pow(.02, dt); player.pushX = (player.pushX || 0) * decay; player.pushZ = (player.pushZ || 0) * decay;
+  player.x = clamp(player.x, -EDGE, EDGE); player.z = clamp(player.z, -EDGE, EDGE);
+  pushOut(player, .5);
+  // velocidade real (os arqueiros usam para mirar na frente de quem corre)
+  const k = 1 - Math.pow(.01, dt);
+  player.vx += ((player.x - ox) / Math.max(dt, .001) - player.vx) * k;
+  player.vz += ((player.z - oz) / Math.max(dt, .001) - player.vz) * k;
+  if (keys.Space && player.jump === 0 && S.playing) player.vy = 7.5;
+  player.jump = Math.max(0, player.jump + player.vy * dt); player.vy = player.jump > 0 ? player.vy - 22 * dt : 0;
+  player.invuln = Math.max(0, player.invuln - dt);
+  camera.position.set(player.x + rv(S.shake) * .3, groundY(player.x, player.z) + 1.75 + player.jump + rv(S.shake) * .3, player.z);
+  camera.rotation.set(player.pitch + rv(S.shake) * .01, yaw, 0);
+  camera.updateMatrixWorld();
+  S.shake *= Math.pow(.03, dt);
+  stats.hurtT = Math.max(0, stats.hurtT - dt);
+  if (S.playing && S.mode === 'battle') stats.mp = Math.min(100, stats.mp + 9 * mods.manaRegen * dt);
+}
+
+export function damagePlayer(n, src) {
+  if (S.mode !== 'battle' || !S.playing || player.invuln > 0) return;
+  if (stats.shield) { // o escudo absorve, gastando um pouco de mana
+    stats.mp = Math.max(0, stats.mp - n * .4); stats.blockT = .3; sound.block(); return;
+  }
+  stats.hp -= n; stats.hurtT = .6; stats.lastHurt = performance.now(); S.shake = Math.max(S.shake, .6); sound.hurt();
+  if (src?.pos) S.hurtFrom = Math.atan2(src.pos.x - player.x, src.pos.z - player.z);
+  if (stats.hp <= 0) gameOver();
+}

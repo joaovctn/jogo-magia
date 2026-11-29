@@ -1,0 +1,477 @@
+// Magias: registro, mana, recarga, entrada pela mão e todos os efeitos ativos
+// @imports-begin
+import * as THREE from 'three';
+import { M, std } from '../core/materials.js';
+import { TEX } from '../core/textures.js';
+import { camera, scene } from '../core/engine.js';
+import { UP, V, d2, distXZ, prune } from '../core/util.js';
+import { clamp, lerp, rand, rv } from '../core/math.js';
+import { bolts, crescents, cutGroup, emitters, hitThings, meteors, shatter, throwDebris, topple, waves } from '../fx/destruction.js';
+import { sound } from '../core/audio.js';
+import { CUT, ELEC, ICE, SPARK, dust, fire, flashLight, glow, meteorLight, smk, smoke, sparks } from '../fx/particles.js';
+import { S, mods, player, stats } from '../state.js';
+import { carve, heightAt } from '../world/terrain.js';
+import { claim, effR, near, pushOut } from '../world/things.js';
+import { damageEnemy, enemies, hurtArea, killEnemy } from '../enemies/enemies.js';
+import { scare, sheep } from '../world/life.js';
+import { damagePlayer, keys } from '../player.js';
+import { groundY } from '../world/buildings.js';
+import { aimPoint, assist, groundHit, rayAt, reticle, screenPick, segDist2D, toScreen } from '../aim.js';
+import { EDGE } from '../world/mapdata.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+// @imports-end
+// @exported
+export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
+export const meteorMat = std({ color: '#2b1a12', map: TEX.lava, emissive: new THREE.Color(3.5, 1.2, .25), emissiveMap: TEX.lava, roughness: .9 });
+export function launchMeteor(target) {
+  const rock = new THREE.Mesh(meteorGeo, meteorMat); rock.scale.setScalar(5);
+  const start = camera.position.clone().lerp(target, .25).add(V(rv(40), 170, rv(40)));
+  rock.position.copy(start); scene.add(rock);
+  meteors.push({ rock, target: target.clone(), v: target.clone().sub(start).divideScalar(1.4) });
+  sound.meteor();
+}
+export function explode(p) {
+  flashLight(p.clone().add(V(0, 8, 0)), '#ffb066', 2200, 1.2); S.screenFlash = .55; S.shake = 2.8;
+  fire(p, 80, 5, 16, 3.5, 1.3); fire(p.clone().add(V(0, 6, 0)), 30, 3, 6, 4, 2.2);
+  for (let i = 0; i < 40; i++) glow.add(p.x, p.y + 2, p.z, rv(30), rand(5, 35), rv(30), rand(1, 2.2), .6, .2, SPARK, [2, .4, .1], 1, .3, 14);
+  smoke(p.clone().add(V(0, 4, 0)), 55, 9, 6, 7, .09); dust(p, 25, 14, 4);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 64).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2, .5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  ring.position.copy(p).add(V(0, .5, 0)); scene.add(ring);
+  waves.push({ ring, center: p.clone(), r: 1, prev: -100, max: 45, speed: 70, dome: null, hits: false });
+  carve([{ x: p.x, z: p.z, r: 13, depth: 5, burn: 1 }]);
+  for (const t of near(p.x, p.z, 30)) {
+    if (t.dead) continue;
+    const d = distXZ(t.pos, p) - effR(t);
+    if (d < 16) shatter(t, p, 1.4, Math.random() < .4);
+    else if (d < 28) t.kind === 'tree' ? topple(t, p) : ((t.hp -= 2) <= 0 && shatter(t, p, 1));
+  }
+  hurtArea(p, 18, 14 * mods.dmg, 26, true); scare(p, 80);
+  if (distXZ(player, p) < 10) damagePlayer(15);
+  for (let i = 0; i < 6; i++) emitters.push({ p: p.clone().add(V(rv(11), 0, rv(11))), life: rand(5, 10), spread: 2.5 });
+  sound.boom(p);
+}
+export const domeMat = new THREE.ShaderMaterial({
+  uniforms: { color: { value: new THREE.Color(2, 5, 7) }, opacity: { value: 1 } },
+  vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform vec3 color; uniform float opacity; varying vec3 vN; varying vec3 vV;
+    void main() { float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(color * f * opacity, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+});
+export function shockwave() {
+  const center = V(player.x, groundY(player.x, player.z), player.z);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), domeMat.clone());
+  dome.position.copy(center); scene.add(dome);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, .012, 6, 128).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 4, 6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  ring.position.copy(center).add(V(0, .6, 0)); scene.add(ring);
+  waves.push({ ring, dome, center, r: 0, prev: -100, max: 85, speed: 60, hits: true });
+  S.shake = 1.2; S.screenFlash = .3; scare(center, 100); sound.wave();
+}
+export const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 8, 14), fog: false });
+export function zigzag(from, to, segs, jitter) {
+  const pts = [];
+  for (let i = 0; i <= segs; i++) { const t = i / segs, p = from.clone().lerp(to, t); if (i > 0 && i < segs) { const j = jitter * Math.sin(t * Math.PI); p.x += rv(j); p.z += rv(j); p.y += rv(j * .3); } pts.push(p); }
+  return pts;
+}
+export const tube = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), pts.length * 3, r, 5, false);
+export function strike(target) {
+  const top = target.clone().add(V(rv(18), 80, rv(18))), main = zigzag(top, target, 16, 8), geos = [tube(main, .35)];
+  for (let b = 0; b < 3; b++) { const s = main[rand(3, 11) | 0]; geos.push(tube(zigzag(s, s.clone().add(V(rv(16), -rand(10, 24), rv(16))), 7, 3), .14)); }
+  const mesh = new THREE.Mesh(mergeGeometries(geos), boltMat); geos.forEach(g => g.dispose());
+  scene.add(mesh); bolts.push({ mesh, life: .16 });
+  flashLight(target.clone().add(V(0, 6, 0)), '#bcc8ff', 1200, .3); S.screenFlash = Math.max(S.screenFlash, .18); S.shake = Math.max(S.shake, .5);
+  sparks(target.clone().add(V(0, .5, 0)), 30, ELEC, 14); smoke(target, 3, 1, 3, 2.5, .2);
+  carve([{ x: target.x, z: target.z, r: 2.8, depth: .7, burn: 1 }]);
+  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg, 8, true); scare(target, 40); chainLightning(target);
+  sound.thunder(target);
+}
+export function slash(a, b) {
+  const A = rayAt(a.x, a.y), B = rayAt(b.x, b.y);
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(A.direction.clone().cross(B.direction).normalize(), camera.position);
+  const side = V().setFromMatrixColumn(camera.matrixWorld, 0);
+  // testa colunas de pontos de cada objeto (várias ao longo de muralhas compridas)
+  const hits = (base, r, h, cols) => {
+    for (const off of cols) for (let k = 0; k <= 10; k++) {
+      const p = V(base.x + off.x, base.y + h * k / 10, base.z + off.z), s = toScreen(p);
+      if (!s.front) continue;
+      const reach = Math.abs(toScreen(side.clone().multiplyScalar(r).add(p)).x - s.x) + 10;
+      if (segDist2D(s, a, b) < reach && Math.abs(plane.distanceToPoint(p)) < r + 1.5) return true;
+    }
+    return false;
+  };
+  for (const t of near(camera.position.x, camera.position.z, 170)) {
+    if (t.dead || t.pos.distanceTo(camera.position) > 170) continue;
+    let cols = [V()], r = effR(t);
+    if (t.box && t.box.hw > 4) { const c = Math.cos(t.rot), s = Math.sin(t.rot); cols = [-1, -.5, 0, .5, 1].map(f => V(f * t.box.hw * c, 0, -f * t.box.hw * s)); r = Math.min(r, t.box.hd + 2); }
+    if (hits(t.pos, r, t.height, cols)) { const g = claim(t); if (g) cutGroup(g, t.pos.clone().setY(t.pos.y + t.height / 2), t.pos.y + t.height * .12, plane, effR(t), t.height); }
+  }
+  for (const e of enemies) if (e.alive && e.pos.distanceTo(camera.position) < 170 && hits(e.pos, e.radius, e.height, [V()])) {
+    killEnemy(e, camera.position, 0, true);
+    cutGroup(e.g, e.pos.clone().setY(e.pos.y + e.height / 2), e.pos.y, plane, e.radius, e.height);
+  }
+  const marks = [];
+  for (let i = 0; i <= 40; i++) {
+    const hit = groundHit(rayAt(a.x + (b.x - a.x) * i / 40, a.y + (b.y - a.y) * i / 40), 150); if (!hit) continue;
+    if (!marks.length || Math.hypot(hit.x - marks[marks.length - 1].x, hit.z - marks[marks.length - 1].z) > 2.2) {
+      marks.push({ x: hit.x, z: hit.z, r: 1.8, depth: 1.1, burn: .8 });
+      for (let j = 0; j < 4; j++) glow.add(hit.x, hit.y + .3, hit.z, rv(2), rand(2, 7), rv(2), rand(.5, 1.2), 1.2, .2, CUT, [.2, .8, 1.5], 1, 1, 4);
+    }
+  }
+  if (marks.length) carve(marks);
+  if (mods.slashFire) marks.forEach((m, i) => i % 2 || emitters.push({ p: V(m.x, heightAt(m.x, m.z), m.z), life: rand(3, 6), spread: 1.2 }));
+  const mid = rayAt((a.x + b.x) / 2, (a.y + b.y) / 2), ang = Math.atan2(-(b.y - a.y), b.x - a.x);
+  const halfAng = Math.hypot(b.x - a.x, b.y - a.y) / 2 / (innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(.88, 1, 64, 1, -1.1, 2.2),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 6, 9), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  mesh.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), ang - Math.PI / 2));
+  scene.add(mesh);
+  crescents.push({ mesh, dir: mid.direction.clone(), origin: camera.position.clone(), d: 4, halfAng, life: .6 });
+  S.lastSlash = { a, b, t: .35 }; S.shake = Math.max(S.shake, .7); S.screenFlash = Math.max(S.screenFlash, .25);
+  sound.slash();
+}
+
+// raios em corrente (melhoria "Corrente"): saltam do alvo para inimigos próximos
+export function chainLightning(from) {
+  let origin = from.clone(); const hit = new Set();
+  for (let i = 0; i < mods.chain; i++) {
+    let best = null, bd = 16;
+    for (const e of enemies) if (e.alive && !hit.has(e)) { const d = distXZ(e.pos, origin); if (d < bd && d > 1) { bd = d; best = e; } }
+    if (!best) break;
+    hit.add(best);
+    const to = best.pos.clone().add(V(0, best.height * .6, 0)), geo = tube(zigzag(origin.clone().add(V(0, 1, 0)), to, 8, 1.5), .12);
+    const mesh = new THREE.Mesh(geo, boltMat); scene.add(mesh); bolts.push({ mesh, life: .14 });
+    damageEnemy(best, 2 * mods.dmg, origin, 4); origin = best.pos.clone();
+  }
+}
+
+export const storm = { on: 0, center: V(), next: 0 };
+// ======================= registro das magias =======================
+export const SPELLS = [
+  { id: 'slash', icon: '🤏', name: 'Corte dimensional', how: 'Pinça e arraste rápido; solte para cortar. Corta construções e inimigos ao meio.', cost: 12, cd: 350, key: 'Botão direito arrastando' },
+  { id: 'grab', icon: '🫴', name: 'Telecinese', how: 'Pinça parada sobre algo por meio segundo, mova a mão e solte para arremessar.', cost: 15, key: 'Botão direito parado sobre o alvo' },
+  { id: 'meteor', icon: '☄️', name: 'Meteoro', how: 'Feche o punho e segure até o anel encher.', cost: 35, cd: 2200, key: '1' },
+  { id: 'wave', icon: '💥', name: 'Onda de choque', how: 'Mão aberta empurrando rápido para a câmera.', cost: 28, cd: 2200, key: '2' },
+  { id: 'quake', icon: '🌋', name: 'Terremoto', how: 'Mão aberta batendo rápido para baixo. Abre uma fenda à sua frente.', cost: 35, cd: 5000, key: '3' },
+  { id: 'tornado', icon: '🌪️', name: 'Tornado', how: 'Mão aberta varrendo rápido para o lado. O tornado anda para onde você varreu.', cost: 40, cd: 6000, key: '4' },
+  { id: 'storm', icon: '⚡', name: 'Tempestade', how: 'Dois dedos (✌️) e aponte. Raios caem onde você mira.', cost: 5, key: '5' },
+  { id: 'ice', icon: '❄️', name: 'Nevasca', how: 'Chifrinho (🤘, indicador e mindinho). Congela quem estiver no cone.', cost: 14, key: '6 (segure)', hold: true },
+  { id: 'shield', icon: '🛡️', name: 'Escudo', how: 'Joinha (👍) segurado. Bloqueia dano e devolve flechas.', cost: 12, key: '7 (segure)', hold: true },
+  { id: 'blink', icon: '✨', name: 'Teleporte', how: 'Três dedos (indicador, médio e anelar). Teleporta para onde aponta.', cost: 20, cd: 3000, key: '8' }
+];
+export const SPELL = Object.fromEntries(SPELLS.map(s => [s.id, s]));
+export const cd = {}, forced = {}, dangers = [], quakes = [], tornados = [], thrown = [];
+export const now0 = () => performance.now();
+export const ready = id => now0() >= (cd[id] || 0);
+export function cdFrac(id, now) { const s = SPELL[id]; return s.cd ? clamp(((cd[id] || 0) - now) / s.cd, 0, 1) : 0; }
+export const costOf = (id, amount) => (amount ?? SPELL[id].cost) * mods.cost;
+export function spend(id, amount) {
+  if (S.mode !== 'battle') return true;
+  const c = costOf(id, amount);
+  if (stats.mp < c) { if (now0() > (cd.nomana || 0)) { sound.nomana(); cd.nomana = now0() + 600; S.noMana = .35; } return false; }
+  stats.mp -= c; return true;
+}
+export const flatForward = () => { const f = V(); camera.getWorldDirection(f); f.y = 0; return f.normalize(); };
+export const camRight = () => V().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+export const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
+
+// ======================= lançamentos (mão, teclado e botões usam os mesmos) =======================
+export function castMeteor(target) {
+  if (!ready('meteor') || !spend('meteor')) return;
+  cd.meteor = now0() + SPELL.meteor.cd;
+  launchMeteor(target);
+  dangers.push({ x: target.x, z: target.z, r: 20, t: 1.5 });
+  if (mods.meteors > 1) setTimeout(() => launchMeteor(target.clone().add(V(rv(10), 0, rv(10)))), 350);
+}
+export function castWave() {
+  if (!ready('wave') || !spend('wave')) return;
+  cd.wave = now0() + SPELL.wave.cd; shockwave();
+  if (mods.echo) setTimeout(shockwave, 600);
+}
+export function castQuake() {
+  if (!ready('quake') || !spend('quake')) return;
+  cd.quake = now0() + SPELL.quake.cd;
+  quakes.push({ o: V(player.x, 0, player.z), dir: flatForward(), d: 3, hit: new Set() });
+  S.shake = Math.max(S.shake, 1.5); sound.quake();
+}
+export const tornadoMat = new THREE.ShaderMaterial({
+  uniforms: { time: { value: 0 }, opacity: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float time; uniform float opacity; varying vec2 vUv;
+    void main() { float s = sin(vUv.x * 31.4 + vUv.y * 14.0 - time * 9.0) * .5 + .5; float n = sin(vUv.x * 80.0 - time * 5.0 + vUv.y * 40.0) * .5 + .5;
+      float a = (s * .6 + n * .25) * smoothstep(0., .15, vUv.y) * (1. - vUv.y * .4) * opacity;
+      gl_FragColor = vec4(vec3(.55, .5, .43) * (.7 + s * .4), a * .55);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide
+});
+export const tornadoGeo = new THREE.CylinderGeometry(10, 1.4, 42, 28, 10, true).translate(0, 21, 0);
+export function castTornado(sign) {
+  if (!ready('tornado') || !spend('tornado')) return;
+  cd.tornado = now0() + SPELL.tornado.cd;
+  const f = flatForward(), r = camRight(), pos = V(player.x, 0, player.z).addScaledVector(f, 16);
+  const mesh = new THREE.Mesh(tornadoGeo, tornadoMat.clone()); scene.add(mesh);
+  tornados.push({ pos, vel: r.multiplyScalar(sign * 7).addScaledVector(f, 4), life: mods.tornado, max: mods.tornado, mesh, orbit: [], dmgT: 0 });
+  sound.tornado();
+}
+export function castStorm(target, dur = .3) { storm.on = Math.max(storm.on, dur); storm.center.lerp(target, storm.on > dur ? .15 : 1); }
+export function castBlink(pt) {
+  if (!ready('blink') || !spend('blink')) return;
+  cd.blink = now0() + SPELL.blink.cd;
+  let to = groundHit(rayAt(pt.x, pt.y), 32);
+  const from = V(player.x, camera.position.y - 1, player.z);
+  if (!to || distXZ(to, player) > 30) { const f = flatForward(); to = V(player.x + f.x * 24, 0, player.z + f.z * 24); }
+  to.x = clamp(to.x, -EDGE, EDGE); to.z = clamp(to.z, -EDGE, EDGE);
+  for (let i = 0; i < 40; i++) { const p = from.clone().lerp(V(to.x, groundY(to.x, to.z) + 1, to.z), i / 40); glow.add(p.x + rv(.4), p.y + rv(.4), p.z + rv(.4), rv(1), rv(1), rv(1), rand(.4, .9), 1.2, .1, [3, 1.2, 5], [.5, .2, 1], 1, 1, 0); }
+  player.x = to.x; player.z = to.z; pushOut(player, .5);
+  player.invuln = .5; S.screenFlash = Math.max(S.screenFlash, .3); sound.blink();
+}
+
+// ======================= telecinese e corte compartilham o "arrasto" =======================
+export const ptr = { active: false, src: null, pts: [], t0: 0, still: true, held: null, last: null, vel: { x: 0, y: 0 }, lastT: 0 };
+export function strokeDown(p, now, src) { Object.assign(ptr, { active: true, src, pts: [p], t0: now, still: true, held: null, last: p, vel: { x: 0, y: 0 }, lastT: now }); S.stroke = null; }
+export function strokeMove(p, now) {
+  if (!ptr.active) return;
+  const dt = Math.max(.016, (now - ptr.lastT) / 1000);
+  ptr.vel = { x: lerp(ptr.vel.x, (p.x - ptr.last.x) / dt, .4), y: lerp(ptr.vel.y, (p.y - ptr.last.y) / dt, .4) }; ptr.last = p; ptr.lastT = now;
+  if (ptr.held) { holdTarget(p); return; }
+  if (ptr.still && d2(p, ptr.pts[0]) > 28) ptr.still = false;
+  // parado por 0,38 s sobre algo = segurar; senão, vira corte
+  if (ptr.still && now - ptr.t0 > 380) {
+    const t = screenPick(p, near(player.x, player.z, 80), enemies);
+    if (t && spend('grab')) grab(t, p); else ptr.still = false;
+    return;
+  }
+  if (!ptr.still) {
+    if (d2(p, ptr.pts[ptr.pts.length - 1]) > 8) ptr.pts.push(p);
+    if (ptr.pts.length > 60) ptr.pts.shift();
+    S.stroke = ptr.pts;
+  }
+}
+export function strokeUp() {
+  if (!ptr.active) return;
+  if (ptr.held) throwHeld();
+  else if (!ptr.still && ptr.pts.length > 1 && d2(ptr.pts[0], ptr.pts[ptr.pts.length - 1]) > 70 && ready('slash') && spend('slash')) {
+    slash(ptr.pts[0], ptr.pts[ptr.pts.length - 1]); cd.slash = now0() + SPELL.slash.cd;
+  }
+  ptr.active = false; S.stroke = null; S.held = null;
+}
+export function grab(target, p) {
+  const h = { pos: V(), want: V(), vel: V(), spin: V(rv(1.5), rv(1.5), rv(1.5)) };
+  if (target.enemy) { const e = target.enemy; e.held = true; h.enemy = e; h.g = e.g; h.pos.copy(e.pos); }
+  else { const t = target.thing, g = claim(t); if (!g) return; h.thing = t; h.g = g; h.pos.copy(t.pos); }
+  h.dist = clamp(h.pos.distanceTo(camera.position), 6, 40);
+  h.want.copy(h.pos); ptr.held = h; S.held = h;
+  holdTarget(p); sound.grab();
+  sparks(h.pos.clone().add(V(0, 1, 0)), 20, [2, .8, 4], 5);
+}
+export function holdTarget(p) {
+  const h = ptr.held, w = rayAt(p.x, p.y).at(h.dist, V());
+  w.y = Math.max(w.y, groundY(w.x, w.z) + 1.2);
+  h.want.copy(w);
+}
+export function throwHeld() {
+  const h = ptr.held, k = h.dist * 1.4 / innerHeight;
+  const v = camRight().multiplyScalar(ptr.vel.x * k).addScaledVector(V(0, 1, 0), -ptr.vel.y * k).addScaledVector(flatForward(), 10);
+  if (v.length() > 60) v.setLength(60);
+  if (h.enemy) { const e = h.enemy; e.held = false; e.air = true; e.vel.copy(v); e.thrown = true; }
+  else thrown.push({ h, vel: v, life: 6 });
+  sound.throw();
+}
+
+// ======================= atualização de entrada e efeitos =======================
+export const shieldMat = domeMat.clone(); shieldMat.uniforms.color.value = new THREE.Color(4, 3, .8);
+export const bubble = new THREE.Mesh(new THREE.SphereGeometry(3.2, 40, 24), shieldMat); bubble.visible = false; scene.add(bubble);
+export const shellMat = new THREE.MeshStandardMaterial({ color: '#bfe9ff', emissive: '#2a6c9a', emissiveIntensity: .6, roughness: .08, metalness: .1, transparent: true, opacity: .55 });
+export const shellGeo = new THREE.IcosahedronGeometry(1, 1);
+export function freezeEnemy(e) {
+  e.frozen = 3.5 * mods.freeze; e.chill = 0;
+  if (!e.shell) { e.shell = new THREE.Mesh(shellGeo, shellMat); e.shell.scale.set(e.radius * 1.6, e.height * .62, e.radius * 1.6); e.shell.position.y = e.height * .5; e.g.add(e.shell); }
+  sound.freeze(e.pos);
+}
+export let iceHiss = 0;
+export function updateSpells(dt, now) {
+  const hand = S.hand, g = hand ? hand.gesture : 'none';
+  // ---- entrada pela mão ----
+  if (g === 'pinch') { const tip = { x: (hand.pts[4].x + hand.pts[8].x) / 2, y: (hand.pts[4].y + hand.pts[8].y) / 2 }; if (!ptr.active) strokeDown(tip, now, 'hand'); else strokeMove(tip, now); }
+  else if (ptr.active && ptr.src === 'hand') strokeUp();
+  S.fistTime = g === 'fist' ? S.fistTime + dt : 0;
+  reticle.visible = false;
+  if (g === 'fist') {
+    const p = assist(aimPoint(hand.pts[9]));
+    reticle.visible = true; reticle.position.copy(p).add(V(0, .3, 0)); reticle.scale.setScalar(16 * (1.2 - Math.min(1, S.fistTime / .7) * .2));
+    if (S.fistTime > .7) { castMeteor(p); S.fistTime = 0; }
+  }
+  if (hand?.motion === 'push') castWave();
+  else if (hand?.motion === 'down') castQuake();
+  else if (hand?.motion === 'left' || hand?.motion === 'right') castTornado(hand.motion === 'right' ? 1 : -1);
+  if (g === 'bolt') castStorm(assist(aimPoint(hand.pts[8])), .3);
+  if (g === 'three' && S.lastGesture !== 'three') castBlink(hand.pts[8]);
+  S.lastGesture = g;
+  const aimPt = hand && (g === 'horns') ? hand.pts[8] : center();
+  const iceOn = g === 'horns' || keys.Digit6 || forced.ice, shieldOn = g === 'thumb' || keys.Digit7 || forced.shield;
+
+  // ---- telecinese: o objeto segue a mão com uma "mola" ----
+  if (ptr.held) {
+    const h = ptr.held, prev = h.pos.clone();
+    h.pos.lerp(h.want, 1 - Math.pow(.0005, dt)); h.vel.copy(h.pos).sub(prev).divideScalar(Math.max(dt, .001));
+    if (h.enemy) { h.enemy.pos.copy(h.pos); h.g.rotation.z = Math.sin(now / 90) * .3; }
+    else { h.g.position.copy(h.pos); h.g.rotation.x += h.spin.x * dt; h.g.rotation.z += h.spin.z * dt; }
+    if (Math.random() < .5) glow.add(h.pos.x + rv(1), h.pos.y + rv(1), h.pos.z + rv(1), 0, 1, 0, .5, .8, .1, [2, .8, 4], [.4, .2, .8], 1, 0, 0);
+  }
+  for (const t of thrown) {
+    t.life -= dt; t.vel.y -= 22 * dt;
+    const g2 = t.h.g; g2.position.addScaledVector(t.vel, dt); g2.rotation.x += t.h.spin.x * 3 * dt; g2.rotation.z += t.h.spin.z * 3 * dt;
+    const p = g2.position, gy = groundY(p.x, p.z);
+    const hitEnemy = enemies.some(e => e.alive && !e.held && distXZ(e.pos, p) < e.radius + 1.5 && Math.abs(e.pos.y + e.height / 2 - p.y) < e.height);
+    const hitWall = near(p.x, p.z, 2).some(o => o.solid && !o.dead && o.kind === 'building' && distXZ(o.pos, p) < effR(o) + 1);
+    if (p.y <= gy + .3 || hitEnemy || hitWall || t.life <= 0) {
+      t.done = true; scene.remove(g2);
+      const tt = t.h.thing, at = p.clone().setY(Math.max(p.y, gy));
+      hurtArea(at, 4.5, 5 * mods.dmg, 18, true); hitThings(at, 3.5, 2);
+      throwDebris({ pos: at, height: tt.height || 2, kind: tt.kind, mats: tt.mats }, at.clone().sub(t.vel), .6, 8);
+      dust(at, 8, 2, 3); S.shake = Math.max(S.shake, .5); sound.crumble(at);
+    }
+  }
+  prune(thrown, t => !t.done);
+
+  // ---- meteoros ----
+  meteorLight.intensity = 0;
+  for (const o of meteors) {
+    o.rock.position.addScaledVector(o.v, dt); o.rock.rotation.x += 4 * dt; o.rock.rotation.z += 3 * dt;
+    fire(o.rock.position, 5, 2, 3, 3.2, .7); smoke(o.rock.position, 2, 2, 3, 3, .09);
+    meteorLight.position.copy(o.rock.position); meteorLight.intensity = 1500;
+    reticle.visible = true; reticle.position.copy(o.target).add(V(0, .3, 0)); reticle.scale.setScalar(16 + Math.sin(now / 60) * 1.5);
+    if (o.rock.position.y <= o.target.y + 2) { o.done = true; scene.remove(o.rock); explode(o.target); }
+  }
+  prune(meteors, o => !o.done);
+
+  // ---- ondas de choque ----
+  for (const w of waves) {
+    w.prev = w.r; w.r += w.speed * dt;
+    const fade = Math.max(0, 1 - w.r / w.max);
+    w.ring.scale.setScalar(Math.max(.01, w.r)); w.ring.material.opacity = fade;
+    if (w.dome) { w.dome.scale.set(w.r + .01, (w.r + .01) * .45, w.r + .01); w.dome.material.uniforms.opacity.value = fade; }
+    if (w.hits) {
+      for (const t of near(w.center.x, w.center.z, w.r)) {
+        if (t.dead) continue;
+        const d = distXZ(t.pos, w.center) - effR(t);
+        if (d < w.prev || d >= w.r) continue; // só o que a frente da onda acabou de alcançar
+        if (t.kind === 'tree') topple(t, w.center);
+        else if (d < 55 && (t.hp -= 2) <= 0) shatter(t, w.center, 1.2); else dust(t.pos.clone().setY(t.pos.y + 1), 3, 4, 3);
+      }
+      for (const e of enemies) if (e.alive && !e.held) { const d = distXZ(e.pos, w.center); if (d >= w.prev && d < w.r) { damageEnemy(e, 2 * mods.dmg, w.center, 30, true); e.stun = Math.max(e.stun, .9); } }
+      for (let i = 0; i < 8; i++) { const a = rand(0, 7), x = w.center.x + Math.cos(a) * w.r, z = w.center.z + Math.sin(a) * w.r; dust(V(x, heightAt(x, z), z), 1, 1, 3); }
+    }
+    if (w.r >= w.max) { scene.remove(w.ring); w.ring.geometry.dispose(); w.ring.material.dispose(); if (w.dome) { scene.remove(w.dome); w.dome.geometry.dispose(); w.dome.material.dispose(); } }
+  }
+  prune(waves, w => w.r < w.max);
+
+  // ---- tempestade ----
+  if (keys.Digit5) castStorm(assist(aimPoint(center())), .3);
+  if (forced.storm) castStorm(assist(aimPoint(center())), .3);
+  if (storm.on > 0) {
+    storm.on -= dt;
+    const c = storm.center;
+    dangers.push({ x: c.x, z: c.z, r: 13, t: .2 });
+    for (let i = 0; i < 3; i++) { const a = rand(0, 7), d = rand(5, 35), k = rand(.04, .08); smk.add(c.x + Math.cos(a) * d, c.y + 55 + rv(4), c.z + Math.sin(a) * d, -Math.sin(a) * 6, 0, Math.cos(a) * 6, rand(2, 3.5), 14, 28, [k, k, k * 1.3], [k, k, k * 1.3], .75, .3, 0); }
+    if (now > storm.next) {
+      storm.next = now + rand(170, 300);
+      if (spend('storm')) { const x = c.x + rv(12), z = c.z + rv(12); strike(V(x, groundY(x, z), z)); } else storm.on = 0;
+    }
+  }
+  for (const b of bolts) { b.life -= dt; if (b.life <= 0) { scene.remove(b.mesh); b.mesh.geometry.dispose(); } }
+  prune(bolts, b => b.life > 0);
+
+  // ---- meia-lua do corte ----
+  for (const c of crescents) {
+    c.life -= dt; c.d += 110 * dt;
+    c.mesh.position.copy(c.origin).addScaledVector(c.dir, c.d);
+    c.mesh.scale.setScalar(c.d * Math.tan(c.halfAng) / Math.sin(1.1));
+    c.mesh.material.opacity = Math.max(0, c.life / .6);
+    if (c.life <= 0) { scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); }
+  }
+  prune(crescents, c => c.life > 0);
+
+  // ---- terremoto: a fenda avança 75 m/s ----
+  for (const q of quakes) {
+    const list = [], end = Math.min(60, q.d + 75 * dt);
+    for (; q.d < end; q.d += 3) {
+      const p = V(q.o.x + q.dir.x * q.d, 0, q.o.z + q.dir.z * q.d); p.y = heightAt(p.x, p.z);
+      list.push({ x: p.x + rv(.8), z: p.z + rv(.8), r: 2.4, depth: 2.2, burn: .35 });
+      throwDebris({ pos: p, height: 1.5, kind: 'prop', mats: [M.rock, M.stone] }, p.clone().sub(V(rv(1), 3, rv(1))), .9, 2);
+      dust(p, 3, 2, 3);
+      for (const e of enemies) if (e.alive && !e.held && !q.hit.has(e) && distXZ(e.pos, p) < 5 + e.radius) {
+        q.hit.add(e); damageEnemy(e, 5 * mods.dmg, p, 0, true);
+        if (e.alive && e.type !== 'boss') { e.air = true; e.vel.set(rv(3), e.type === 'golem' ? 7 : 12, rv(3)); }
+      }
+      for (const t of near(p.x, p.z, 4)) if (!t.dead && distXZ(t.pos, p) - effR(t) < 3.5) { if (t.kind === 'tree') topple(t, q.o); else if ((t.hp -= 3) <= 0) shatter(t, p, 1.2); }
+      scare(p, 30);
+    }
+    if (list.length) carve(list);
+    if (q.d >= 60) q.done = true;
+  }
+  prune(quakes, q => !q.done);
+
+  // ---- tornados ----
+  for (const t of tornados) {
+    t.life -= dt;
+    t.vel.applyAxisAngle(UP, Math.sin(now / 900) * .4 * dt);
+    t.pos.addScaledVector(t.vel, dt); t.pos.x = clamp(t.pos.x, -EDGE, EDGE); t.pos.z = clamp(t.pos.z, -EDGE, EDGE);
+    t.pos.y = groundY(t.pos.x, t.pos.z);
+    const k = Math.min(1, t.life, t.max - t.life);
+    t.mesh.position.copy(t.pos); t.mesh.rotation.y += dt * 5; t.mesh.material.uniforms.time.value = now / 1000; t.mesh.material.uniforms.opacity.value = k;
+    dangers.push({ x: t.pos.x, z: t.pos.z, r: 12, t: .2 });
+    for (let i = 0; i < 6; i++) { const h = rand(0, 38), a = rand(0, 7), rr = 1.5 + h * .22; smk.add(t.pos.x + Math.cos(a) * rr, t.pos.y + h, t.pos.z + Math.sin(a) * rr, -Math.sin(a) * 14, 3, Math.cos(a) * 14, rand(1, 2), 2.5, 7, [.36, .31, .25], [.3, .27, .22], .5 * k, .5, 0); }
+    t.dmgT -= dt;
+    for (const e of enemies) {
+      if (!e.alive || e.held) continue;
+      const dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+      if (d < 6 && e.type !== 'boss') { e.air = true; e.vel.set(-dz / d * 9 + dx / d * 2, e.type === 'golem' ? 4 : 9, dx / d * 9 + dz / d * 2); if (t.dmgT <= 0) damageEnemy(e, 1.5 * mods.dmg, t.pos, 0, true); }
+      else if (d < 20) e.knock.addScaledVector(V(dx / d, 0, dz / d), 14 * dt);
+    }
+    if (t.dmgT <= 0) t.dmgT = .5;
+    for (const o of near(t.pos.x, t.pos.z, 7)) {
+      if (o.dead || distXZ(o.pos, t.pos) - effR(o) > 5) continue;
+      if (o.kind === 'building') { if ((o.hp -= 2 * dt) <= 0) shatter(o, t.pos, 1.5); continue; }
+      const g2 = claim(o); if (g2) t.orbit.push({ g: g2, a: rand(0, 7), r: rand(4, 8), y: 1, spin: V(rv(4), rv(4), rv(4)), thing: o });
+    }
+    for (const s of sheep) if (s.alive && distXZ(s.pos, t.pos) < 7) hurtArea(s.pos, 1, 0, 10);
+    for (const o of t.orbit) { o.a += dt * 3; o.y = Math.min(o.y + dt * 6, 28); o.g.position.set(t.pos.x + Math.cos(o.a) * o.r, t.pos.y + o.y, t.pos.z + Math.sin(o.a) * o.r); o.g.rotation.x += o.spin.x * dt; o.g.rotation.z += o.spin.z * dt; }
+    if (t.life <= 0) {
+      for (const o of t.orbit) thrown.push({ h: { g: o.g, thing: o.thing, spin: o.spin }, vel: V(Math.cos(o.a) * 18, 6, Math.sin(o.a) * 18), life: 6 });
+      scene.remove(t.mesh); t.mesh.material.dispose();
+    }
+  }
+  prune(tornados, t => t.life > 0);
+
+  // ---- nevasca: cone congelante ----
+  if (iceOn && spend('ice', SPELL.ice.cost * dt)) {
+    const r = rayAt(aimPt.x, aimPt.y), dir = r.direction, o = camera.position.clone().addScaledVector(dir, 2.5).addScaledVector(camRight(), .4).add(V(0, -.6, 0));
+    for (let i = 0; i < 7; i++) { const v = dir.clone().multiplyScalar(rand(22, 34)).add(V(rv(4), rv(4), rv(4))); glow.add(o.x, o.y, o.z, v.x, v.y, v.z, rand(.6, 1), .25, 1.8, ICE.map(c => c * .5), [.3, .6, 1], .35, .6, 2); }
+    for (const e of enemies) {
+      if (!e.alive || e.frozen > 0) continue;
+      const v = e.pos.clone().add(V(0, e.height / 2, 0)).sub(o), d = v.length();
+      if (d < 34 && v.normalize().dot(dir) > Math.cos(.38)) { e.chill = (e.chill || 0) + dt * 1.4 * mods.freeze; e.hp -= .4 * dt; if (e.chill >= 1) freezeEnemy(e); }
+    }
+    for (const em of emitters) { const v = em.p.clone().sub(o), d = v.length(); if (d < 34 && v.normalize().dot(dir) > Math.cos(.4)) { em.life = 0; smoke(em.p, 4, 1, 2, 2, .5); } }
+    if ((iceHiss -= dt) <= 0) { iceHiss = .25; sound.hiss(); }
+  }
+  // ---- escudo ----
+  stats.shield = false;
+  if (shieldOn && spend('shield', SPELL.shield.cost * dt)) {
+    stats.shield = true; bubble.visible = true;
+    bubble.position.set(player.x, camera.position.y - 1, player.z);
+    shieldMat.uniforms.opacity.value = .6 + Math.sin(now / 120) * .15 + (stats.blockT || 0) * 2;
+    for (const e of enemies) if (e.alive && !e.held && distXZ(e.pos, player) < 3.6 + e.radius) { e.knock.add(V(e.pos.x - player.x, 0, e.pos.z - player.z).normalize().multiplyScalar(10)); damageEnemy(e, dt, player, 0, true); }
+  } else bubble.visible = false;
+  stats.blockT = Math.max(0, (stats.blockT || 0) - dt);
+  for (const d of dangers) d.t -= dt;
+  prune(dangers, d => d.t > 0);
+}
+// cancela tudo ao recomeçar uma partida
+export function resetSpells() { for (const k in cd) delete cd[k]; for (const t of tornados) { t.life = 0; scene.remove(t.mesh); } tornados.length = quakes.length = dangers.length = 0; ptr.active = false; ptr.held = null; S.held = null; storm.on = 0; }
