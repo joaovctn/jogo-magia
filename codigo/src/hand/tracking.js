@@ -1,26 +1,51 @@
 // Rastreamento da mão com MediaPipe. Para testes automáticos existe uma "porta":
 // se window.__fakeLandmarks existir, ela fornece os pontos no lugar da câmera.
+//
+// Robustez: em alguns celulares o MediaPipe trava com erro interno (ex.: "ROI width and
+// height must be > 0"). Quando isso acontece, recriamos o rastreador; se falhar de novo,
+// trocamos a placa de vídeo (GPU) pelo processador (CPU), que é mais compatível.
 import { MOBILE } from '../config.js';
 import { S } from '../state.js';
 const BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const video = document.getElementById('cam');
-let landmarker = null, lastVideo = -1;
+let landmarker = null, lastVideo = -1, files = null, HL = null, delegate = 'GPU', failures = 0, rebuilding = false, lastTs = 0;
+export const tracking = { status: '' };
 
+async function create() {
+  landmarker = await HL.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 1 });
+}
 export async function setupTracking() {
   if (window.__fakeLandmarks) { S.landmarker = true; return; }
-  const { FilesetResolver, HandLandmarker } = await import(/* @vite-ignore */ `${BASE}/vision_bundle.mjs`);
-  const files = await FilesetResolver.forVisionTasks(`${BASE}/wasm`);
-  landmarker = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1 });
+  const vision = await import(/* @vite-ignore */ `${BASE}/vision_bundle.mjs`);
+  HL = vision.HandLandmarker;
+  files = await vision.FilesetResolver.forVisionTasks(`${BASE}/wasm`);
+  try { await create(); } catch { delegate = 'CPU'; await create(); } // sem GPU: usa CPU
   // no celular, uma imagem menor deixa a detecção bem mais rápida
   video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: MOBILE ? 480 : 640 }, height: { ideal: MOBILE ? 360 : 480 } }, audio: false });
   await video.play();
   S.landmarker = true;
 }
+function rebuild(err) {
+  failures++;
+  console.warn('rastreamento falhou, reiniciando:', err?.message);
+  if (failures >= 2) delegate = 'CPU';
+  tracking.status = 'Reiniciando o rastreamento da mão...';
+  rebuilding = true;
+  try { landmarker?.close(); } catch { /* já fechado */ }
+  landmarker = null;
+  setTimeout(() => create().then(() => { tracking.status = ''; }).catch(e => { tracking.status = 'Rastreamento indisponível: ' + e.message; }).finally(() => { rebuilding = false; }), 300);
+}
 // devolve null quando não há quadro novo da câmera (nada a fazer)
 export function readLandmarks(now) {
   if (window.__fakeLandmarks) return { lm: window.__fakeLandmarks(now), w: 640, h: 480 };
-  if (!landmarker || video.currentTime === lastVideo) return null;
+  // só lê quando a câmera já tem imagem de verdade (tamanho maior que zero)
+  if (!landmarker || rebuilding || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
+  if (video.currentTime === lastVideo) return null;
   lastVideo = video.currentTime;
-  return { lm: landmarker.detectForVideo(video, now).landmarks[0] || null, w: video.videoWidth, h: video.videoHeight };
+  const ts = Math.max(now, lastTs + 1); lastTs = ts; // o MediaPipe exige tempo sempre crescente
+  try {
+    const r = landmarker.detectForVideo(video, ts);
+    return { lm: r.landmarks[0] || null, w: video.videoWidth, h: video.videoHeight };
+  } catch (err) { rebuild(err); return { lm: null, w: video.videoWidth, h: video.videoHeight }; }
 }

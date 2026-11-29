@@ -1,4 +1,7 @@
 // Interface: menus, grimório, cartas de melhoria, barra de magias, minimapa e desenhos sobre a tela.
+// @imports-begin
+import { tracking } from '../hand/tracking.js';
+// @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
 import { $, clamp, distXZ } from '../core/util.js';
@@ -139,7 +142,7 @@ export function updateHud(dt, now) {
   lines.push(`Pontos ${S.score}`);
   const h = Math.floor(day.t * 24), m = Math.floor((day.t * 24 - h) * 60);
   lines.push(`${day.night > .5 ? '🌙' : '☀️'} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
-  lines.push(S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : '');
+  lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
   $('hud').textContent = lines.join('\n');
   $('hp').style.width = stats.hp / stats.maxHp * 100 + '%'; $('mp').style.width = stats.mp + '%';
   $('mpbar').classList.toggle('flash', (S.noMana = Math.max(0, (S.noMana || 0) - dt)) > 0);

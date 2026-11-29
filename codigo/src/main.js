@@ -88,7 +88,7 @@ function warmUp() {
 
 // ---------- laço principal ----------
 let last = performance.now();
-let loopFailed = false;
+let loopFailed = false, handErr = false;
 function loop(now) {
   try { frame(now); } catch (err) { if (!loopFailed) showError('quadro', err); loopFailed = true; }
   requestAnimationFrame(loop);
@@ -98,7 +98,7 @@ function frame(now) {
   // "hit stop": um instante em câmera lenta nos golpes fortes
   S.hitStop = Math.max(0, S.hitStop - real);
   const dt = S.paused ? 0 : real * (S.hitStop > 0 ? .25 : 1);
-  updateHandInput(now);
+  try { updateHandInput(now); } catch (err) { S.hand = null; if (!handErr) { handErr = true; console.warn(err); } }
   updatePlayer(dt);
   if (S.playing && !S.paused) { updateSpells(dt, now); updateEnemies(dt, now); updateBattle(dt, now); }
   updateTerrain(); updateTrees(); updateGrass();
