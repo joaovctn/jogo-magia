@@ -17,7 +17,12 @@ function makeWorker() {
   if (typeof __WORKER_SRC__ !== 'undefined') return new Worker(URL.createObjectURL(new Blob([__WORKER_SRC__], { type: 'text/javascript' })));
   return new Worker(new URL('./gen.worker.js', import.meta.url), { type: 'module' });
 }
-const run = (w, msg) => new Promise((ok, fail) => { w.onmessage = e => ok(e.data); w.onerror = fail; w.postMessage(msg); });
+const run = (w, msg) => new Promise((ok, fail) => {
+  const timer = setTimeout(() => fail(new Error('worker sem resposta')), 20000); // não espera para sempre
+  w.onmessage = e => { clearTimeout(timer); ok(e.data); };
+  w.onerror = e => { clearTimeout(timer); fail(new Error(e.message || 'erro no worker')); };
+  w.postMessage(msg);
+});
 export async function generateTerrain(progress) {
   heights = new Float32Array(G1 * G1); colors = new Float32Array(G1 * G1 * 3); rockW = new Float32Array(G1 * G1); flags = new Uint8Array(GN * GN);
   const n = clamp((navigator.hardwareConcurrency || 2) - 1, 1, 4);
@@ -36,6 +41,8 @@ export async function generateTerrain(progress) {
   } catch (err) {
     // plano B: calcula na thread principal (mais lento, mas funciona em qualquer lugar)
     console.warn('workers indisponíveis, gerando na thread principal:', err.message);
+    progress(.1, 'Gerando o reino (modo compatível)...');
+    await new Promise(r => setTimeout(r, 30));
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) heights[j * G1 + i] = heightFn(-HALF + i * STEP, -HALF + j * STEP);
     for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) {
       const k = j * G1 + i, c = terrainColor(-HALF + i * STEP, -HALF + j * STEP, heights[k], normalAt(i, j, tmpN).y);
@@ -43,7 +50,7 @@ export async function generateTerrain(progress) {
     }
     for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const x = -HALF + (i + .5) * GF, z = -HALF + (j + .5) * GF; flags[j * GN + i] = groundFlag(x, z, heightFn(x, z)); }
   }
-  pool.forEach(w => w.terminate());
+  pool.forEach(w => { try { w.terminate(); } catch { /* já parado */ } });
 }
 
 export function heightAt(x, z) {

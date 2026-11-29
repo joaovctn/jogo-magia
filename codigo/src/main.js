@@ -32,6 +32,14 @@ import { battle, startBattle, updateBattle } from './enemies/battle.js';
 import { updatePlayer } from './player.js';
 import { initMenus, setProgress, showMenu, hideMenu, banner, buildMapBase, updateHud, resizeOverlay, onGameOver } from './ui/hud.js';
 
+// mostra qualquer erro na tela (no celular não dá para abrir o console)
+export function showError(where, err) {
+  const box = document.getElementById('err');
+  box.hidden = false;
+  box.textContent = `Erro (${where}): ${err?.message || err}\n${(err?.stack || '').split('\n').slice(1, 4).join('\n')}`;
+}
+addEventListener('error', e => showError('página', e.error || e.message));
+addEventListener('unhandledrejection', e => showError('carregamento', e.reason));
 onResize(r => { resizeParticles(r, camera, handCam, handFx); resizeOverlay(); });
 onCarve(() => updateGrass(true));
 
@@ -80,7 +88,12 @@ function warmUp() {
 
 // ---------- laço principal ----------
 let last = performance.now();
+let loopFailed = false;
 function loop(now) {
+  try { frame(now); } catch (err) { if (!loopFailed) showError('quadro', err); loopFailed = true; }
+  requestAnimationFrame(loop);
+}
+function frame(now) {
   const real = Math.min((now - last) / 1000, .05); last = now;
   // "hit stop": um instante em câmera lenta nos golpes fortes
   S.hitStop = Math.max(0, S.hitStop - real);
@@ -97,12 +110,12 @@ function loop(now) {
   render();
   updateHud(real, now);
   adapt(real);
-  requestAnimationFrame(loop);
 }
 
 // ---------- inicialização ----------
 async function boot() {
   initMenus({ start, quit });
+  setProgress(.02, 'Gerando o reino...');
   resize();
   const t0 = performance.now();
   await generateTerrain(setProgress);
@@ -118,4 +131,4 @@ async function boot() {
   window.__reino = { S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
-boot();
+boot().catch(err => showError('inicialização', err));

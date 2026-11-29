@@ -20,7 +20,7 @@ let bannerT = 0;
 const nums = []; // números de dano flutuando
 
 // ---------- tela de carregamento e menus ----------
-export function setProgress(p, text) { $('loadbar').style.width = Math.round(p * 100) + '%'; if (text !== undefined) $('status').textContent = text; }
+export function setProgress(p, text) { $('loadbar').style.width = Math.round(p * 100) + '%'; if (text !== undefined) $('status').textContent = text && p < 1 ? `${text} ${Math.round(p * 100)}%` : text; }
 export function initMenus(actions) {
   if (!MOBILE) document.body.classList.add('desktop');
   $('quality').textContent = `Gráficos: ${LEVELS[level]}`;

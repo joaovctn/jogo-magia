@@ -48,3 +48,4 @@ button.alt{background:#334155}
 .perk::after{content:'';position:absolute;left:0;bottom:0;height:5px;width:var(--fill);background:#facc15}
 .perk i{position:absolute;top:8px;right:12px;font-style:normal;opacity:.5}
 .perk b{font-size:17px}.perk span{font-size:14px;opacity:.85}
+#err{position:fixed;left:8px;right:8px;bottom:8px;max-height:40vh;overflow:auto;margin:0;padding:10px;background:#7f1d1dee;color:#fff;font:12px/1.4 monospace;white-space:pre-wrap;border-radius:10px;z-index:99}
