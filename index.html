@@ -3,238 +3,513 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Magia com as mãos</title>
+<title>Reino Arcano</title>
 <style>
-  body{margin:0;background:#0b0b14;color:#eee;font-family:system-ui,sans-serif;text-align:center}
-  canvas{max-width:100%;max-height:80dvh;background:#000;display:block;margin:auto;touch-action:none}
-  button{font-size:18px;padding:10px 24px;margin:10px}
-  p{margin:6px}
+  html,body{margin:0;height:100%;overflow:hidden;background:#101030;color:#fff;font-family:system-ui,sans-serif;user-select:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+  #fx{pointer-events:none}
+  #cam{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+  #hud{position:fixed;top:10px;left:12px;font-weight:bold;font-size:18px;text-shadow:0 1px 4px #000;pointer-events:none;white-space:pre-line}
+  #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0b0b24ee;text-align:center;padding:20px}
+  #menu[hidden]{display:none}
+  h1{margin:0;color:#ffd36b} p{margin:0;line-height:1.8}
+  button{font-size:20px;padding:12px 32px;border:0;border-radius:30px;background:#8b5cf6;color:#fff}
 </style>
 </head>
 <body>
-<button id="start">Ligar câmera</button>
-<p id="status">Pinça: carrega, solte para lançar · Mão aberta: onda · Punho: puxa · ✌️: raio</p>
-<canvas id="c" width="640" height="480"></canvas>
-<video id="v" playsinline muted hidden></video>
+<canvas id="world"></canvas>
+<canvas id="fx"></canvas>
+<video id="cam" playsinline muted></video>
+<div id="hud"></div>
+<div id="menu">
+  <h1>Reino Arcano</h1>
+  <p>🤏 Pinça e arraste: corte dimensional<br>✊ Segure o punho: meteoro<br>✋ Mão aberta: onda devastadora<br>✌️ Dois dedos: tempestade<br><br>Dedo na esquerda: andar<br>Dedo na direita: olhar</p>
+  <button id="start">Entrar no reino</button>
+  <p id="status"></p>
+</div>
 
 <script type="module">
-const VERSION = '0.10.14';
-const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const video = document.getElementById('v');
-const status = document.getElementById('status');
-let W = canvas.width, H = canvas.height;
+const $ = id => document.getElementById(id);
+const video = $('cam'), fx = $('fx'), g2d = fx.getContext('2d');
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const rand = (a, b) => a + Math.random() * (b - a);
 
-let landmarker, lastVideoTime = -1, hands = [];
-let blocks = [], orbs = [], sparks = [], bolts = [];
-const state = [{}, {}]; // memória por mão: carga e último gesto
+// ========== cena ==========
+const renderer = new THREE.WebGLRenderer({ canvas: $('world'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); // limita a resolução para não travar
+renderer.localClippingEnabled = true;                    // necessário para o corte
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#8ec5ee');
+scene.fog = new THREE.Fog('#8ec5ee', 60, 230);
+const camera = new THREE.PerspectiveCamera(70, 1, .5, 500);
+camera.rotation.order = 'YXZ';
+scene.add(new THREE.HemisphereLight('#dbeafe', '#3f6212', 1.6));
+const sun = new THREE.DirectionalLight('#fff1c9', 1.8);
+sun.position.set(40, 80, 20); scene.add(sun);
 
-// ---------- cenário destrutível ----------
-function buildWorld() {
-  blocks = [];
-  for (const startX of [10, W - 10 - 4 * 31])
-    for (let col = 0; col < 4; col++)
-      for (let row = 0; row < 7; row++) {
-        const x = startX + col * 31, y = H - 30 - row * 31;
-        blocks.push({ x, y, homeX: x, homeY: y, vx: 0, vy: 0, loose: false, hp: 1 });
-      }
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  handCam.aspect = camera.aspect; handCam.updateProjectionMatrix();
+  fx.width = innerWidth; fx.height = innerHeight;
+}
+addEventListener('resize', resize);
+
+// ========== mão do personagem ==========
+// cena separada, desenhada por cima: a mão nunca atravessa árvores ou paredes
+const handScene = new THREE.Scene();
+const handCam = new THREE.PerspectiveCamera(50, 1, .1, 100);
+handScene.add(new THREE.HemisphereLight('#e0e7ff', '#4c1d95', 2));
+const handLight = new THREE.DirectionalLight('#fff', 1.5); handLight.position.set(3, 5, 4); handScene.add(handLight);
+const AURA = { pinch: '#22d3ee', fist: '#f97316', open: '#a5f3fc', bolt: '#818cf8', none: '#000000' };
+const CHAINS = [[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+const skin = new THREE.MeshStandardMaterial({ color: '#e0a878', roughness: .7 });
+const tipMat = new THREE.MeshStandardMaterial({ color: '#e0a878', roughness: .5 });
+const cloth = new THREE.MeshStandardMaterial({ color: '#5b21b6' });
+const gold = new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: .5, roughness: .3 });
+const avatar = new THREE.Group(); avatar.visible = false; handScene.add(avatar);
+const ball = new THREE.SphereGeometry(1, 14, 10);
+const tube = (top, bottom, material) => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, 1, 12), material); avatar.add(m); return m;
+};
+const joints = Array.from({ length: 21 }, (_, i) => {
+  const m = new THREE.Mesh(ball, [4, 8, 12, 16, 20].includes(i) ? tipMat : skin); avatar.add(m); return m;
+});
+const bones = CHAINS.flatMap(c => c.slice(1).map((b, i) => ({ a: c[i], b, mesh: tube(.85, 1, skin) })));
+const palmGeo = new THREE.BufferGeometry();
+palmGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(5 * 9), 3));
+const palm = new THREE.Mesh(palmGeo, new THREE.MeshStandardMaterial({ color: '#e0a878', side: THREE.DoubleSide, flatShading: true }));
+palm.frustumCulled = false; avatar.add(palm);
+const sleeve = tube(1, 1.9, cloth), cuff = tube(1.25, 1.25, gold);
+
+// estica um cilindro (altura 1) do ponto a até o ponto b
+function stretch(mesh, a, b, thick) {
+  const dir = b.clone().sub(a), len = dir.length();
+  mesh.position.copy(a).addScaledVector(dir, .5);
+  mesh.scale.set(thick, len, thick);
+  mesh.quaternion.setFromUnitVectors(V(0, 1, 0), dir.divideScalar(len || 1));
 }
 
-// ---------- reconhecimento de gestos ----------
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-// Converte coordenadas 0..1 em pixels e espelha o eixo X (efeito espelho)
-const toPixels = lm => lm.map(p => ({ x: (1 - p.x) * W, y: p.y * H }));
-
-function readGesture(p) {
-  const wrist = p[0];
-  const size = dist(wrist, p[9]); // tamanho da palma: serve de régua
-  // dedo esticado = ponta mais longe do pulso que a articulação do meio
-  const up = [[8,6],[12,10],[16,14],[20,18]]
-    .map(([tip, joint]) => dist(p[tip], wrist) > dist(p[joint], wrist) * 1.15);
-  const count = up.filter(Boolean).length;
-
-  if (dist(p[4], p[8]) < size * 0.35 && dist(p[8], wrist) > size * 1.1) return 'pinch';
-  if (count === 0) return 'fist';
-  if (up[0] && up[1] && !up[2] && !up[3]) return 'bolt';
-  if (count === 4) return 'open';
-  return 'none';
-}
-
-// ---------- magias ----------
-function burst(x, y, color, n = 12) {
-  for (let i = 0; i < n; i++)
-    sparks.push({ x, y, vx: (Math.random() - .5) * 9, vy: (Math.random() - .5) * 9, life: 1, color });
-}
-
-function blast(x, y, radius, power) {
-  for (const b of blocks) {
-    const dx = b.x + 15 - x, dy = b.y + 15 - y, d = Math.hypot(dx, dy) || 1;
-    if (d > radius) continue;
-    const f = power * (1 - d / radius);
-    b.loose = true;
-    b.vx += dx / d * f;
-    b.vy += dy / d * f - f * .3;
-    b.hp -= f / 40;
-  }
-}
-
-function cast(p, i, now) {
-  const s = state[i], g = readGesture(p);
-  const palm = p[9];
-  const pinchPoint = { x: (p[4].x + p[8].x) / 2, y: (p[4].y + p[8].y) / 2 };
-
-  if (g === 'pinch') {
-    s.charge = Math.min((s.charge || 8) + .8, 45);
-    s.at = pinchPoint;
-    glow(pinchPoint.x, pinchPoint.y, s.charge, '#ff7a18');
-  } else if (s.charge) {
-    // soltou a pinça: lança na direção pulso -> palma
-    const dx = palm.x - p[0].x, dy = palm.y - p[0].y, d = Math.hypot(dx, dy) || 1;
-    orbs.push({ ...s.at, vx: dx / d * 12, vy: dy / d * 12, r: s.charge });
-    s.charge = 0;
-  }
-
-  // onda dispara só na transição para mão aberta, com intervalo mínimo
-  if (g === 'open' && s.last !== 'open' && now - (s.wave || 0) > 700) {
-    s.wave = now;
-    blast(palm.x, palm.y, 260, 18);
-    burst(palm.x, palm.y, '#6cf', 50);
-  }
-  if (g === 'fist') {
-    glow(palm.x, palm.y, 50, '#a35cff');
-    for (const b of blocks) {
-      const dx = palm.x - b.x, dy = palm.y - b.y, d = Math.hypot(dx, dy) || 1;
-      if (d < 280) { b.loose = true; b.vx += dx / d * 1.4; b.vy += dy / d * 1.4; }
-    }
-  }
-  if (g === 'bolt') {
-    const from = p[8];
-    const dx = from.x - p[5].x, dy = from.y - p[5].y, d = Math.hypot(dx, dy) || 1;
-    const points = [from];
-    for (let k = 1; k <= 12; k++) {
-      const x = from.x + dx / d * k * 35 + (Math.random() - .5) * 30;
-      const y = from.y + dy / d * k * 35 + (Math.random() - .5) * 30;
-      points.push({ x, y });
-      blast(x, y, 35, 5);
-    }
-    bolts.push(points);
-  }
-  s.last = g;
-}
-
-// ---------- física e desenho ----------
-function glow(x, y, r, color) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-  grad.addColorStop(0, '#fff');
-  grad.addColorStop(.4, color);
-  grad.addColorStop(1, 'transparent');
-  ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-
-function update() {
-  for (const o of orbs) {
-    o.x += o.vx; o.y += o.vy;
-    glow(o.x, o.y, o.r, '#ff7a18');
-    const hit = blocks.some(b => Math.hypot(b.x + 15 - o.x, b.y + 15 - o.y) < o.r) || o.y > H;
-    if (hit) { blast(o.x, o.y, o.r * 4, o.r * .6); burst(o.x, o.y, '#fa3', 40); o.dead = true; }
-  }
-  orbs = orbs.filter(o => !o.dead && o.x > -50 && o.x < W + 50 && o.y > -50);
-
-  for (const b of blocks) {
-    if (b.loose) {
-      b.vy += .5; b.x += b.vx; b.y += b.vy; b.vx *= .98;
-      if (b.y > H - 30) { b.y = H - 30; b.vy *= -.35; b.vx *= .85; }
-      if (b.x < 0 || b.x > W - 30) { b.x = Math.max(0, Math.min(W - 30, b.x)); b.vx *= -.5; }
-    }
-    if (b.hp <= 0) burst(b.x + 15, b.y + 15, '#c96');
-    ctx.fillStyle = `hsl(25 45% ${20 + b.hp * 30}%)`;
-    ctx.fillRect(b.x, b.y, 30, 30);
-  }
-  blocks = blocks.filter(b => b.hp > 0);
-  if (blocks.length < 8) buildWorld();
-
-  for (const s of sparks) {
-    s.x += s.vx; s.y += s.vy; s.life -= .03;
-    ctx.globalAlpha = Math.max(s.life, 0);
-    ctx.fillStyle = s.color;
-    ctx.fillRect(s.x, s.y, 4, 4);
-  }
-  ctx.globalAlpha = 1;
-  sparks = sparks.filter(s => s.life > 0);
-
-  ctx.strokeStyle = '#bff'; ctx.lineWidth = 3;
-  for (const pts of bolts) {
-    ctx.beginPath();
-    pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
-    ctx.stroke();
-  }
-  bolts = [];
-}
-
-// o canvas copia o formato do vídeo (retrato ou paisagem), sem distorcer
-function fit() {
-  W = canvas.width = video.videoWidth;
-  H = canvas.height = video.videoHeight;
-  buildWorld();
-}
-video.addEventListener('resize', fit);
-
-// ---------- loop principal ----------
-function loop(now) {
-  // só roda o modelo quando chega um quadro novo da câmera
-  if (video.currentTime !== lastVideoTime) {
-    lastVideoTime = video.currentTime;
-    hands = landmarker.detectForVideo(video, now).landmarks.map(toPixels);
-  }
-  ctx.save();
-  ctx.translate(W, 0); ctx.scale(-1, 1);
-  ctx.drawImage(video, 0, 0, W, H);
-  ctx.restore();
-  ctx.fillStyle = 'rgba(5,5,20,.45)';
-  ctx.fillRect(0, 0, W, H);
-
-  hands.forEach((p, i) => {
-    ctx.fillStyle = '#0ff';
-    for (const pt of p) ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
-    cast(p, i, now);
+const target = Array.from({ length: 21 }, () => V()), shown = target.map(p => p.clone());
+function updateAvatar(dt) {
+  if (!hand) { avatar.visible = false; return; }
+  const DEPTH = 10, tan = Math.tan(THREE.MathUtils.degToRad(handCam.fov / 2));
+  hand.pts.forEach((p, i) => {
+    // converte posição na tela + profundidade em um ponto 3D
+    const d = DEPTH + hand.depth[i] * 8;
+    target[i].set((p.x / innerWidth * 2 - 1) * tan * handCam.aspect * d, (1 - p.y / innerHeight * 2) * tan * d, -d);
   });
-  for (let i = hands.length; i < 2; i++) state[i] = {};
-  update();
+  const k = avatar.visible ? 1 - Math.pow(.000001, dt) : 1; // movimento suave
+  shown.forEach((p, i) => p.lerp(target[i], k));
+  avatar.visible = true;
+  const size = shown[0].distanceTo(shown[9]), r = size * .13;
+  shown.forEach((p, i) => { joints[i].position.copy(p); joints[i].scale.setScalar(i === 0 ? r * 1.5 : r * (i % 4 === 0 ? .85 : 1)); });
+  for (const o of bones) stretch(o.mesh, shown[o.a], shown[o.b], r);
+  const arr = palmGeo.attributes.position.array, ring = [1, 5, 9, 13, 17, 0];
+  for (let i = 0; i < 5; i++) [shown[0], shown[ring[i]], shown[ring[i + 1] ?? 1]].forEach((p, j) => p.toArray(arr, i * 9 + j * 3));
+  palmGeo.attributes.position.needsUpdate = true; palmGeo.computeVertexNormals();
+  // o braço vai do pulso até fora da tela, embaixo à direita
+  const elbow = V(tan * handCam.aspect * 9, -tan * 17, -9);
+  const arm = elbow.clone().sub(shown[0]).normalize();
+  const wristEnd = shown[0].clone().addScaledVector(arm, r);
+  stretch(sleeve, wristEnd, elbow, r * 1.9);
+  stretch(cuff, wristEnd, shown[0].clone().addScaledVector(arm, r * 3), r * 1.9);
+  tipMat.emissive.set(AURA[hand.gesture]);
+}
+
+// ========== mundo ==========
+const materials = {};
+const mat = color => materials[color] ||= new THREE.MeshLambertMaterial({ color });
+const GEO = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  cyl: new THREE.CylinderGeometry(.5, .5, 1, 10),
+  cone: new THREE.ConeGeometry(.5, 1, 8),
+  roof: new THREE.ConeGeometry(.72, 1, 4).rotateY(Math.PI / 4),
+  rock: new THREE.DodecahedronGeometry(.5)
+};
+function part(group, geo, color, sx, sy, sz, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(GEO[geo], mat(color));
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z); group.add(m);
+  return m;
+}
+
+const things = []; // tudo que pode ser destruído
+function add(group, x, z, radius, height, color) {
+  group.position.set(x, 0, z); scene.add(group); group.updateMatrixWorld(true);
+  things.push({ group, radius, height, color });
+}
+
+function tree(x, z) {
+  const g = new THREE.Group(), s = rand(.8, 1.5);
+  part(g, 'cyl', '#78350f', .8 * s, 3 * s, .8 * s, 0, 1.5 * s);
+  const leaf = ['#166534', '#15803d', '#3f6212'][Math.random() * 3 | 0];
+  part(g, 'cone', leaf, 4 * s, 4 * s, 4 * s, 0, 4.5 * s);
+  part(g, 'cone', leaf, 3 * s, 3.5 * s, 3 * s, 0, 6.5 * s);
+  add(g, x, z, 1.6 * s, 8 * s, leaf);
+}
+function house(x, z, turn) {
+  const g = new THREE.Group();
+  part(g, 'box', '#e7d3b0', 7, 5, 6, 0, 2.5);
+  part(g, 'roof', '#b91c1c', 9, 3.5, 8, 0, 6.75);
+  part(g, 'box', '#5b3716', 1.6, 2.8, .2, 0, 1.4, 3.05);
+  for (const s of [-2.2, 2.2]) part(g, 'box', '#fde68a', 1.2, 1.2, .2, s, 3, 3.05);
+  g.rotation.y = turn; add(g, x, z, 4.5, 8.5, '#e7d3b0');
+}
+function tower(x, z) {
+  const g = new THREE.Group();
+  part(g, 'cyl', '#9ca3af', 7, 18, 7, 0, 9);
+  part(g, 'cyl', '#6b7280', 8, 1.5, 8, 0, 18.5);
+  part(g, 'cone', '#1d4ed8', 9, 7, 9, 0, 22.7);
+  for (const y of [7, 13]) part(g, 'box', '#1f2937', 1, 2, .3, 0, y, 3.5);
+  add(g, x, z, 4.2, 26, '#9ca3af');
+}
+function wall(x, z, turn) {
+  const g = new THREE.Group();
+  part(g, 'box', '#a8a29e', 8, 8, 2, 0, 4);
+  for (const s of [-3, 0, 3]) part(g, 'box', '#a8a29e', 1.6, 1.4, 2, s, 8.7);
+  g.rotation.y = turn; add(g, x, z, 3.6, 9, '#a8a29e');
+}
+function castle(cx, cz) {
+  for (const x of [-18, 18]) for (const z of [-18, 18]) tower(cx + x, cz + z);
+  for (const o of [-10, -2, 6]) {
+    wall(cx + o + 2, cz - 18, 0);
+    wall(cx - 18, cz + o + 2, Math.PI / 2);
+    wall(cx + 18, cz + o + 2, Math.PI / 2);
+  }
+  wall(cx - 10, cz + 18, 0); wall(cx + 10, cz + 18, 0); // vão do portão no meio
+  tower(cx, cz - 4);
+}
+
+function buildWorld() {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), mat('#4d8b31'));
+  scene.add(ground);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(7, 260).rotateX(-Math.PI / 2), mat('#b08d57'));
+  road.position.y = .05; scene.add(road);
+  for (let i = 0; i < 14; i++) { // montanhas ao fundo
+    const m = new THREE.Mesh(GEO.cone, mat('#64748b')), a = i / 14 * Math.PI * 2;
+    m.scale.set(110, rand(40, 85), 110); m.position.set(Math.cos(a) * 240, m.scale.y / 2 - 2, Math.sin(a) * 240); scene.add(m);
+  }
+  castle(0, -90);
+  castle(110, 60);
+  for (const [x, z] of [[-14,-8],[15,-18],[-16,-32],[14,-42],[-22,12],[-70,40],[-84,52],[-66,60],[-80,28]]) house(x, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+  for (let placed = 0, tries = 0; placed < 170 && tries < 2000; tries++) {
+    const x = rand(-160, 160), z = rand(-160, 160);
+    const busy = Math.abs(x) < 9 || things.some(t => Math.hypot(t.group.position.x - x, t.group.position.z - z) < t.radius + 5)
+      || Math.hypot(x, z + 90) < 28 || Math.hypot(x - 110, z - 60) < 28;
+    if (!busy) { tree(x, z); placed++; }
+  }
+}
+
+// ========== partículas, destroços e raios ==========
+const MAXP = 700;
+const pPos = new Float32Array(MAXP * 3), pCol = new Float32Array(MAXP * 3);
+const parts = [];
+const dot = document.createElement('canvas'); dot.width = dot.height = 64;
+{ const g = dot.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, '#fff'); r.addColorStop(1, '#0000'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+const points = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 2.6, map: new THREE.CanvasTexture(dot),
+  vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+points.frustumCulled = false; scene.add(points);
+
+function emit(at, color, n, speed = 10, up = 0) {
+  const c = new THREE.Color(color);
+  for (let i = 0; i < n && parts.length < MAXP; i++)
+    parts.push({ p: at.clone(), v: V(rand(-1, 1), rand(-.5, 1) + up, rand(-1, 1)).multiplyScalar(speed), c, life: 1 });
+}
+
+const debris = [], pieces = [], bolts = [], waves = [], meteors = [];
+function shatter(t, from, force = 1) {
+  const i = things.indexOf(t); if (i < 0) return;
+  things.splice(i, 1); scene.remove(t.group); score++;
+  const base = t.group.position;
+  for (let k = 0; k < 14 && debris.length < 160; k++) {
+    const m = new THREE.Mesh(GEO.rock, mat(t.color));
+    m.scale.setScalar(rand(.7, 2.2));
+    m.position.set(base.x + rand(-2, 2), rand(.5, t.height), base.z + rand(-2, 2));
+    const v = m.position.clone().sub(from).setY(0).normalize().multiplyScalar(rand(8, 26) * force);
+    v.y = rand(6, 22); scene.add(m); debris.push({ m, v, life: 3.5 });
+  }
+  emit(V(base.x, t.height / 2, base.z), '#fb923c', 25, 12);
+}
+function destroyAround(at, radius) {
+  for (const t of [...things]) if (Math.hypot(t.group.position.x - at.x, t.group.position.z - at.z) < radius + t.radius) shatter(t, at);
+}
+
+// ========== corte dimensional ==========
+const toScreen = p => { const s = p.clone().project(camera); return { x: (s.x + 1) / 2 * innerWidth, y: (1 - s.y) / 2 * innerHeight, front: s.z < 1 }; };
+const rayAt = (x, y) => { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera); return r.ray; };
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+}
+
+function slash(a, b) {
+  // o plano passa pelo olho do jogador e pelas duas pontas do risco
+  const A = rayAt(a.x, a.y).direction, B = rayAt(b.x, b.y).direction;
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(A.clone().cross(B).normalize(), camera.position);
+  for (const t of [...things]) {
+    const base = t.group.position;
+    if (base.distanceTo(camera.position) > 110) continue;
+    // amostra pontos da base ao topo e vê se algum, na tela, encosta no risco
+    for (let k = 0; k <= 8; k++) {
+      const p = V(base.x, t.height * k / 8, base.z), s = toScreen(p);
+      if (!s.front) continue;
+      const side = V().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(t.radius).add(p);
+      const reach = Math.abs(toScreen(side).x - s.x) + 8;
+      if (segDist(s, a, b) < reach && Math.abs(plane.distanceToPoint(p)) < t.radius + 1) { cutThing(t, plane); break; }
+    }
+  }
+  for (let i = 0; i <= 30; i++) {
+    const r = rayAt(a.x + (b.x - a.x) * i / 30, a.y + (b.y - a.y) * i / 30);
+    emit(r.at(18, V()), '#67e8f9', 2, 3);
+  }
+  shake = .6; flash = .5;
+}
+
+function cutThing(t, plane) {
+  things.splice(things.indexOf(t), 1); score++;
+  const center = t.group.position.clone().setY(t.height / 2);
+  for (const sign of [1, -1]) {
+    // cada metade é uma cópia que só desenha um lado do plano
+    const cut = plane.clone(); if (sign < 0) cut.negate();
+    const live = cut.clone(), copy = t.group.clone(true), own = [];
+    copy.traverse(o => { if (o.isMesh) {
+      o.material = o.material.clone(); o.material.clippingPlanes = [live]; o.material.side = THREE.DoubleSide; own.push(o.material);
+    }});
+    const pivot = new THREE.Group(); pivot.position.copy(center); copy.position.sub(center); pivot.add(copy);
+    scene.add(pivot); pivot.updateMatrixWorld(true);
+    const upper = cut.normal.y > .25, lower = cut.normal.y < -.25;
+    const v = cut.normal.clone().multiplyScalar(lower ? 0 : 4);
+    pieces.push({ pivot, own, cut, live, v, fixed: lower, floor: center.y * .3,
+      spin: lower ? V() : V(cut.normal.z, 0, -cut.normal.x).multiplyScalar(upper ? .6 : 1.1),
+      inverse: pivot.matrixWorld.clone().invert(), life: 5 });
+  }
+  scene.remove(t.group);
+  emit(center, '#e0f2fe', 20, 9);
+}
+
+// ========== magias ==========
+function aimPoint(s) {
+  const r = rayAt(s.x, s.y);
+  const hit = r.intersectPlane(new THREE.Plane(V(0, 1, 0), 0), V());
+  if (hit && hit.distanceTo(camera.position) < 90) return hit;
+  return r.at(55, V()).setY(0); // mirando no céu: cai à frente
+}
+function meteor(target) {
+  const m = new THREE.Mesh(GEO.rock, new THREE.MeshBasicMaterial({ color: '#ff6a00' }));
+  m.scale.setScalar(9); m.position.copy(target).add(V(30, 70, 10)); scene.add(m);
+  meteors.push({ m, target: target.clone(), v: V(-30, -70, -10).multiplyScalar(.9) });
+}
+function lightning(target) {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) pts.push(V(target.x + rand(-3, 3) * (i < 10), 60 - i * 6, target.z + rand(-3, 3) * (i < 10)));
+  const beam = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), 30, .45, 5),
+    new THREE.MeshBasicMaterial({ color: '#c7d2fe', fog: false }));
+  scene.add(beam); bolts.push({ beam, life: .2 });
+  emit(target, '#818cf8', 25, 14, .5); destroyAround(target, 4); shake = Math.max(shake, .5); flash = .25;
+}
+function shockwave() {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(1, .04, 6, 60).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#a5f3fc', transparent: true }));
+  m.position.set(camera.position.x, 1.5, camera.position.z); scene.add(m);
+  waves.push({ m, r: 3 }); shake = 1;
+}
+
+// ========== mão ==========
+let landmarker, hand = null, lastVideo = -1, stroke = null, cooldown = {}, fistTime = 0, lastGesture = 'none';
+const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function readGesture(p) {
+  const w = p[0], size = d2(w, p[9]), gap = d2(p[4], p[8]) / size;
+  // entra na pinça com .35 e só sai com .6: o risco não quebra se a mão tremer
+  if (gap < (stroke ? .6 : .35) && (stroke || d2(p[8], w) > size * 1.1)) return 'pinch';
+  const up = [[8,6],[12,10],[16,14],[20,18]].map(([a, b]) => d2(p[a], w) > d2(p[b], w) * 1.15);
+  if (!up.some(Boolean)) return 'fist';
+  if (up[0] && up[1] && !up[2] && !up[3]) return 'bolt';
+  return up.every(Boolean) ? 'open' : 'none';
+}
+function readHand(now) {
+  if (video.currentTime === lastVideo) return;
+  lastVideo = video.currentTime;
+  const lm = landmarker.detectForVideo(video, now).landmarks[0];
+  if (!lm) { hand = null; return; }
+  const raw = lm.map(p => ({ x: p.x * video.videoWidth, y: p.y * video.videoHeight }));
+  const next = lm.map(p => ({ x: innerWidth * (.5 + (.5 - p.x) * 1.5), y: innerHeight * (.5 + (p.y - .5) * 1.5) }));
+  // encolhe a mão em volta da palma para não tampar o cenário
+  const c = next[9];
+  next.forEach((p, i) => { if (i !== 9) next[i] = { x: c.x + (p.x - c.x) * .7, y: c.y + (p.y - c.y) * .7 }; });
+  const pts = hand ? next.map((p, i) => ({ x: p.x * .6 + hand.pts[i].x * .4, y: p.y * .6 + hand.pts[i].y * .4 })) : next;
+  hand = { pts, depth: lm.map(p => p.z || 0), gesture: readGesture(raw) };
+}
+
+function cast(dt, now) {
+  const g = hand ? hand.gesture : 'none';
+  if (g === 'pinch') {
+    const tip = { x: (hand.pts[4].x + hand.pts[8].x) / 2, y: (hand.pts[4].y + hand.pts[8].y) / 2 };
+    stroke ||= [];
+    // só guarda o ponto se a mão andou: segurar parado não apaga o risco
+    if (!stroke.length || d2(tip, stroke[stroke.length - 1]) > 8) stroke.push(tip);
+    if (stroke.length > 60) stroke.shift();
+  } else if (stroke) {
+    const a = stroke[0], b = stroke[stroke.length - 1];
+    if (d2(a, b) > 70) slash(a, b);
+    stroke = null;
+  }
+  fistTime = g === 'fist' ? fistTime + dt : 0;
+  if (fistTime > .7 && now > (cooldown.meteor || 0)) { meteor(aimPoint(hand.pts[9])); cooldown.meteor = now + 2500; fistTime = 0; }
+  if (g === 'open' && lastGesture !== 'open' && now > (cooldown.wave || 0)) { shockwave(); cooldown.wave = now + 2000; }
+  if (g === 'bolt' && now > (cooldown.bolt || 0)) {
+    lightning(aimPoint(hand.pts[8]).add(V(rand(-8, 8), 0, rand(-8, 8)))); cooldown.bolt = now + 180;
+  }
+  lastGesture = g;
+}
+
+// ========== controles de toque ==========
+let yaw = 0, pitch = .03, move = null, look = null;
+const world = $('world');
+world.onpointerdown = e => {
+  world.setPointerCapture(e.pointerId);
+  const t = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+  if (e.clientX < innerWidth / 2) move = t; else look = t;
+};
+world.onpointermove = e => {
+  if (move?.id === e.pointerId) { move.x = e.clientX; move.y = e.clientY; }
+  if (look?.id === e.pointerId) {
+    yaw -= (e.clientX - look.x) * .006;
+    pitch = Math.max(-.7, Math.min(.7, pitch - (e.clientY - look.y) * .004));
+    look.x = e.clientX; look.y = e.clientY;
+  }
+};
+world.onpointerup = world.onpointercancel = e => { if (move?.id === e.pointerId) move = null; if (look?.id === e.pointerId) look = null; };
+
+// ========== atualização ==========
+let score = 0, shake = 0, flash = 0, last = 0;
+const pos = V(0, 4.5, 24);
+
+function update(dt) {
+  if (move) {
+    const clamp = n => Math.max(-1, Math.min(1, n / 60));
+    const side = clamp(move.x - move.x0), fwd = clamp(move.y0 - move.y);
+    pos.x += (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) * 18 * dt;
+    pos.z += (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) * 18 * dt;
+    pos.x = Math.max(-170, Math.min(170, pos.x)); pos.z = Math.max(-170, Math.min(170, pos.z));
+    for (const t of things) { // não atravessa paredes e árvores
+      const dx = pos.x - t.group.position.x, dz = pos.z - t.group.position.z, d = Math.hypot(dx, dz) || 1, min = t.radius * .8 + 1;
+      if (d < min) { pos.x += dx / d * (min - d); pos.z += dz / d * (min - d); }
+    }
+  }
+  camera.position.set(pos.x + rand(-1, 1) * shake, pos.y + rand(-1, 1) * shake, pos.z);
+  camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
+  shake *= Math.pow(.02, dt); flash = Math.max(0, flash - dt * 2);
+
+  const delta = new THREE.Matrix4();
+  for (const q of pieces) {
+    q.life -= dt;
+    if (!q.fixed) {
+      q.v.y -= 9 * dt; q.pivot.position.addScaledVector(q.v, dt);
+      q.pivot.rotation.x += q.spin.x * dt; q.pivot.rotation.z += q.spin.z * dt;
+      if (q.pivot.position.y < q.floor) { q.pivot.position.y = q.floor; q.v.set(0, 0, 0); q.spin.set(0, 0, 0); }
+    }
+    if (q.life < 1) q.pivot.position.y -= 12 * dt; // afunda antes de sumir
+    q.pivot.updateMatrixWorld(true);
+    // o plano de corte precisa andar junto com o pedaço
+    q.live.copy(q.cut).applyMatrix4(delta.multiplyMatrices(q.pivot.matrixWorld, q.inverse));
+    if (q.life <= 0) { scene.remove(q.pivot); q.own.forEach(m => m.dispose()); }
+  }
+  for (const d of debris) {
+    d.life -= dt; d.v.y -= 28 * dt; d.m.position.addScaledVector(d.v, dt);
+    d.m.rotation.x += 4 * dt; d.m.rotation.y += 3 * dt;
+    if (d.m.position.y < .5) { d.m.position.y = .5; d.v.multiplyScalar(.5); d.v.y = Math.abs(d.v.y); }
+    if (d.life <= 0) scene.remove(d.m);
+  }
+  for (const o of meteors) {
+    o.m.position.addScaledVector(o.v, dt); o.m.rotation.x += 5 * dt;
+    emit(o.m.position, '#f97316', 12, 5);
+    if (o.m.position.y <= 2) {
+      o.done = true; scene.remove(o.m); o.m.material.dispose();
+      destroyAround(o.target, 20); emit(o.target, '#fbbf24', 220, 28, .6); emit(o.target, '#ef4444', 120, 14, 1);
+      shake = 3; flash = 1;
+    }
+  }
+  for (const w of waves) {
+    w.r += 45 * dt; w.m.scale.set(w.r, w.r, w.r); w.m.material.opacity = Math.max(0, 1 - w.r / 45);
+    destroyAround(w.m.position, w.r < 35 ? w.r : 0);
+    emit(V(w.m.position.x + Math.cos(w.r) * w.r, 1, w.m.position.z + Math.sin(w.r) * w.r), '#67e8f9', 8, 6, 1);
+    if (w.r >= 45) { scene.remove(w.m); w.m.geometry.dispose(); w.m.material.dispose(); }
+  }
+  for (const b of bolts) { b.life -= dt; if (b.life <= 0) { scene.remove(b.beam); b.beam.geometry.dispose(); b.beam.material.dispose(); } }
+  const keep = (list, ok) => { for (let i = list.length - 1; i >= 0; i--) if (!ok(list[i])) list.splice(i, 1); };
+  keep(pieces, q => q.life > 0); keep(debris, d => d.life > 0); keep(meteors, o => !o.done);
+  keep(waves, w => w.r < 45); keep(bolts, b => b.life > 0);
+
+  for (const s of parts) { s.life -= dt * 1.1; s.v.y -= 6 * dt; s.p.addScaledVector(s.v, dt); }
+  keep(parts, s => s.life > 0);
+  parts.forEach((s, i) => { s.p.toArray(pPos, i * 3); const f = s.life; pCol.set([s.c.r * f, s.c.g * f, s.c.b * f], i * 3); });
+  pGeo.setDrawRange(0, parts.length);
+  pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = true;
+}
+
+function drawOverlay() {
+  g2d.clearRect(0, 0, fx.width, fx.height);
+  if (flash > 0) { g2d.fillStyle = `rgba(255,255,255,${flash * .5})`; g2d.fillRect(0, 0, fx.width, fx.height); }
+  g2d.lineCap = g2d.lineJoin = 'round';
+  const line = (pts, width, color) => {
+    g2d.lineWidth = width; g2d.strokeStyle = color; g2d.beginPath();
+    pts.forEach((p, i) => i ? g2d.lineTo(p.x, p.y) : g2d.moveTo(p.x, p.y)); g2d.stroke();
+  };
+  if (stroke && stroke.length > 1) {
+    line(stroke, 18, '#22d3ee44'); line(stroke, 7, '#67e8f9'); line(stroke, 2, '#fff');
+    line([stroke[0], stroke[stroke.length - 1]], 1, '#fff9'); // linha por onde vai cortar
+  }
+  if (fistTime > 0 && hand) {
+    g2d.lineWidth = 6; g2d.strokeStyle = '#fb923c'; g2d.beginPath();
+    g2d.arc(hand.pts[9].x, hand.pts[9].y, 50, 0, Math.min(1, fistTime / .7) * Math.PI * 2); g2d.stroke();
+  }
+  if (move) { g2d.fillStyle = '#fff3'; for (const [x, y, r] of [[move.x0, move.y0, 55], [move.x, move.y, 24]]) { g2d.beginPath(); g2d.arc(x, y, r, 0, 7); g2d.fill(); } }
+}
+
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  if (landmarker) readHand(now);
+  update(dt);
+  if (landmarker) cast(dt, now);
+  renderer.autoClear = true; renderer.render(scene, camera);
+  updateAvatar(dt);
+  renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam);
+  drawOverlay();
+  const names = { pinch: '🤏 Corte', fist: '✊ Meteoro', open: '✋ Onda', bolt: '✌️ Tempestade', none: '✨' };
+  $('hud').textContent = `Destruídos: ${score}\n${hand ? names[hand.gesture] : 'Mostre sua mão'}`;
   requestAnimationFrame(loop);
 }
 
-document.getElementById('start').onclick = async e => {
-  e.target.disabled = true;
-  try {
-    status.textContent = 'Carregando modelo...';
-    const { FilesetResolver, HandLandmarker } = await import(`${BASE}/vision_bundle.mjs`);
-    const files = await FilesetResolver.forVisionTasks(`${BASE}/wasm`);
-    landmarker = await HandLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numHands: 1 // uma mão: a outra segura o celular, e fica mais leve
-    });
-    video.srcObject = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false
-    });
-    await video.play();
-    fit();
-    status.textContent = 'Pinça: carrega, solte para lançar · Mão aberta: onda · Punho: puxa · ✌️: raio';
-    requestAnimationFrame(loop);
-  } catch (err) {
-    status.textContent = 'Erro: ' + err.message;
-    e.target.disabled = false;
-  }
+async function setup() {
+  const { FilesetResolver, HandLandmarker } = await import(`${BASE}/vision_bundle.mjs`);
+  const files = await FilesetResolver.forVisionTasks(`${BASE}/wasm`);
+  const model = await HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1
+  });
+  video.srcObject = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false
+  });
+  await video.play();
+  landmarker = model;
+}
+$('start').onclick = async () => {
+  $('start').disabled = true; $('status').textContent = 'Carregando magia...';
+  try { await setup(); $('menu').hidden = true; }
+  catch (err) { $('status').textContent = 'Erro: ' + err.message; $('start').disabled = false; }
 };
+
+resize();
+buildWorld();
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
