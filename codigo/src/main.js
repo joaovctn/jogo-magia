@@ -20,6 +20,7 @@ import { distXZ } from './core/util.js';
 import { photo, takePhotoNow } from './ui/photo.js';
 import { stat, statMax, stats2 } from './meta/stats.js';
 import { toast } from './meta/achievements.js';
+import { updateSpellFx } from './fx/spellfx.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -169,7 +170,7 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now);
+  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now);
   { // música: quanto mais inimigos perto, mais intensa
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));

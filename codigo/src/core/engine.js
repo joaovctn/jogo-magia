@@ -64,10 +64,12 @@ export const handCam = new THREE.PerspectiveCamera(50, 1, .1, 100);
 // ---------- pós-processamento ----------
 // correção de cor: um pouco mais de contraste e saturação, mais vinheta nas bordas
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, tint: { value: new THREE.Vector3(1.02, 1, .97) } },
+  uniforms: { tDiffuse: { value: null }, aberr: { value: 0 }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, tint: { value: new THREE.Vector3(1.02, 1, .97) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float contrast; uniform float saturation; uniform vec3 tint; varying vec2 vUv;
-    void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 col = (c.rgb - .5) * contrast + .5;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float aberr; uniform float contrast; uniform float saturation; uniform vec3 tint; varying vec2 vUv;
+    void main() { vec4 c = texture2D(tDiffuse, vUv);
+      if (aberr > .0005) { vec2 d = (vUv - .5) * aberr; c.r = texture2D(tDiffuse, vUv + d).r; c.b = texture2D(tDiffuse, vUv - d).b; } // cores separadas nas bordas
+      vec3 col = (c.rgb - .5) * contrast + .5;
       float l = dot(col, vec3(.299, .587, .114)); col = mix(vec3(l), col, saturation) * tint;
       gl_FragColor = vec4(clamp(col, 0., 1.), c.a); }`
 };

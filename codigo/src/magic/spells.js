@@ -22,6 +22,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spellPop } from '../ui/feedback.js';
 import { ignite, igniteArea, mark } from '../world/extras.js';
 import { stat } from '../meta/stats.js';
+import { beam, embers, frostMark, implode, punch, shockRing, spike } from '../fx/spellfx.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -31,10 +32,13 @@ export function launchMeteor(target) {
   const start = camera.position.clone().lerp(target, .25).add(V(rv(40), 170, rv(40)));
   rock.position.copy(start); scene.add(rock);
   meteors.push({ rock, target: target.clone(), v: target.clone().sub(start).divideScalar(1.4) });
+  shockRing(target, [4, .6, .2], 22, 4, 1.4, .4); // aviso no chão: o anel fecha até o ponto do impacto
   sound.meteor();
 }
 export function explode(p) {
   flashLight(p.clone().add(V(0, 8, 0)), '#ffb066', 2200, 1.2); S.screenFlash = .55; S.shake = 2.8;
+  shockRing(p, [6, 5, 4], 2, 70, .5); shockRing(p, [5, 1.6, .4], 2, 38, 1.3); beam(p, [6, 2.2, .6], 90, 7, .9); embers(p, 60, 8); punch(.014, 1.1);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; spike(p.x + Math.cos(a) * 9, p.z + Math.sin(a) * 9, rand(.8, 1.4), .6); }
   fire(p, 80, 5, 16, 3.5, 1.3); fire(p.clone().add(V(0, 6, 0)), 30, 3, 6, 4, 2.2);
   for (let i = 0; i < 40; i++) glow.add(p.x, p.y + 2, p.z, rv(30), rand(5, 35), rv(30), rand(1, 2.2), .6, .2, SPARK, [2, .4, .1], 1, .3, 14);
   smoke(p.clone().add(V(0, 4, 0)), 55, 9, 6, 7, .09); dust(p, 25, 14, 4);
@@ -74,6 +78,7 @@ export function shockwave() {
   ring.position.copy(center).add(V(0, .6, 0)); scene.add(ring);
   waves.push({ ring, dome, center, r: 0, prev: -100, max: 85, speed: 60, hits: true });
   S.shake = 1.2; S.screenFlash = .3; scare(center, 100); sound.wave();
+  shockRing(center, [3, 5.5, 7], 4, 90, 1.1, .35); shockRing(center, [1.5, 2.2, 3], 3, 50, .7, .2); punch(.012, .8);
 }
 export const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 8, 14), fog: false });
 export function zigzag(from, to, segs, jitter) {
@@ -93,6 +98,8 @@ export function strike(target) {
   hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg, 8, true, true); scare(target, 40); chainLightning(target);
   sound.thunder(target);
   mark(target, 2.2, 4); if (Math.random() < .3) ignite(target.x, target.z);
+  shockRing(target, [3, 4, 9], 1, 10, .35, .3); beam(target, [3, 4, 9], 60, 1.8, .22); punch(.004, .12);
+  for (let i = 0; i < 14; i++) glow.add(target.x, target.y + .5, target.z, rv(5), rand(6, 16), rv(5), rand(.3, .6), .3, .05, ELEC, [.5, .6, 1.5], 1, .2, 12);
 }
 export function slash(a, b) {
   const A = rayAt(a.x, a.y), B = rayAt(b.x, b.y);
@@ -136,7 +143,7 @@ export function slash(a, b) {
   mesh.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), ang - Math.PI / 2));
   scene.add(mesh);
   crescents.push({ mesh, dir: mid.direction.clone(), origin: camera.position.clone(), d: 4, halfAng, life: .6 });
-  S.lastSlash = { a, b, t: .35 }; S.shake = Math.max(S.shake, .7); S.screenFlash = Math.max(S.screenFlash, .25);
+  S.lastSlash = { a, b, t: .35 }; punch(.008, .3); S.shake = Math.max(S.shake, .7); S.screenFlash = Math.max(S.screenFlash, .25);
   sound.slash();
 }
 
@@ -185,6 +192,7 @@ export function notifyCast(id) {
   lastCast = combo ? { id: null, t: 0 } : { id, t: now }; stat('casts', 1); if (combo) stat('combos', 1);
   if (!combo) { spellPop(SPELL[id].icon, SPELL[id].name); return null; }
   spellPop(combo.icon, 'Combo: ' + combo.name, true); sound.perk(); S.score += 50;
+  { const g = V(player.x, groundY(player.x, player.z), player.z); shockRing(g, [5, 4, 1.2], 1, 30, .8, .4); punch(.022, 1.2); S.screenFlash = Math.max(S.screenFlash, .5); }
   if (combo.id === 'rain') { const base = aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }); for (let i = 0; i < 6; i++) setTimeout(() => launchMeteor(base.clone().add(V(rv(18), 0, rv(18)))), i * 220); }
   if (combo.id === 'glacial') frost.t = 5;
   if (combo.id === 'burn') for (const e of enemies) if (e.alive && e.rootT > 0) { e.burnT = 6; e.burnTick = 0; }
@@ -227,7 +235,7 @@ export function castQuake() {
   if (!ready('quake') || !spend('quake')) return;
   cd.quake = now0() + SPELL.quake.cd; notifyCast('quake');
   quakes.push({ o: V(player.x, 0, player.z), dir: flatForward(), d: 3, hit: new Set() });
-  S.shake = Math.max(S.shake, 1.5); sound.quake();
+  S.shake = Math.max(S.shake, 1.5); sound.quake(); punch(.008, .5);
 }
 export const tornadoMat = new THREE.ShaderMaterial({
   uniforms: { time: { value: 0 }, opacity: { value: 0 } },
@@ -261,7 +269,9 @@ export function castBlink(pt) {
   to.x = clamp(to.x, -EDGE, EDGE); to.z = clamp(to.z, -EDGE, EDGE);
   for (let i = 0; i < 40; i++) { const p = from.clone().lerp(V(to.x, groundY(to.x, to.z) + 1, to.z), i / 40); glow.add(p.x + rv(.4), p.y + rv(.4), p.z + rv(.4), rv(1), rv(1), rv(1), rand(.4, .9), 1.2, .1, [3, 1.2, 5], [.5, .2, 1], 1, 1, 0); }
   if (combo?.id === 'nova') nova(V(player.x, groundY(player.x, player.z), player.z));
+  { const o = V(player.x, groundY(player.x, player.z), player.z); implode(o.clone().setY(o.y + .4), [3, 1.2, 5], 28, 3.5, .3, .25); beam(o, [3, 1.2, 5], 25, 1.4, .5); } // coluna fica no lugar de onde você saiu // origem: tudo é puxado para dentro
   player.x = to.x; player.z = to.z; pushOut(player, .5);
+  { const g = V(to.x, groundY(to.x, to.z), to.z); shockRing(g, [3, 1.2, 5], 2, 12, .5, .2); punch(.012, .7); }
   if (combo?.id === 'nova') nova(V(to.x, groundY(to.x, to.z), to.z));
   player.invuln = .5; S.screenFlash = Math.max(S.screenFlash, .3); sound.blink();
 }
@@ -325,6 +335,8 @@ export const shellMat = new THREE.MeshStandardMaterial({ color: '#bfe9ff', emiss
 export const shellGeo = new THREE.IcosahedronGeometry(1, 1);
 export function freezeEnemy(e) {
   e.frozen = 3.5 * mods.freeze; e.chill = 0;
+  frostMark(e.pos, e.radius * 2.5 + 1); shockRing(e.pos, [2, 4, 6], 1, e.radius * 4 + 3, .5, .3);
+  for (let i = 0; i < 24; i++) glow.add(e.pos.x, e.pos.y + e.height * .5, e.pos.z, rv(6), rand(1, 7), rv(6), rand(.5, 1), .35, .05, [3, 5, 7], [.8, 1.4, 2], 1, .5, 8);
   if (!e.shell) { e.shell = new THREE.Mesh(shellGeo, shellMat); e.shell.scale.set(e.radius * 1.6, e.height * .62, e.radius * 1.6); e.shell.position.y = e.height * .5; e.g.add(e.shell); }
   sound.freeze(e.pos);
 }
@@ -382,6 +394,7 @@ export function updateSpells(dt, now) {
   for (const o of meteors) {
     o.rock.position.addScaledVector(o.v, dt); o.rock.rotation.x += 4 * dt; o.rock.rotation.z += 3 * dt;
     fire(o.rock.position, 5, 2, 3, 3.2, .7); smoke(o.rock.position, 2, 2, 3, 3, .09);
+    for (let i = 0; i < 4; i++) glow.add(o.rock.position.x + rv(3), o.rock.position.y + rv(3), o.rock.position.z + rv(3), rv(4), rand(2, 8), rv(4), rand(.6, 1.2), .5, .1, [5, 2, .5], [1.5, .2, 0], 1, .4, 0); // rastro de brasas
     meteorLight.position.copy(o.rock.position); meteorLight.intensity = 1500;
     reticle.visible = true; reticle.position.copy(o.target).add(V(0, .3, 0)); reticle.scale.setScalar(16 + Math.sin(now / 60) * 1.5);
     if (o.rock.position.y <= o.target.y + 2) { o.done = true; scene.remove(o.rock); explode(o.target); }
@@ -445,6 +458,8 @@ export function updateSpells(dt, now) {
       const p = V(q.o.x + q.dir.x * q.d, 0, q.o.z + q.dir.z * q.d); p.y = heightAt(p.x, p.z);
       list.push({ x: p.x + rv(.8), z: p.z + rv(.8), r: 2.4, depth: 2.2, burn: .35 });
       throwDebris({ pos: p, height: 1.5, kind: 'prop', mats: [M.rock, M.stone] }, p.clone().sub(V(rv(1), 3, rv(1))), .9, 2);
+      spike(p.x + rv(2.5), p.z + rv(2.5), rand(.9, 1.7)); if (Math.random() < .6) spike(p.x + rv(3), p.z + rv(3), rand(.5, 1));
+      for (let i = 0; i < 5; i++) glow.add(p.x + rv(1.5), p.y + .3, p.z + rv(1.5), rv(2), rand(5, 12), rv(2), rand(.6, 1.2), .45, .1, [5, 1.5, .3], [1, .2, 0], 1, .3, 10);
       dust(p, 3, 2, 3);
       for (const e of enemies) if (e.alive && !e.held && !e.flying && !q.hit.has(e) && distXZ(e.pos, p) < 5 + e.radius) {
         q.hit.add(e); damageEnemy(e, 5 * mods.dmg, p, 0, true);
@@ -468,6 +483,11 @@ export function updateSpells(dt, now) {
     t.mesh.position.copy(t.pos); t.mesh.rotation.y += dt * 5; t.mesh.material.uniforms.time.value = now / 1000; t.mesh.material.uniforms.opacity.value = k;
     dangers.push({ x: t.pos.x, z: t.pos.z, r: 12, t: .2 });
     for (let i = 0; i < 6; i++) { const h = rand(0, 38), a = rand(0, 7), rr = 1.5 + h * .22; smk.add(t.pos.x + Math.cos(a) * rr, t.pos.y + h, t.pos.z + Math.sin(a) * rr, -Math.sin(a) * 14, 3, Math.cos(a) * 14, rand(1, 2), 2.5, 7, [.36, .31, .25], [.3, .27, .22], .5 * k, .5, 0); }
+    for (let i = 0; i < 3; i++) { const a = now / 200 + i * 2.1, rr = rand(5, 9); dust(V(t.pos.x + Math.cos(a) * rr, t.pos.y, t.pos.z + Math.sin(a) * rr), 1, 1, 3); }
+    if (Math.random() < dt * 1.5) { // raio dentro do funil
+      const h0 = rand(8, 30), a0 = rand(0, 7), p0 = t.pos.clone().add(V(Math.cos(a0) * 3, h0, Math.sin(a0) * 3)), p1 = p0.clone().add(V(rv(6), -rand(5, 10), rv(6)));
+      const mesh = new THREE.Mesh(tube(zigzag(p0, p1, 6, 2), .1), boltMat); scene.add(mesh); bolts.push({ mesh, life: .1 }); flashLight(p0, '#bcc8ff', 500, .15);
+    }
     t.dmgT -= dt;
     for (const e of enemies) {
       if (!e.alive || e.held) continue;
@@ -551,6 +571,8 @@ export function rootBurst(c, r, hold) {
     }
   }
   dust(c, 14, r * .6, 3); sound.crumble(c); S.shake = Math.max(S.shake, .6);
+  shockRing(c, [1, 4, 1.2], 1, r * 1.3, .6, .3); punch(.005, .25);
+  for (let i = 0; i < 40; i++) glow.add(c.x + rv(r), heightAt(c.x, c.z) + rand(0, 2), c.z + rv(r), rv(1.5), rand(1, 4), rv(1.5), rand(1, 2), .3, .1, [1.2, 4, 1], [.3, 1, .2], 1, .8, 2); // folhas e brilho verde
 }
 export function castRoots(target) {
   if (!ready('roots') || !spend('roots')) return;
