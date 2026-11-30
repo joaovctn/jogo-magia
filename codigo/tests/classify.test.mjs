@@ -70,3 +70,13 @@ test('movimentos da mão aberta', () => {
   assert.equal(motionOf(1, 1, .5), null);
   assert.equal(motionOf(2.5, 2.4, 0), null); // diagonal ambígua não dispara nada
 });
+
+// Histerese com números do diagnóstico real: no punho o indicador chegou a 1,18 (limite 1,15)
+function fistWithKnuckle(ratio) {
+  const p = hand([false, false, false, false], 'in'), pip = Math.hypot(-30, -130);
+  const r = pip * ratio; p[8] = { x: -30, y: -Math.sqrt(r * r - 900) }; return p;
+}
+test('sem histórico, indicador a 1,18 vira "apontar" (o erro antigo)', () => assert.equal(classify(fistWithKnuckle(1.18)), 'point'));
+test('vindo do punho, indicador a 1,18 continua punho', () => assert.equal(classify(fistWithKnuckle(1.18), false, DEFAULT_CALIB, 'fist'), 'fist'));
+test('vindo do punho, indicador bem esticado (1,26) vira apontar', () => assert.equal(classify(fistWithKnuckle(1.26), false, DEFAULT_CALIB, 'fist'), 'point'));
+test('apontando, uma tremida para 1,12 não derruba o apontar', () => assert.equal(classify(fistWithKnuckle(1.12), false, DEFAULT_CALIB, 'point'), 'point'));

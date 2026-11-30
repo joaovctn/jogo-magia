@@ -1,4 +1,7 @@
 // Tutorial guiado com calibração: pede cada gesto, mostra se reconheceu e mede a mão
+// @imports-begin
+import { explain } from '../magic/classify.js';
+// @imports-end
 // do jogador para ajustar os limites (pinça, empurrar, bater, varrer).
 import { S } from '../state.js';
 import { $, clamp } from '../core/util.js';
@@ -21,10 +24,10 @@ const STEPS = [
   { m: 'down', icon: '🌋', text: 'Mão aberta: bata rápido para baixo' },
   { m: 'side', icon: '🌪️', text: 'Mão aberta: varra rápido para o lado' }
 ];
-const T = { on: false, i: 0, hold: 0, t: 0, done: null, openGap: [], minGap: 1, peak: 0, measured: {} };
+const T = { on: false, i: 0, hold: 0, t: 0, done: null, openGap: [], minGap: 1, peak: 0, measured: {}, idx: { fist: [], point: [] } };
 
 export function startTutorial(onDone) {
-  Object.assign(T, { on: true, i: 0, hold: 0, t: 0, done: onDone, openGap: [], minGap: 1, peak: 0, measured: {} });
+  Object.assign(T, { on: true, i: 0, hold: 0, t: 0, done: onDone, openGap: [], minGap: 1, peak: 0, measured: {}, idx: { fist: [], point: [] } });
   S.tutorial = true; S.showCam = true;
   $('tutorial').hidden = false; $('cam').classList.add('show');
   $('tutskip').onclick = () => next(true);
@@ -47,6 +50,9 @@ function finish(aborted) {
   $('tutorial').hidden = true; $('cam').classList.remove('show');
   if (!aborted) {
     // grava só o que foi medido; o resto continua no padrão
+    const q = (a, k) => a.length ? [...a].sort((x, y) => x - y).at(Math.floor((a.length - 1) * k)) : null;
+    const f90 = q(T.idx.fist, .9), p10 = q(T.idx.point, .1);
+    if (f90 && p10 && p10 > f90) T.measured.ext = clamp((f90 + p10) / 2, 1.08, 1.3);
     saveCalib(T.measured);
     sound.perk();
   }
@@ -61,6 +67,8 @@ export function updateTutorial(dt) {
   const seen = { open: '✋', fist: '✊', pinch: '🤏', point: '☝️', bolt: '✌️', three: '🖖', horns: '🤘', thumb: '👍', shaka: '🤙', none: '❔' }[h.gesture] || '❔';
   $('tutfeedback').textContent = `Estou vendo: ${seen}`;
   if (h.gesture === 'open') { T.openGap.push(h.gap); if (T.openGap.length > 60) T.openGap.shift(); }
+  // mede o quanto o SEU indicador estica no punho e no apontar: o limite fica no meio dos dois
+  if ((s.g === 'fist' || s.g === 'point') && h.raw) T.idx[s.g].push(explain(h.raw).ext[0]);
   if (s.g) {
     let ok = h.gesture === s.g;
     if (s.g === 'pinch') { // pinça: aceita também uma pinça "quase" e calibra o limite
@@ -80,7 +88,7 @@ export function updateTutorial(dt) {
     T.peak = Math.max(T.peak, v);
     $('tutfill').style.width = Math.min(1, T.peak / (base * .55)) * 100 + '%';
     if (T.peak > base * .55) {
-      T.measured[s.m] = clamp(T.peak * .6, base * .4, base * 1.2); // limite = 60% da sua força
+      T.measured[s.m] = clamp(T.peak * .6, base * .45, base * 1.2); // limite = 60% da sua força
       next(false);
     }
   }

@@ -8,12 +8,19 @@ export function measure(p) {
   const size = d2(p[0], p[9]);
   return { size, gap: d2(p[4], p[8]) / size };
 }
-export function classify(p, stroking = false, C = DEFAULT_CALIB) {
+// dedos em pé de cada gesto (indicador, médio, anelar, mínimo): base da histerese abaixo
+const UP = { point: [1, 0, 0, 0], open: [1, 1, 1, 1], bolt: [1, 1, 0, 0], three: [1, 1, 1, 0], horns: [1, 0, 0, 1], shaka: [0, 0, 0, 1], fist: [0, 0, 0, 0], thumb: [0, 0, 0, 0] };
+export const HYST = .07;
+// prev = gesto estável anterior. Histerese por dedo: para um dedo dobrado passar a contar como
+// esticado precisa de ext + 0,07; para um esticado voltar a dobrado, cair abaixo de ext − 0,07.
+// Motivo (dados reais do diagnóstico): no punho, a junta do indicador chega a 1,18 e virava "apontar".
+export function classify(p, stroking = false, C = DEFAULT_CALIB, prev = null) {
   const w = p[0], { size, gap } = measure(p);
   // pinça com "histerese": entra com um limite e só sai com outro maior, então tremer não solta
   if (gap < (stroking ? C.pinchOut : C.pinchIn) && (stroking || d2(p[8], w) > size * 1.1)) return 'pinch';
   // dedo esticado = ponta mais longe do pulso que a articulação do meio
-  const up = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([a, b]) => d2(p[a], w) > d2(p[b], w) * C.ext);
+  const was = UP[prev];
+  const up = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([a, b], f) => d2(p[a], w) > d2(p[b], w) * (was ? C.ext + (was[f] ? -HYST : HYST) : C.ext));
   const [i, m, r, k] = up, n = up.filter(Boolean).length;
   if (n === 0) {
     const thumbUp = d2(p[4], p[9]) > size * .95 && p[4].y < p[5].y - size * C.thumb && p[4].y < p[3].y;

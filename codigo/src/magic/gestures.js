@@ -24,7 +24,7 @@ export function updateHandInput(now) {
   const prev = S.hand;
   const pts = prev ? next.map((p, i) => ({ x: p.x * .6 + prev.pts[i].x * .4, y: p.y * .6 + prev.pts[i].y * .4 })) : next;
   // o gesto só muda depois de aparecer em 2 leituras seguidas: evita disparos por tremida
-  const g0 = classify(raw, !!S.stroke, calib), base = prev || { gesture: 'none', cand: g0, candN: 0 };
+  const g0 = classify(raw, !!S.stroke, calib, prev?.gesture), base = prev || { gesture: 'none', cand: g0, candN: 0 };
   const candN = g0 === base.cand ? base.candN + 1 : 1;
   const gesture = candN >= 2 || (g0 === 'pinch' && S.stroke) ? g0 : base.gesture;
   // movimento: velocidade da palma na tela e quanto a mão "cresce" (indo para a câmera)
@@ -46,7 +46,7 @@ function toScreen(lm) { return lm.map(p => ({ x: innerWidth * (.5 + (.5 - p.x) *
 function updateSecondHand(f, now) {
   if (!f.lm2) { if (S.hand2 && now - S.hand2.seen > 250) S.hand2 = null; return; }
   const raw = f.lm2.map(p => ({ x: p.x * f.w, y: p.y * f.h })), pts = S.ar ? f.lm2.map(p => arMap(p, f.w, f.h)) : toScreen(f.lm2), prev = S.hand2;
-  const g0 = classify(raw, false, calib), cand = prev?.cand === g0 ? prev.candN + 1 : 1;
+  const g0 = classify(raw, false, calib, prev?.gesture), cand = prev?.cand === g0 ? prev.candN + 1 : 1;
   const gesture = cand >= 2 ? g0 : prev?.gesture || 'none', size = d2(raw[0], raw[9]) / f.h;
   let growth = 0;
   if (prev) { const dt = Math.max(.016, (now - prev.seen) / 1000); growth = lerp(prev.growth, (size - prev.size) / prev.size / dt, .5); }
