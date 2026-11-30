@@ -2,7 +2,7 @@
 // @imports-begin
 import { tracking } from '../hand/tracking.js';
 import { D, cycleDifficulty } from '../config.js';
-import { RUNES, castRoots, dash, rune } from '../magic/spells.js';
+import { RUNES, SPELL, castRoots, dash, rune, style } from '../magic/spells.js';
 import { BUFFS, buff } from '../world/extras.js';
 import { requestPhoto } from './photo.js';
 import { renderAchievements } from '../meta/achievements.js';
@@ -22,6 +22,8 @@ import { toggleLang } from './i18n.js';
 import { chooseCoopMode, coop, drawCoopName, hostRoom, joinRoom } from '../net/coop.js';
 import { lvl, renderEvolutions } from '../meta/progress.js';
 import { COLOR_MODES, applyAccess } from './access.js';
+import { match, topSpell } from '../meta/matchstats.js';
+import { isLocked } from '../meta/grimoire.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -104,7 +106,7 @@ export function initMenus(actions) {
   $('achbtn').onclick = () => { renderAchievements(); $('achov').hidden = false; };
   $('setbtn').onclick = () => { syncSettings(); $('setov').hidden = false; };
   for (const [id, key] of [['setmusic', 'music'], ['setsfx', 'sfx'], ['setsens', 'sens'], ['setmouse', 'mouseSens']]) $(id).oninput = e => { settings[key] = +e.target.value; saveSettings(); setSound(SFX.on); syncSettings(); };
-  for (const [id, key] of [['setleft', 'left'], ['setfps', 'fps']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); };
+  for (const [id, key] of [['setleft', 'left'], ['setfps', 'fps'], ['setall', 'allSpells']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); };
   $('setvoice').onchange = e => { settings.voice = e.target.checked && setVoice(true); if (!e.target.checked) setVoice(false); saveSettings(); };
   $('setvoicerow').hidden = !voice.supported;
   $('langbtn').onclick = toggleLang;
@@ -166,6 +168,13 @@ async function renderBoard(el) {
 export function showEnd({ title, text, score, wave, mode, duration, crystals, canSave }) {
   $('endtitle').textContent = title; $('endtext').textContent = text;
   $('endcrystals').textContent = crystals ? `+ 💎 ${crystals} cristais` : '';
+  { // resumo da partida
+    const top = topSpell(), m = match, cell = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
+    const rec = m.prevBest && score != null ? (score > m.prevBest ? `🏆 Novo recorde! (antes: ${m.prevBest})` : `Recorde: ${m.prevBest} · faltaram ${m.prevBest - score}`) : '';
+    $('endstats').innerHTML = cell(m.kills, 'inimigos') + cell(Math.round(m.dmg), 'dano causado') + cell(`x${m.maxCombo}`, 'maior combo')
+      + cell(`×${+m.maxStyle.toFixed(2)}`, 'maior estilo') + cell(top ? `${SPELL[top.id]?.icon || ''} ${top.n}` : '—', 'magia favorita') + cell(Math.round(m.hurt), 'dano sofrido')
+      + (rec ? `<div class="rec">${rec}</div>` : '');
+  }
   $('endsave').classList.toggle('hide', !canSave);
   $('endname').value = savedName();
   $('endsavebtn').disabled = false;
@@ -294,6 +303,8 @@ export function updateHud(dt, now) {
   if (boss) $('bossname').textContent = BOSS_NAMES[boss.type] || 'Chefe';
   $('bossbar').classList.toggle('hide', !boss); if (boss) $('bosshp').style.width = Math.max(0, boss.hp / boss.maxHp) * 100 + '%';
   $('combo').textContent = S.combo >= 2 && S.comboT > 0 ? `Combo x${S.combo}` : '';
+  { const el = $('style'), on = style.list.length >= 2; el.classList.toggle('on', on);
+    if (on) { el.firstChild.textContent = `ESTILO ×${+style.mult.toFixed(2)}`; el.firstChild.style.transform = `scale(${1 + style.pop * .35})`; el.lastChild.textContent = style.list.slice(-6).map(id => SPELL[id]?.icon || '').join(''); } }
   S.comboT = Math.max(0, S.comboT - dt); if (S.comboT <= 0) S.combo = 0;
   const g = S.hand?.gesture, act = { pinch: S.held ? 'grab' : 'slash', fist: 'meteor', bolt: 'storm', horns: 'ice', thumb: 'shield', three: 'blink', shaka: 'roots' }[g];
   for (const s of SPELLS) {
@@ -302,6 +313,7 @@ export function updateHud(dt, now) {
     el.querySelector('small').textContent = S.mode === 'battle' ? Math.round(costOf(s.id)) : '';
     el.classList.toggle('off', S.mode === 'battle' && stats.mp < costOf(s.id));
     el.classList.toggle('on', !!(act === s.id || forced[s.id]));
+    el.classList.toggle('locked', isLocked(s.id));
   }
   perkByHand(dt);
   drawMap(dt);
@@ -389,7 +401,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens; $('setmouse').value = settings.mouseSens; $('vmouse').textContent = settings.mouseSens.toFixed(2) + '×';
-  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false; $('setcap').checked = !!settings.captions; $('setcalm').checked = !!settings.calm; $('setbig').checked = !!settings.bigText; $('setnpcvoice').checked = settings.npcVoice !== false;
+  $('setleft').checked = settings.left; $('setall').checked = !!settings.allSpells; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false; $('setcap').checked = !!settings.captions; $('setcalm').checked = !!settings.calm; $('setbig').checked = !!settings.bigText; $('setnpcvoice').checked = settings.npcVoice !== false;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }
 function renderDaily() {

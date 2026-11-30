@@ -17,6 +17,11 @@ void main() { float a = texture2D(map, gl_PointCoord).a * vColor.a; if (a < 0.00
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+// Orçamento de efeitos: o ajuste automático de desempenho baixa isso quando o aparelho engasga.
+// keep = fração das partículas novas que realmente nascem; maxPx = tamanho máximo na tela.
+// Partícula grande e transparente custa caro porque a placa pinta cada pixel dela várias vezes
+// (uma por camada sobreposta) — isso se chama "overdraw", e é o vilão das explosões.
+export const fxq = { keep: 1, maxPx: 300 };
 export class Particles {
   constructor(max, additive, parent, tex) {
     this.max = max; this.n = 0;
@@ -31,7 +36,7 @@ export class Particles {
     const pts = new THREE.Points(g, this.mat); pts.frustumCulled = false; pts.renderOrder = additive ? 3 : 2; parent.add(pts);
   }
   add(x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a = 1, drag = 0, grav = 0) {
-    if (this.n >= this.max) return;
+    if (this.n >= this.max || (fxq.keep < 1 && Math.random() > fxq.keep)) return;
     const i = this.n++, i3 = i * 3;
     this.p[i3] = x; this.p[i3 + 1] = y; this.p[i3 + 2] = z; this.v[i3] = vx; this.v[i3 + 1] = vy; this.v[i3 + 2] = vz;
     this.c0.set(c0, i3); this.c1.set(c1, i3);
@@ -79,6 +84,7 @@ export let flashIdx = 0;
 export function flashLight(p, color, peak, dur) { const f = flashes[flashIdx++ % 3]; f.l.position.copy(p); f.l.color.set(color); f.peak = peak; f.t = f.dur = dur; }
 export const meteorLight = new THREE.PointLight('#ff8a3a', 0, 120, 1.5); scene.add(meteorLight);
 export function updateFx(dt) {
+  glow.mat.uniforms.maxPx.value = smk.mat.uniforms.maxPx.value = fxq.maxPx;
   for (const f of flashes) { f.t = Math.max(0, f.t - dt); f.l.intensity = f.peak * (f.t / f.dur) ** 2; }
   S.screenFlash = Math.max(0, S.screenFlash - dt * 2.2);
   glow.update(dt); smk.update(dt);

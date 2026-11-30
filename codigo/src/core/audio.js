@@ -1,5 +1,6 @@
 // Som gerado na hora com Web Audio (sem arquivos de áudio)
 // @imports-begin
+import * as THREE from 'three';
 import { clamp, rand } from './math.js';
 import { camera } from './engine.js';
 import { settings } from './settings.js';
@@ -21,20 +22,37 @@ export function audioInit() {
   lfo.frequency.value = .08; lg.gain.value = 180; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
   src.connect(f); f.connect(g); g.connect(SFX.out); src.start();
 }
+// ===== som espacial =====
+// Se o som tem posição no mundo, ele passa por um PannerNode com HRTF ("função de transferência
+// relativa à cabeça"): um filtro medido em cabeças reais que imita como a orelha recebe o som de
+// cada direção. Com fone de ouvido dá para saber se a explosão foi à esquerda ou atrás de você.
+// Em vez de mover o "ouvinte" a cada quadro, levo a posição do som para o espaço da câmera
+// (rel = posição − câmera, girada pelo inverso da rotação da câmera): o ouvinte fica parado na origem.
+let curPos = null;
+const _rel = new THREE.Vector3(), _iq = new THREE.Quaternion();
+function dest(c) {
+  if (!curPos) return SFX.out;
+  const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; // o volume pela distância já vem do vol()
+  _rel.copy(curPos).sub(camera.position).applyQuaternion(_iq.copy(camera.quaternion).invert());
+  if (_rel.lengthSq() < 1) _rel.set(0, 0, -1);
+  _rel.normalize();
+  if (p.positionX) { p.positionX.value = _rel.x; p.positionY.value = _rel.y; p.positionZ.value = _rel.z; } else p.setPosition(_rel.x, _rel.y, _rel.z);
+  p.connect(SFX.out); return p;
+}
 export function nz(dur, { type = 'lowpass', f0 = 1000, f1 = f0, q = 1, gain = .5, attack = .005, delay = 0 } = {}) {
   const c = SFX.ctx; if (!c || !SFX.on || gain <= .001) return;
   const t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
   s.buffer = SFX.noise; f.type = type; f.Q.value = q;
   f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(SFX.out); s.start(t, rand(0, 1)); s.stop(t + dur + .05);
+  s.connect(f); f.connect(g); g.connect(dest(c)); s.start(t, rand(0, 1)); s.stop(t + dur + .05);
 }
 export function tn(dur, { type = 'sine', f0 = 440, f1 = f0, gain = .3, attack = .005, delay = 0 } = {}) {
   const c = SFX.ctx; if (!c || !SFX.on || gain <= .001) return;
   const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(g); g.connect(SFX.out); o.start(t); o.stop(t + dur + .05);
+  o.connect(g); g.connect(dest(c)); o.start(t); o.stop(t + dur + .05);
 }
 export const vol = p => p ? clamp(1 - p.distanceTo(camera.position) / 450, .08, 1) : 1;
 export const sound = {
@@ -79,4 +97,10 @@ export function rainLevel(k) {
     src.connect(f); f.connect(rainGain); rainGain.connect(SFX.out); src.start();
   }
   rainGain.gain.value = k * .16;
+}
+
+// todo som chamado com uma posição (Vector3) entre os argumentos vira espacial
+for (const k of Object.keys(sound)) {
+  const fn = sound[k];
+  sound[k] = (...args) => { curPos = args.find(a => a && a.isVector3) || null; try { return fn(...args); } finally { curPos = null; } };
 }

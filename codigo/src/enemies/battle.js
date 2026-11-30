@@ -55,7 +55,9 @@ function pickType() {
   if (w >= 3 && r < .08 + w * .015) return 'golem';
   if (w >= 4 && r < .14) return 'necro';
   if (w >= 3 && r < .2) return 'shaman';
-  if (w >= 4 && r < .28) return 'assassin';
+  if (w >= 5 && r < .24) return 'warden';
+  if (w >= 3 && r < .3) return 'slime';
+  if (w >= 4 && r < .34) return 'assassin';
   if (w >= 2 && r < .42) return 'archer';
   if (w >= 2 && r < .6) return 'wisp';
   return 'knight';

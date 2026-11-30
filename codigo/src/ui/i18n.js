@@ -8,6 +8,13 @@ import { $ } from '../core/util.js';
 // Textos com números usam modelos (expressões regulares), ex.: "Onda 3" → "Wave 3".
 export const lang = { cur: 'pt' };
 const EN = {
+  'Cada inimigo derrotado dá experiência e cada nível dá 1 ponto. Use os pontos para conquistar magias novas (no modo batalha, história e masmorra) ou evoluir as que você já tem.': 'Every enemy defeated gives XP and every level gives 1 point. Spend points to unlock new spells (battle, story and dungeon) or to evolve the ones you have.',
+  '📖 Magias': '📖 Spells', '⭐ Evoluções': '⭐ Evolutions', 'básica': 'basic', '✅ conquistada': '✅ unlocked', 'Nova magia conquistada!': 'New spell unlocked!',
+  '🔓 Todas as magias liberadas (ignora o grimório)': '🔓 All spells unlocked (ignore the grimoire)', 'Gaste o ponto no Grimório': 'Spend the point in the Grimoire',
+  'inimigos': 'enemies', 'dano causado': 'damage dealt', 'maior combo': 'best combo', 'maior estilo': 'best style', 'magia favorita': 'favorite spell', 'dano sofrido': 'damage taken',
+  '🪨 Fase 2: chuva de pedras — esquive com Q!': '🪨 Phase 2: rock rain — dodge with Q!', '🌋 Fase 3: ondas de choque — pule com Espaço!': '🌋 Phase 3: shockwaves — jump with Space!',
+  'NÚCLEO EXPOSTO!': 'CORE EXPOSED!', 'BOLHA QUEBRADA': 'BUBBLE BROKEN', 'use o RAIO ⚡': 'use LIGHTNING ⚡', '💔 Estilo perdido (tomou dano)': '💔 Style lost (you got hit)', '⌛ Estilo acabou': '⌛ Style ran out',
+  '🖱️ Mouse no jogo · botão direito desenha magia · Esc pausa': '🖱️ Mouse captured · right button draws spells · Esc pauses', '🖱️ Sensibilidade do mouse': '🖱️ Mouse sensitivity',
   // menu e telas
   'Controle o mago com a sua mão pela câmera.': 'Control the wizard with your hand through the camera.', 'Abra o grimório para ver os 10 gestos de magia.': 'Open the grimoire to see all the spell gestures.',
   'Dedo na metade esquerda: andar · direita: olhar · ícones: lançar magia': 'Left half: walk · right half: look · icons: cast spells', 'WASD: andar · Shift: correr · Espaço: pular · clique no jogo e mexa o mouse: olhar · Q: esquivar · Esc: pausar': 'WASD: move · Shift: run · Space: jump · click the game and move the mouse: look · Q: dodge · Esc: pause',
@@ -60,7 +67,9 @@ const EN = {
 };
 // textos com números: [modelo em português, troca em inglês]
 const RULES = [
-  [/^Onda (\d+) · Inimigos (\d+)$/, 'Wave $1 · Enemies $2'], [/^Onda (\d+)$/, 'Wave $1'], [/^Pontos (\d+)$/, 'Score $1'], [/^Combo x(\d+)$/, 'Combo x$1'],
+  [/^🔒 nível (\d+)$/, '🔒 level $1'], [/^(\d+) ponto\(s\)$/, '$1 point(s)'], [/^🔒 (.+): libera no nível (\d+) \(Grimório no menu\)$/, '🔒 $1: unlocks at level $2 (Grimoire in the menu)'], [/^(.+) disponível no Grimório!$/, '$1 available in the Grimoire!'],
+  [/^🏆 Novo recorde! \(antes: (\d+)\)$/, '🏆 New record! (was $1)'], [/^Recorde: (\d+) · faltaram (-?\d+)$/, 'Record: $1 · $2 short'], [/^⚙️ Gráfico ajustado \(nível (\d)\) para manter a fluidez$/, '⚙️ Graphics lowered (level $1) to stay smooth'],
+  [/^Onda (\d+) · Inimigos (\d+)$/, 'Wave $1 · Enemies $2'], [/^Onda (\d+)$/, 'Wave $1'], [/^Pontos (\d+)$/, 'Score $1'], [/^Combo x(\d+)$/, 'Combo x$1'], [/^ESTILO (.+)$/, 'STYLE $1'],
   [/^Onda (\d+) · (\d+) inimigos · (\d+) pontos$/, 'Wave $1 · $2 enemies · $3 points'], [/^\+ 💎 (\d+) cristais$/, '+ 💎 $1 crystals'], [/^💎 (\d+) cristais$/, '💎 $1 crystals'],
   [/^Mana (\d+)(\/s)? · teclado: (\d+)$/, 'Mana $1$2 · key: $3'], [/^Missão cumprida! (.*)$/, 'Mission complete! $1'], [/^Combo: (.*)$/, m => 'Combo: ' + (EN[m[1]] || m[1])], [/^Runa: (.*)$/, m => 'Rune: ' + (EN[m[1]] || m[1])],
   [/^🌳 Talentos \(💎 (\d+)\)$/, '🌳 Talents (💎 $1)'], [/^👥 (.+) entrou no seu mundo!$/, '👥 $1 joined your world!'], [/^(\d+) FPS$/, '$1 FPS'], [/^Masmorra · andar (\d+)$/, 'Dungeon · floor $1'], [/^Andar (\d+) · salas restantes: (\d+)$/, 'Floor $1 · rooms left: $2'],

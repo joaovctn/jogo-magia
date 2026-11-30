@@ -1,6 +1,6 @@
 // Jogador: controles (teclado, mouse, toque), movimento, dano e mana.
 // @imports-begin
-import { castRoots, dash } from './magic/spells.js';
+import { castRoots, dash, styleBreak } from './magic/spells.js';
 import { D, MOBILE } from './config.js';
 import { toggleMount } from './world/mount.js';
 import { touchDown, touchMove, touchOn, touchUp } from './ui/touch.js';
@@ -8,6 +8,7 @@ import { pad } from './ui/access.js';
 import { duelRound } from './net/coop.js';
 import { banner } from './ui/hud.js';
 import { settings } from './core/settings.js';
+import { match } from './meta/matchstats.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -148,7 +149,7 @@ export function damagePlayer(n, src) {
     stats.mp = Math.max(0, stats.mp - n * .4 * mods.shieldCost); stats.blockT = .3; sound.block(); return;
   }
   n *= D().dmg;
-  stats.hp -= n; stats.hurtT = .6; stats.lastHurt = performance.now(); S.shake = Math.max(S.shake, .6); sound.hurt();
+  stats.hp -= n; match.hurt += n; styleBreak('hit'); stats.hurtT = .6; stats.lastHurt = performance.now(); S.shake = Math.max(S.shake, .6); sound.hurt();
   if (src?.pos) S.hurtFrom = Math.atan2(src.pos.x - player.x, src.pos.z - player.z);
   if (stats.hp <= 0) { if (S.duel) { stats.hp = 1; player.invuln = 3; duelRound(false); } else gameOver(); }
 }

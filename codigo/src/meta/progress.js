@@ -9,6 +9,7 @@ import { track } from './telemetry.js';
 import { toast } from './achievements.js';
 import { $ } from '../core/util.js';
 import { SPELL } from '../magic/spells.js';
+import { BASIC, UNLOCKS, canUnlock, owned, unlock } from './grimoire.js';
 // @imports-end
 // Derrotar inimigos dá experiência (XP); cada nível dá 1 ponto de magia.
 // Os pontos compram evoluções: cada magia tem 2 evoluções, e a segunda exige a primeira.
@@ -31,25 +32,33 @@ export function addXp(n) {
   while (lvl.xp >= xpNeed(lvl.level)) {
     lvl.xp -= xpNeed(lvl.level); lvl.level++; lvl.points++;
     banner(`⭐ Nível ${lvl.level}! +1 ponto de magia`, 3); sound.perk(); vibrate([40, 40, 80]); track('level_up', null, lvl.level);
-    toast(`⭐ Nível ${lvl.level}`, 'Gaste o ponto em Evoluções');
+    const nova = Object.keys(UNLOCKS).find(id => UNLOCKS[id].level === lvl.level);
+    toast(`⭐ Nível ${lvl.level}`, nova ? `${SPELL[nova].icon} ${SPELL[nova].name} disponível no Grimório!` : 'Gaste o ponto no Grimório');
   }
   saveMeta();
 }
 export const hasEvo = id => lvl.evo.includes(id);
 export function buyEvo(spell, i) {
   const e = EVOLUTIONS[spell][i];
-  if (hasEvo(e.id) || lvl.points < 1 || (i > 0 && !hasEvo(EVOLUTIONS[spell][i - 1].id))) return false;
+  if (!owned(spell) || hasEvo(e.id) || lvl.points < 1 || (i > 0 && !hasEvo(EVOLUTIONS[spell][i - 1].id))) return false;
   lvl.points--; lvl.evo.push(e.id); saveMeta(); sound.perk(); return true;
 }
 export function applyEvolutions() { for (const list of Object.values(EVOLUTIONS)) for (const e of list) if (hasEvo(e.id)) e.apply(); }
 export function renderEvolutions() {
   $('evolvl').innerHTML = `⭐ Nível <b>${lvl.level}</b> · ${lvl.xp}/${xpNeed(lvl.level)} XP · <b class="gold">${lvl.points}</b> ponto(s) de magia`;
-  $('evolist').innerHTML = Object.entries(EVOLUTIONS).map(([sp, list]) => {
+  // grimório: magias básicas + as que se conquistam com nível e pontos
+  const grim = '<h3>📖 Magias</h3><div class="grim">' + Object.keys(SPELL).map(id => {
+    const s = SPELL[id], u = UNLOCKS[id], own = owned(id), can = canUnlock(id);
+    const tag = own ? (BASIC.includes(id) ? 'básica' : '✅ conquistada') : lvl.level < u.level ? `🔒 nível ${u.level}` : `${u.cost} ponto(s)`;
+    return `<button class="${own ? 'own' : ''}" data-u="${id}" ${can ? '' : 'disabled'}><big>${s.icon}</big>${s.name}<small>${tag}</small></button>`;
+  }).join('') + '</div><h3>⭐ Evoluções</h3>';
+  $('evolist').innerHTML = grim + Object.entries(EVOLUTIONS).map(([sp, list]) => {
     const S2 = SPELL[sp];
     return `<div class="card evo"><b>${S2.icon} ${S2.name}</b>` + list.map((e, i) => {
-      const own = hasEvo(e.id), can = !own && lvl.points > 0 && (i === 0 || hasEvo(list[i - 1].id));
+      const own = hasEvo(e.id), can = !own && owned(sp) && lvl.points > 0 && (i === 0 || hasEvo(list[i - 1].id));
       return `<button class="${own ? 'own' : ''}" data-s="${sp}" data-i="${i}" ${can ? '' : 'disabled'}>${own ? '✅' : i ? '②' : '①'} ${e.name}<small>${e.desc}</small></button>`;
     }).join('') + '</div>';
   }).join('');
-  for (const b of $('evolist').querySelectorAll('button')) b.onclick = () => { if (buyEvo(b.dataset.s, +b.dataset.i)) renderEvolutions(); };
+  for (const b of $('evolist').querySelectorAll('button[data-s]')) b.onclick = () => { if (buyEvo(b.dataset.s, +b.dataset.i)) renderEvolutions(); };
+  for (const b of $('evolist').querySelectorAll('button[data-u]')) b.onclick = () => { if (unlock(b.dataset.u)) { sound.perk(); toast(`${SPELL[b.dataset.u].icon} ${SPELL[b.dataset.u].name}`, 'Nova magia conquistada!'); renderEvolutions(); } };
 }

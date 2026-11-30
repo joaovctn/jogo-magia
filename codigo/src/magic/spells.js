@@ -12,7 +12,7 @@ import { CUT, ELEC, ICE, SPARK, dust, fire, flashLight, glow, meteorLight, smk, 
 import { S, mods, player, stats } from '../state.js';
 import { carve, flagAt, heightAt } from '../world/terrain.js';
 import { claim, effR, near, pushOut } from '../world/things.js';
-import { damageEnemy, enemies, hurtArea, killEnemy } from '../enemies/enemies.js';
+import { damageEnemy, enemies, hitKind, hurtArea, killEnemy } from '../enemies/enemies.js';
 import { scare, sheep } from '../world/life.js';
 import { damagePlayer, keys } from '../player.js';
 import { groundY } from '../world/buildings.js';
@@ -25,10 +25,13 @@ import { stat } from '../meta/stats.js';
 import { beam, embers, frostMark, implode, punch, shockRing, spike } from '../fx/spellfx.js';
 import { closedness, recognize } from './runes.js';
 import { elemMul, react } from './elements.js';
-import { popNumber } from '../ui/hud.js';
+import { banner, popNumber } from '../ui/hud.js';
 import { track } from '../meta/telemetry.js';
 import { shareCast } from '../net/coop.js';
 import { recCombo } from '../meta/replay.js';
+import { toast } from '../meta/achievements.js';
+import { mCast, match } from '../meta/matchstats.js';
+import { UNLOCKS, isLocked } from '../meta/grimoire.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -117,7 +120,7 @@ export function strike(target) {
   sparks(target.clone().add(V(0, .5, 0)), 30, ELEC, 14); smoke(target, 3, 1, 3, 2.5, .2);
   carve([{ x: target.x, z: target.z, r: 2.8, depth: .7, burn: 1 }]);
   for (const e of enemies) if (e.alive && distXZ(e.pos, target) < 6 + e.radius) react(e, 'bolt', target);
-  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg * mods.boltDmg * elemMul('bolt'), 8, true, true); scare(target, 40); chainLightning(target);
+  hitThings(target, 6, 1, 'bolt'); hitKind.k = 'bolt'; hurtArea(target, 6, 3 * mods.dmg * mods.boltDmg * elemMul('bolt'), 8, true, true); scare(target, 40); chainLightning(target); hitKind.k = '';
   sound.thunder(target);
   mark(target, 2.2, 4); if (Math.random() < .3) ignite(target.x, target.z); shareCast('strike', target);
   shockRing(target, [3, 4, 9], 1, 10, .35, .3); beam(target, [3, 4, 9], 60, 1.8, .22); punch(.004, .12);
@@ -160,8 +163,7 @@ export function slash(a, b) {
   if (mods.slashFire) marks.forEach((m, i) => i % 2 || (emitters.push({ p: V(m.x, heightAt(m.x, m.z), m.z), life: rand(3, 6), spread: 1.2 }), ignite(m.x, m.z)));
   const mid = rayAt((a.x + b.x) / 2, (a.y + b.y) / 2), ang = Math.atan2(-(b.y - a.y), b.x - a.x);
   const halfAng = Math.hypot(b.x - a.x, b.y - a.y) / 2 / (innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-  const mesh = new THREE.Mesh(new THREE.RingGeometry(.88, 1, 64, 1, -1.1, 2.2),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 6, 9), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(.62, 1, 64, 4, -1.15, 2.3), crescentMat.clone());
   mesh.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), ang - Math.PI / 2));
   scene.add(mesh);
   crescents.push({ mesh, dir: mid.direction.clone(), origin: camera.position.clone(), d: 4, halfAng, life: .6 });
@@ -209,7 +211,22 @@ export const COMBOS = [
 ];
 let lastCast = { id: null, t: 0 };
 export const frost = { t: 0 };
+// ===== estilo: variar as magias multiplica os pontos =====
+// Cada magia DIFERENTE lançada em sequência (sem tomar dano, sem ficar 6 s parado) soma +0,25×.
+// Repetir a mesma não soma nada — o jogo premia criatividade, não o meteoro em loop.
+export const style = { list: [], t: 0, mult: 1, pop: 0 };
+export function styleCast(id) {
+  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon)) return;
+  style.t = 6;
+  if (!style.list.includes(id)) { style.list.push(id); style.pop = 1; }
+  style.mult = Math.min(3, 1 + .25 * (style.list.length - 1)); match.maxStyle = Math.max(match.maxStyle, style.mult);
+}
+export function styleBreak(reason) {
+  if (reason && style.list.length >= 3) toast(reason === 'hit' ? '💔 Estilo perdido (tomou dano)' : '⌛ Estilo acabou');
+  style.list = []; style.mult = 1; style.t = 0;
+}
 export function notifyCast(id) {
+  styleCast(id); mCast(id);
   const now = performance.now(), combo = COMBOS.find(c => c.b === id && lastCast.id === c.a && now - lastCast.t < 2500);
   lastCast = combo ? { id: null, t: 0 } : { id, t: now }; stat('casts', 1); if (combo) stat('combos', 1);
   if (!combo) { spellPop(SPELL[id].icon, SPELL[id].name); return null; }
@@ -231,6 +248,10 @@ export const ready = id => now0() >= (cd[id] || 0);
 export function cdFrac(id, now) { const s = SPELL[id]; return s.cd ? clamp(((cd[id] || 0) - now) / s.cd, 0, 1) : 0; }
 export const costOf = (id, amount) => (amount ?? SPELL[id].cost) * mods.cost;
 export function spend(id, amount) {
+  if (isLocked(id)) { // magia ainda não conquistada no grimório
+    if (now0() > (cd.lockMsg || 0)) { cd.lockMsg = now0() + 2500; const u = UNLOCKS[id]; banner(`🔒 ${SPELL[id].name}: libera no nível ${u.level} (Grimório no menu)`, 2.2); sound.nomana(); }
+    return false;
+  }
   if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon || S.duel)) return true;
   const c = costOf(id, amount);
   if (stats.mp < c) { if (now0() > (cd.nomana || 0)) { sound.nomana(); cd.nomana = now0() + 600; S.noMana = .35; } return false; }
@@ -360,7 +381,7 @@ export function freezeEnemy(e) {
   const deep = e.wet > 0; // molhado congela mais fundo
   e.frozen = 3.5 * mods.freeze * (deep ? 1.8 : 1); e.chill = 0; e.wet = 0;
   if (deep) { popNumber(e.pos.clone().add(V(0, e.height + 1, 0)), 'CONGELADO!', '#bae6fd'); stat('reactions', 1); }
-  frostMark(e.pos, e.radius * 2.5 + 1); shockRing(e.pos, [2, 4, 6], 1, e.radius * 4 + 3, .5, .3);
+  frostMark(e.pos, e.radius * 2.5 + 1); crystalCluster(e.pos, e.radius + .6, e.frozen); shockRing(e.pos, [2, 4, 6], 1, e.radius * 4 + 3, .5, .3);
   for (let i = 0; i < 24; i++) glow.add(e.pos.x, e.pos.y + e.height * .5, e.pos.z, rv(6), rand(1, 7), rv(6), rand(.5, 1), .35, .05, [3, 5, 7], [.8, 1.4, 2], 1, .5, 8);
   if (!e.shell) { e.shell = new THREE.Mesh(shellGeo, shellMat); e.shell.scale.set(e.radius * 1.6, e.height * .62, e.radius * 1.6); e.shell.position.y = e.height * .5; e.g.add(e.shell); }
   sound.freeze(e.pos);
@@ -474,7 +495,8 @@ export function updateSpells(dt, now) {
     c.life -= dt; c.d += 110 * dt;
     c.mesh.position.copy(c.origin).addScaledVector(c.dir, c.d);
     c.mesh.scale.setScalar(c.d * Math.tan(c.halfAng) / Math.sin(1.1));
-    c.mesh.material.opacity = Math.max(0, c.life / .6);
+    c.mesh.material.uniforms.opacity.value = Math.max(0, c.life / .6);
+    if (Math.random() < .8) { const a = rv(1.1), R = c.mesh.scale.x, p = V(Math.cos(a) * R, Math.sin(a) * R, 0).applyQuaternion(c.mesh.quaternion).add(c.mesh.position); glow.add(p.x, p.y, p.z, rv(3), rv(3), rv(3), .3, .5, .05, [3, 5, 7], [.3, .8, 1.5], 1, 1, 0); } // faíscas no fio
     if (c.life <= 0) { scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh.material.dispose(); }
   }
   prune(crescents, c => c.life > 0);
@@ -542,11 +564,14 @@ export function updateSpells(dt, now) {
 
   // ---- nevasca: cone congelante ----
   frost.t = Math.max(0, frost.t - dt);
+  if (style.t > 0 && (style.t -= dt) <= 0) styleBreak('time'); style.pop = Math.max(0, style.pop - dt * 3);
   const iceActive = iceOn && spend('ice', SPELL.ice.cost * dt);
   if (iceActive && !holding.ice) notifyCast('ice');
   holding.ice = iceActive;
   if (iceActive) {
     const r = rayAt(aimPt.x, aimPt.y), dir = r.direction, o = camera.position.clone().addScaledVector(dir, 2.5).addScaledVector(camRight(), .4).add(V(0, -.6, 0));
+    if (Math.random() < .7) addShard(o.clone().add(V(rv(.3), rv(.3), rv(.3))), dir.clone().multiplyScalar(rand(26, 38)).add(V(rv(3), rv(2) + 2, rv(3))), rand(.6, 1), rand(.12, .25));
+    if (Math.random() < .5) smoke(o.clone().addScaledVector(dir, rand(4, 14)), 1, 2.5, 3, 1.4, .85); // névoa clara
     for (let i = 0; i < 7; i++) { const v = dir.clone().multiplyScalar(rand(22, 34)).add(V(rv(4), rv(4), rv(4))); glow.add(o.x, o.y, o.z, v.x, v.y, v.z, rand(.6, 1), .25, 1.8, ICE.map(c => c * .5), [.3, .6, 1], .35, .6, 2); }
     for (const e of enemies) {
       if (!e.alive || e.frozen > 0) continue;
@@ -772,3 +797,54 @@ export function dash(dirX = 0, dirZ = 0) {
   for (let i = 0; i < 26; i++) glow.add(p.x + rv(.6), p.y + rv(.8), p.z + rv(.6), -f.x * rand(6, 14), rand(0, 2), -f.z * rand(6, 14), rand(.25, .5), .35, .05, [2.2, 2.8, 4], [.4, .6, 1.2], 1, .5, 0);
   dust(V(p.x, p.y - 1, p.z), 6, 1.5, 2); punch(.004, .35); sound.blink(); vibrate(25);
 }
+
+// ======================= cristais de gelo =======================
+// Uma InstancedMesh desenha até 160 cristais numa chamada só: a placa recebe a mesma forma
+// uma vez e uma lista de posições/rotações. Criar 160 Meshes separadas custaria 160 chamadas.
+const shardGeo = new THREE.OctahedronGeometry(1, 0).scale(.35, 1.6, .35);
+const shardMat = std({ color: '#cfefff', emissive: new THREE.Color(.35, .9, 1.6), roughness: .08, metalness: .1, transparent: true, opacity: .85 });
+const SHARDS = 160, shardMesh = new THREE.InstancedMesh(shardGeo, shardMat, SHARDS);
+shardMesh.frustumCulled = false; shardMesh.count = 0; scene.add(shardMesh);
+const shards = []; const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _ss = V(), _se = new THREE.Euler();
+// v = velocidade (0 = cristal parado preso no chão/inimigo); life em segundos
+export function addShard(p, v, life, size, rot) {
+  if (shards.length >= SHARDS) shards.shift();
+  shards.push({ p: p.clone(), v: v.clone(), life, max: life, size, rot: rot || V(rand(0, 6), rand(0, 6), rand(0, 6)), spin: v.lengthSq() > 0 ? V(rv(8), rv(8), rv(8)) : V() });
+}
+// ao congelar: um "ninho" de cristais saindo do chão em volta do inimigo
+export function crystalCluster(p, radius, life) {
+  const n = 6 + Math.round(radius * 2);
+  for (let i = 0; i < n; i++) {
+    const a = i / n * 6.283 + rv(.3), d = radius * rand(.6, 1.1), q = V(p.x + Math.cos(a) * d, groundY(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d), p.z + Math.sin(a) * d);
+    addShard(q, V(), life, rand(.6, 1.3) * (1 + radius * .25), V(Math.sin(a) * .5, 0, -Math.cos(a) * .5)); // inclinado para fora
+  }
+}
+export function updateShards(dt) {
+  let n = 0;
+  for (const s of shards) {
+    s.life -= dt; if (s.life <= 0) continue;
+    if (s.v.lengthSq() > 0) { s.v.y -= 9 * dt; s.p.addScaledVector(s.v, dt); s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt; if (s.p.y < groundY(s.p.x, s.p.z)) s.life = 0; }
+    const k = Math.min(1, s.life / Math.min(.4, s.max), (s.max - s.life) / .12 + .2); // nasce crescendo, some encolhendo
+    _sm.compose(s.p, _sq.setFromEuler(_se.set(s.rot.x, s.rot.y, s.rot.z)), _ss.setScalar(s.size * k));
+    shardMesh.setMatrixAt(n++, _sm);
+  }
+  prune(shards, s => s.life > 0);
+  shardMesh.count = n; shardMesh.instanceMatrix.needsUpdate = true;
+}
+// ======================= meia-lua do corte (shader) =======================
+// O anel é desenhado com um degradê calculado por pixel: borda de fora branca e fina (o "fio"),
+// rastro azul que some para dentro, e as pontas afinando. Tudo a partir da posição do pixel no anel.
+export const crescentMat = new THREE.ShaderMaterial({
+  uniforms: { opacity: { value: 1 } },
+  vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform float opacity; varying vec2 vP;
+    void main(){
+      float r = length(vP), t = clamp((r - .62) / .38, 0.0, 1.0);    // 0 = dentro, 1 = fio
+      float a = abs(atan(vP.y, vP.x)) / 1.15;                          // 0 = meio, 1 = ponta
+      float ends = 1.0 - pow(clamp(a, 0.0, 1.0), 3.0);
+      float edge = pow(t, 14.0) * 3.0, trail = pow(t, 2.2) * .9;
+      vec3 c = vec3(6.0, 8.0, 10.0) * edge + vec3(.4, 1.6, 3.2) * trail;
+      gl_FragColor = vec4(c * ends * opacity, 1.0);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+});

@@ -47,4 +47,19 @@ public class ReplayValidatorTests
         var r = ReplayValidator.Check(R("""[[0,"w",1],[1,"k","wisp",3]]"""), 23, 1, 60);
         Assert.True(r.Ok, r.Error); Assert.Equal(23, r.Computed);
     }
+
+    [Fact]
+    public void Estilo_multiplica_os_pontos()
+    {
+        // guardião (45) com estilo ×2 (5 magias diferentes seguidas) = 90
+        var r = ReplayValidator.Check(R("""[[0,"w",1],[2,"k","warden",1,2]]"""), 90, 1, 60);
+        Assert.True(r.Ok, r.Error); Assert.Equal(90, r.Computed);
+    }
+
+    [Theory]
+    [InlineData(5)]     // acima do máximo (3)
+    [InlineData(1.3)]   // fora dos passos de 0,25
+    [InlineData(0.5)]   // abaixo de 1 não existe
+    public void Estilo_impossivel_e_recusado(double style) =>
+        Assert.False(ReplayValidator.Check(R($"[[0,\"w\",1],[2,\"k\",\"knight\",1,{style.ToString(System.Globalization.CultureInfo.InvariantCulture)}]]"), 10, 1, 60).Ok);
 }

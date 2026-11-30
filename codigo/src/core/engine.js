@@ -76,7 +76,7 @@ const GradeShader = {
       col += (fract(sin(dot(vUv * 1000.0 + time, vec2(12.9898, 78.233))) * 43758.5453) - .5) * grain; // granulação de filme
       gl_FragColor = vec4(clamp(col, 0., 1.), c.a); }`
 };
-export let composer = null;
+export let composer = null, bloom = null;
 let fxaa = null;
 export const grade = new ShaderPass(GradeShader);
 if (Q.bloom) {
@@ -97,7 +97,7 @@ if (Q.bloom) {
       float safe(float x){ return x < 48.0 ? max(x, 0.0) : (x >= 48.0 ? 48.0 : 0.0); }
       void main(){ vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(safe(c.r), safe(c.g), safe(c.b), 1.0); }`
   }));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 2.6)); // limiar alto: só magia brilha
+  composer.addPass(bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 2.6)); // limiar alto: só magia brilha
   composer.addPass(new OutputPass());
   composer.addPass(grade);
   if (Q.fxaa) { fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); } // suaviza serrilhado sem custo de MSAA

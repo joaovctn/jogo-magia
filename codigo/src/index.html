@@ -26,6 +26,7 @@
 <div id="hudwrap" class="hide">
   <div id="hud"></div>
   <div id="combo"></div>
+  <div id="style"><b></b><span></span></div>
   <div id="objective"></div>
   <div id="objbar" class="hide"><span id="objlabel"></span><div class="bar"><i id="objfill"></i></div></div>
   <div id="bossbar" class="hide"><span id="bossname">O Colosso</span><div class="bar"><i id="bosshp"></i></div></div>
@@ -89,7 +90,7 @@
     <button id="dungeonbtn" class="alt">🕳️ Masmorra</button>
     <button id="cosbtn" class="alt">👘 Visual do mago</button>
     <button id="coopbtn" class="alt">👥 Cooperativo</button>
-    <button id="evobtn" class="alt">⭐ Evoluções</button>
+    <button id="evobtn" class="alt">📖 Grimório</button>
     <button id="accbtn" class="alt">👤 Conta</button>
   </div>
   <div class="row">
@@ -151,6 +152,7 @@
     <label>✋ Sensibilidade dos movimentos <b id="vsens"></b><input type="range" id="setsens" min="0.6" max="1.6" step="0.05"></label>
     <label class="only-pc">🖱️ Sensibilidade do mouse <b id="vmouse"></b><input type="range" id="setmouse" min="0.3" max="3" step="0.05"></label>
     <label class="chk"><input type="checkbox" id="setleft"> 🫲 Modo canhoto (braço do lado esquerdo)</label>
+    <label class="chk"><input type="checkbox" id="setall"> 🔓 Todas as magias liberadas (ignora o grimório)</label>
     <label class="chk"><input type="checkbox" id="setfps"> 📈 Mostrar FPS</label>
     <label class="chk"><input type="checkbox" id="settouch"> ✍️ Modo toque (jogar sem câmera, desenhando na tela)</label>
     <label class="chk" id="setvoicerow"><input type="checkbox" id="setvoice"> 🎤 Comandos de voz (fale o nome da magia)</label>
@@ -195,9 +197,9 @@
   <button data-close>Voltar</button>
 </div>
 <div id="evoov" class="overlay" hidden>
-  <h2>⭐ Evoluções das magias</h2>
+  <h2>📖 Grimório</h2>
   <p id="evolvl" class="small"></p>
-  <p class="small">Cada inimigo derrotado dá experiência. Cada nível dá 1 ponto. A segunda evolução de uma magia exige a primeira.</p>
+  <p class="small">Cada inimigo derrotado dá experiência e cada nível dá 1 ponto. Use os pontos para conquistar magias novas (no modo batalha, história e masmorra) ou evoluir as que você já tem.</p>
   <div id="evolist"></div>
   <button data-close>Voltar</button>
 </div>
@@ -211,6 +213,7 @@
   <h2 id="endtitle"></h2>
   <p id="endtext"></p>
   <p id="endcrystals" class="gold"></p>
+  <div id="endstats"></div>
   <div id="endsave" class="row"><input id="endname" maxlength="16" placeholder="Seu nome de mago"><button id="endsavebtn">Salvar no placar</button></div>
   <div id="endboard"></div>
   <button id="endmenu" class="alt">Voltar ao menu</button>

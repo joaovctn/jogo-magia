@@ -1,6 +1,6 @@
 // Inimigos: modelos, inteligência (máquina de estados), projéteis e orbes.
 // @imports-begin
-import { windU } from '../core/materials.js';
+import { std, windU } from '../core/materials.js';
 import { D } from '../config.js';
 import { smoke } from '../fx/particles.js';
 import { ignite } from '../world/extras.js';
@@ -13,6 +13,9 @@ import { XP, addXp } from '../meta/progress.js';
 import { puppetHit, puppetTick, remoteTarget } from '../net/coop.js';
 import { recKill } from '../meta/replay.js';
 import { shockRing } from '../fx/spellfx.js';
+import { style } from '../magic/spells.js';
+import { banner } from '../ui/hud.js';
+import { match } from '../meta/matchstats.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -73,6 +76,11 @@ const TYPES = {
   skeleton: { hp: 1.5, speed: 4.2, dmg: 7, reach: 1.7, cd: 1, points: 5, role: 'melee', dodge: .2, height: 2, radius: .4 },
   assassin: { hp: 2.5, speed: 5.6, dmg: 18, reach: 1.9, cd: 1.4, points: 35, role: 'assassin', dodge: .95, height: 2.1, radius: .42 },
   shaman: { hp: 4, speed: 3, dmg: 12, reach: 34, cd: 2.8, points: 30, role: 'support', dodge: .8, height: 2.2, radius: .5 },
+  // guardião: bolha arcana que absorve 90% do dano — só o raio estoura (eletricidade "descarrega" a bolha)
+  warden: { hp: 4, speed: 2.8, dmg: 14, reach: 2, cd: 1.4, points: 45, role: 'melee', dodge: .3, height: 2.4, radius: .6 },
+  // gosma: ao morrer se divide em duas menores → magia de área compensa
+  slime: { hp: 3, speed: 3, dmg: 8, reach: 1.7, cd: 1, points: 15, role: 'melee', dodge: 0, height: 1.6, radius: .85 },
+  slimelet: { hp: 1, speed: 4.6, dmg: 5, reach: 1.3, cd: .9, points: 5, role: 'melee', dodge: 0, height: .9, radius: .45 },
   boss: { hp: 140, speed: 2.4, dmg: 30, reach: 5.5, cd: 2.4, points: 500, role: 'boss', dodge: 0, height: 11, radius: 3.4, huge: true },
   dragon: { hp: 320, speed: 16, dmg: 20, reach: 7, cd: 3, points: 1000, role: 'dragon', dodge: 0, height: 5, radius: 5, huge: true }
 };
@@ -163,9 +171,20 @@ function model(type) {
     part(sphereG, M.core, 0, .55, .1).scale.setScalar(.22);
     for (const x of [-1, 1]) part(sphereG, M.eye, x * .12, 1.08, .32).scale.setScalar(.05);
   }
+  if (type === 'warden') { // armadura escura + bolha hexagonal azul
+    const k = model('knight'); k.mats.forEach(m => m.color?.multiplyScalar(.45)); g.add(k.g); legs = k.legs; arms = k.arms; mats.push(...k.mats);
+    const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 1.2, 3), wireframe: true, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    bubble.position.y = 1.2; g.add(bubble); g.userData.bubble = bubble;
+  } else if (type === 'slime' || type === 'slimelet') { // gelatina verde translúcida com "olhos"
+    const s = type === 'slime' ? 1 : .55, gel = own(std({ color: '#5fd35a', emissive: new THREE.Color(.05, .25, .05), roughness: .15, transparent: true, opacity: .82 }));
+    const body = part(new THREE.SphereGeometry(.85 * s, 18, 12), gel, 0, .7 * s, 0); body.scale.y = .8; g.userData.body = body;
+    part(new THREE.SphereGeometry(.3 * s, 10, 8), own(std({ color: '#1f6b1c' })), 0, .6 * s, 0); // núcleo
+    for (const x of [-1, 1]) part(sphereG, M.eye, x * .25 * s, .95 * s, .66 * s).scale.setScalar(.08 * s);
+  }
   return { g, legs, arms, mats };
 }
 
+export const hitKind = { k: '' }; // qual magia está batendo agora ('bolt' quebra a bolha do guardião)
 export function spawnEnemy(type, at) {
   for (let tries = 0; tries < 25; tries++) {
     const a = rand(0, 7), d = type === 'boss' ? 90 : rand(110, 170);
@@ -175,6 +194,7 @@ export function spawnEnemy(type, at) {
     const e = { type, ...T, ...model(type), alive: true, maxHp: T.hp, vel: V(), knock: V(), mv: V(), goal: V(x, 0, z), state: 'approach',
       stun: 0, frozen: 0, chill: 0, air: false, held: false, phase: rand(0, 7), cdT: rand(.5, 1.5), swing: 0, hit: false, flash: 0,
       think: rand(0, .12), slot: rand(0, Math.PI * 2), strafe: Math.random() < .5 ? 1 : -1, fear: 0, special: rand(3, 6), summon: 12, enraged: false };
+    if (type === 'warden') e.ward = 1; // bolha inteira
     if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
     e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * 10) / 10; e.speed *= dailyFx.speed;
@@ -194,8 +214,13 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
     const toSrc = Math.atan2(from.x - e.pos.x, from.z - e.pos.z), diff = Math.abs(((toSrc - e.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     if (diff < 1) { dmg *= .4; sparks(e.pos.clone().add(V(0, 1.4, 0)), 6, [5, 4, 2], 4); }
   }
+  if (e.ward > 0) {
+    if (hitKind.k === 'bolt') { e.ward = 0; e.g.userData.bubble.visible = false; sparks(e.pos.clone().add(V(0, 1.2, 0)), 30, [1, 3, 8], 9); shockRing(e.pos, [1, 3, 7], 1, 6, .4, .5); popNumber(e.pos.clone().add(V(0, e.height + .6, 0)), 'BOLHA QUEBRADA', '#7dd3fc'); sound.freeze(e.pos); }
+    else { dmg *= .1; if (Math.random() < .3) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'use o RAIO ⚡', '#7dd3fc'); sparks(e.pos.clone().add(V(0, 1.2, 0)), 5, [1, 2.5, 6], 4); }
+  }
   if (e.frozen > 0) dmg *= 2; // congelado quebra fácil
-  e.hp -= dmg; e.flash = 1;
+  if (e.exposed > 0) dmg *= 2; // chefe com núcleo exposto
+  e.hp -= dmg; e.flash = 1; match.dmg += Math.min(dmg, Math.max(0, e.hp + dmg));
   if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, e.frozen > 0 ? '#9be7ff' : '#ffd36b');
   const dir = V(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
   e.knock.addScaledVector(dir, knock / (e.type === 'golem' ? 3 : e.type === 'boss' ? 10 : 1));
@@ -206,13 +231,14 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
 export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
-  const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * (S.eventScore || 1)); recKill(e.type, combo); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); addXp(XP.kill(e));
+  const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3; match.kills++; match.maxCombo = Math.max(match.maxCombo, combo);
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * style.mult * (S.eventScore || 1)); recKill(e.type, combo, style.mult); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); addXp(XP.kill(e));
   if (mods.shatter && e.frozen > 0) { hurtArea(e.pos, 6, 5 * mods.dmg, 12); for (let i = 0; i < 30; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(12), rand(2, 9), rv(12), .8, .4, .1, [3, 5, 7], [.8, 1.4, 2], 1, .3, 12); } // evolução: estilhaços statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }
   sound.die(e.pos);
+  if (e.type === 'slime' && !e.puppet) for (const s of [-1, 1]) { const c = spawnEnemy('slimelet', { x: e.pos.x + s * 1.2, z: e.pos.z + rv(1) }); if (c) { c.knock.set(s * 6, 5, 0); c.cdT = 1; } }
   if (e.type === 'boss') { S.hitStop = .6; S.screenFlash = .8; for (let i = 0; i < 6; i++) dropOrb(e.pos.clone().add(V(rv(4), 2, rv(4))), i % 2 ? 'hp' : 'mp'); }
   else if (Math.random() < .55) dropOrb(e.pos.clone().add(V(0, 1, 0)), Math.random() < .3 ? 'hp' : 'mp');
   if (combo >= 3) S.hitStop = Math.max(S.hitStop, .08);
@@ -368,6 +394,8 @@ export function updateEnemies(dt, now) {
   for (const e of enemies) {
     if (!e.alive) continue;
     e.flash = Math.max(0, e.flash - dt * 4); e.cdT -= dt; e.special -= dt;
+    if (e.ward) { const b = e.g.userData.bubble; b.rotation.y += dt * .8; b.rotation.x += dt * .3; b.material.opacity = .4 + Math.sin(now / 200) * .15; }
+    if (e.g.userData.body) { const k = 1 + Math.sin(now / 150 + e.phase) * .08; e.g.userData.body.scale.set(k, .8 / k, k); } // gosma pulsando
     for (const m of e.mats) m.emissive?.setRGB(e.flash * 3 + (e.frozen > 0 ? .2 : 0), e.flash * .3 + (e.frozen > 0 ? .5 : 0), e.flash * .2 + (e.frozen > 0 ? .8 : 0));
     if (e.held) continue; // na telecinese: quem manda é o jogador
     if (e.puppet) { puppetTick(e, dt); continue; } // cooperativo: inimigo do servidor
@@ -473,13 +501,51 @@ export function updateEnemies(dt, now) {
     if (o.life <= 0) { scene.remove(o.m); o.m.material.dispose(); }
   }
   prune(orbs, o => o.life > 0);
+  for (const r of rockRain) if ((r.t -= dt) <= 0) {
+    explodeSmall(r.p);
+    if (Math.hypot(player.x - r.p.x, player.z - r.p.z) < 4.5) damagePlayer(12, { pos: r.p });
+  }
+  prune(rockRain, r => r.t > 0);
 }
+function explodeSmall(p) { dust(p, 10, 2.5, 3); sparks(p.clone().add(V(0, 1, 0)), 14, [5, 2, .6], 9); sound.boom(p); S.shake = Math.max(S.shake, .5); }
 
 // ---------- chefão: o Colosso ----------
 const slamRing = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, .6, .2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 slamRing.visible = false; scene.add(slamRing);
+// Três fases, cada uma ensina uma reação diferente:
+//  1 (100–66%): pancada com aviso no chão → saia do círculo
+//  2 (66–33%): chuva de pedras marcada → esquive (Q) dos círculos; depois de cada pancada o
+//     núcleo fica exposto 2,5 s e leva dano dobrado → janela para contra-atacar
+//  3 (<33%): ondas de choque saindo do chão → pule (Espaço) ou esquive por cima
+const waveRing = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 2, .4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+waveRing.visible = false; scene.add(waveRing);
+const rockRain = [];
+function bossPhase(e) { return e.hp > e.maxHp * .66 ? 1 : e.hp > e.maxHp * .33 ? 2 : 3; }
 function bossThink(e, dt, d) {
-  if (!e.enraged && e.hp < e.maxHp * .5) { e.enraged = true; sound.roar(e.pos); S.shake = 1.5; for (const m of e.mats) m.emissiveIntensity = 2; }
+  const ph = bossPhase(e);
+  if (ph !== (e.ph || 1)) {
+    e.ph = ph; sound.roar(e.pos); S.shake = 1.8;
+    banner(ph === 2 ? '🪨 Fase 2: chuva de pedras — esquive com Q!' : '🌋 Fase 3: ondas de choque — pule com Espaço!', 3.5);
+    if (ph === 3) { e.enraged = true; for (const m of e.mats) m.emissiveIntensity = 2; e.waveT = 2.5; }
+    e.rainT = 2;
+  }
+  if (e.exposed > 0) { e.exposed -= dt; for (const m of e.mats) m.emissive?.setRGB(1.5 + Math.sin(performance.now() / 60), .9, .2); }
+  if (ph >= 2 && (e.rainT -= dt) <= 0) { // chuva de pedras: 5 marcas perto de você, caem 1,4 s depois
+    e.rainT = ph === 3 ? 7 : 5.5;
+    for (let i = 0; i < 5; i++) {
+      const p = V(player.x + rv(i ? 14 : 2), 0, player.z + rv(i ? 14 : 2)); p.y = groundY(p.x, p.z);
+      shockRing(p, [5, .8, .2], 4.5, .6, 1.4, .25); rockRain.push({ p, t: 1.4 });
+    }
+  }
+  if (ph === 3 && (e.waveT -= dt) <= 0 && !e.wave) { e.waveT = 4.5; e.wave = { c: e.pos.clone(), r: 3 }; sound.boom(e.pos); }
+  if (e.wave) {
+    const w = e.wave; w.r += 16 * dt;
+    waveRing.visible = true; waveRing.position.set(w.c.x, groundY(w.c.x, w.c.z) + .4, w.c.z); waveRing.scale.set(w.r, 1, w.r);
+    waveRing.material.opacity = Math.max(0, 1 - w.r / 60);
+    const dp = Math.hypot(player.x - w.c.x, player.z - w.c.z);
+    if (!w.hit && Math.abs(dp - w.r) < 1.3 && player.jump < .6) { w.hit = true; damagePlayer(e.dmg * .5, e); }
+    if (w.r > 60) { e.wave = null; waveRing.visible = false; }
+  }
   if (e.swing > 0 && e.slamAt) { // aviso no chão antes da pancada: dá tempo de fugir
     slamRing.visible = true; slamRing.position.set(e.slamAt.x, groundY(e.slamAt.x, e.slamAt.z) + .3, e.slamAt.z);
     slamRing.scale.setScalar(10 * (1 - e.swing / e.swingT) + .1); slamRing.material.opacity = .8;
@@ -489,11 +555,13 @@ function bossThink(e, dt, d) {
 }
 function bossSlam(e) {
   const p = e.slamAt || e.pos;
+  if ((e.ph || 1) >= 2) { e.exposed = 2.5; popNumber(e.pos.clone().add(V(0, e.height + 1, 0)), 'NÚCLEO EXPOSTO!', '#fde047'); }
   S.shake = 2.5; dust(V(p.x, groundY(p.x, p.z), p.z), 25, 6, 5); sound.boom(p);
   if (Math.hypot(player.x - p.x, player.z - p.z) < 10) { damagePlayer(e.dmg, e); player.pushX = (player.x - p.x) * 2.5; player.pushZ = (player.z - p.z) * 2.5; }
   for (const t of near(p.x, p.z, 10)) if (!t.dead && distXZ(t.pos, p) < 10 && t.kind !== 'building') t.hp = 0;
 }
 export function clearEnemies() {
+  rockRain.length = 0; waveRing.visible = false; slamRing.visible = false;
   for (const e of enemies) { scene.remove(e.g); e.mats.forEach(m => m.dispose()); }
   for (const s of shots) scene.remove(s.mesh);
   enemies.length = shots.length = 0; tokens.clear(); slamRing.visible = false; clearBossFx();

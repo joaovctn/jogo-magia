@@ -94,6 +94,13 @@ function stretch(mesh, a, b, thick) {
 }
 function orient(mesh, at, axis, r) { mesh.position.copy(at); mesh.quaternion.setFromUnitVectors(V(0, 0, 1), axis); mesh.scale.setScalar(r); }
 function zig(a, b, segs, j) { const out = []; for (let i = 0; i <= segs; i++) { const p = a.clone().lerp(b, i / segs); if (i && i < segs) p.add(V(rv(j), rv(j), rv(j))); out.push(p); } return out; }
+// Halo na palma (cresce enquanto você segura o gesto) e um anel que "estoura" quando o gesto
+// é reconhecido. É o retorno visual de "entendi, essa é a magia X" antes de ela sair.
+const haloMat = new THREE.SpriteMaterial({ map: TEX.dot, color: '#fff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+const halo = new THREE.Sprite(haloMat); halo.visible = false; halo.renderOrder = 4; handScene.add(halo);
+const popMat = new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+const pop = new THREE.Mesh(new THREE.RingGeometry(.82, 1, 48), popMat); pop.visible = false; pop.renderOrder = 4; handScene.add(pop);
+let lastG = 'none', gT = 0, popT = 0;
 const AURA = { pinch: [.3, 2.4, 3.2], fist: [4.5, 1.5, .3], open: [1.4, 2.8, 3.8], bolt: [1.6, 1.6, 4.5], point: [2.5, 2.2, 1], thumb: [4, 3, .8], horns: [1.2, 3, 4.5], three: [3, 1.2, 4], none: [1.4, .7, 3] };
 let fade = 0;
 
@@ -179,7 +186,7 @@ export function updateHand(dt, now) {
   // segunda mão: aparece quando a câmera vê as duas
   if (S.hand2) { poseRig(rigB, S.hand2, dt, now, false); const h2 = rigB.shown; for (const i of [4, 8, 12, 16, 20]) if (Math.random() < .5) handFx.add(h2[i].x, h2[i].y, h2[i].z, 0, .2, 0, .4, .25, .05, [.8, 2.4, 3.6], [.2, .6, 1], 1, 0, 0); }
   else avatar2.visible = false;
-  if (!hand) { if (fade <= 0) avatar.visible = orb.visible = shieldOrb.visible = false; handFx.update(dt); return; }
+  if (!hand) { if (fade <= 0) avatar.visible = orb.visible = shieldOrb.visible = halo.visible = pop.visible = false; handFx.update(dt); return; }
   const { Sx, r } = poseRig(rigA, hand, dt, now, true);
   // ---------- brilho e efeitos de cada gesto ----------
   const g = hand.gesture, aura = AURA[g] || AURA.none, pulse = 1 + Math.sin(now / 160) * .25;
@@ -187,6 +194,16 @@ export function updateHand(dt, now) {
   skin.emissive.setRGB(aura[0] * .015, aura[1] * .015, aura[2] * .015);
   orb.visible = shieldOrb.visible = false;
   const palmC = V(); [0, 5, 9, 13, 17].forEach(i => palmC.add(Sx[i])); palmC.divideScalar(5);
+  if (g !== lastG) { // gesto novo reconhecido: estoura o anel + faíscas na cor da magia
+    lastG = g; gT = 0;
+    if (g !== 'none') { popT = .35; for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; handFx.add(palmC.x, palmC.y, palmC.z, Math.cos(a) * r * 9, Math.sin(a) * r * 9, 0, .35, r * .9, r * .1, aura.map(c => c * .8), [.2, .2, .6], 1, 3, 0); } }
+  }
+  gT += dt;
+  const hold = Math.min(gT / 1.2, 1); // 0 → 1 em 1,2 s segurando o gesto
+  halo.visible = g !== 'none'; halo.position.copy(palmC); halo.scale.setScalar(r * (4 + hold * 4) * (1 + Math.sin(now / 90) * .05));
+  haloMat.color.setRGB(aura[0] * .16, aura[1] * .16, aura[2] * .16); haloMat.opacity = .35 + hold * .45;
+  popT = Math.max(0, popT - dt); pop.visible = popT > 0;
+  if (pop.visible) { const k = 1 - popT / .35; pop.position.copy(palmC); pop.scale.setScalar(r * (1.5 + k * 6)); popMat.color.setRGB(aura[0] * (1 - k), aura[1] * (1 - k), aura[2] * (1 - k)); }
   if (g === 'pinch') {
     const p = Sx[4].clone().lerp(Sx[8], .5), held = !!S.held;
     orb.visible = true; orb.position.copy(p); orb.scale.setScalar(r * (held ? 1.2 : .7) * (1 + Math.sin(now / 60) * .12));

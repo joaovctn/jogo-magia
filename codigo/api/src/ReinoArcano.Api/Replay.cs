@@ -11,7 +11,7 @@ public static class ReplayValidator
 {
     public static readonly Dictionary<string, int> Points = new()
     {
-        ["knight"] = 10, ["golem"] = 50, ["wisp"] = 15, ["archer"] = 20, ["necro"] = 40, ["skeleton"] = 5, ["assassin"] = 35, ["shaman"] = 30,
+        ["knight"] = 10, ["golem"] = 50, ["wisp"] = 15, ["archer"] = 20, ["necro"] = 40, ["skeleton"] = 5, ["assassin"] = 35, ["shaman"] = 30, ["warden"] = 45, ["slime"] = 15, ["slimelet"] = 5,
         ["boss"] = 500, ["dragon"] = 1000, ["lich"] = 500, ["phylactery"] = 30, ["kraken"] = 700, ["tentacle"] = 40
     };
     public const int MaxEvents = 6000, MaxKillsPerSecond = 25;
@@ -38,7 +38,10 @@ public static class ReplayValidator
                     if (ev.Length < 4 || ev[2].ValueKind != JsonValueKind.String || !Points.TryGetValue(ev[2].GetString()!, out var p)) return new(false, total, "Inimigo desconhecido.");
                     var combo = ev[3].ValueKind == JsonValueKind.Number ? ev[3].GetInt32() : 0;
                     if (combo < 1 || combo > 500) return new(false, total, "Combo impossível.");
-                    total += JsRound(p * (1 + (combo - 1) * .25));
+                    // estilo (variar magias): 1 a 3, sempre em passos de 0,25
+                    var style = ev.Length > 4 && ev[4].ValueKind == JsonValueKind.Number ? ev[4].GetDouble() : 1;
+                    if (style < 1 || style > 3 || Math.Abs(style * 4 - Math.Round(style * 4)) > 1e-6) return new(false, total, "Estilo impossível.");
+                    total += JsRound(p * (1 + (combo - 1) * .25) * style);
                     kills.Enqueue(t); while (kills.Count > 0 && kills.Peek() < t - 1) kills.Dequeue();
                     if (kills.Count > MaxKillsPerSecond) return new(false, total, "Inimigos derrotados rápido demais.");
                     break;

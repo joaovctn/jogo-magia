@@ -59,6 +59,23 @@ await step('modo batalha e inimigos', async () => {
   await page.click('#battle');
   await page.waitForFunction(() => window.__reino.enemies.length > 0, null, { timeout: 30_000 });
 });
+await step('v13: guardião, gosma, chefe em fases, estilo e grimório', async () => {
+  const res = await page.evaluate(() => {
+    const r = window.__reino, out = {};
+    const w = r.spawnEnemy('warden', { x: r.player.x + 6, z: r.player.z - 12 });
+    r.strike(w.pos.clone()); out.bubble = w.ward === 0;                       // o raio estoura a bolha
+    const s = r.spawnEnemy('slime', { x: r.player.x - 6, z: r.player.z - 12 });
+    const before = r.enemies.filter(e => e.alive).length; r.killEnemy(s, s.pos.clone());
+    out.split = r.enemies.filter(e => e.alive && e.type === 'slimelet').length >= 2 && before > 0;
+    const b = r.spawnEnemy('boss', { x: r.player.x, z: r.player.z - 40 }); b.hp = b.maxHp * .5; window.__boss = b;
+    r.stats.mp = 100; r.castMeteor(r.aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }));
+    out.locked = r.stats.mp === 100 && document.getElementById('banner').textContent.includes('🔒'); // meteoro trancado no nível 1: não gasta mana
+    return out;
+  });
+  await wait(1500);
+  const ph = await page.evaluate(() => window.__boss.ph);
+  if (!res.bubble || !res.split || !res.locked || ph !== 2) throw new Error(JSON.stringify({ ...res, ph }));
+});
 await step('missões 1 a 6 começam sem erro', async () => {
   for (let id = 1; id <= 6; id++) { await page.evaluate(i => { const r = window.__reino; r.clearEnemies?.(); r.S.mode = 'story'; r.startMission(i); }, id); await wait(700); }
   await page.evaluate(() => { window.__reino.S.mode = 'free'; });

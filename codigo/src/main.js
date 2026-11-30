@@ -2,13 +2,13 @@
 // @imports-begin
 import { enemies, killEnemy, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
-import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, forced, roots, rune, slash, strike } from './magic/spells.js';
+import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, forced, roots, rune, slash, strike, styleBreak, updateShards } from './magic/spells.js';
 import { things } from './world/things.js';
 import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
 import { hasCalib } from './magic/calib.js';
 import { startTutorial, updateTutorial } from './ui/tutorial.js';
-import { showEnd } from './ui/hud.js';
+import { gameOver, showEnd } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
 import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
@@ -40,12 +40,14 @@ import { startSession } from './meta/leaderboard.js';
 import { initI18n } from './ui/i18n.js';
 import { coop, duelPlace, onData, setCoopStarter, updateCoop, updateCoopNet } from './net/coop.js';
 import { setupPostFx, updatePostFx } from './core/postfx.js';
-import { grade, sunDir } from './core/engine.js';
+import { bloom, grade, sun, sunDir } from './core/engine.js';
 import { applyEvolutions } from './meta/progress.js';
 import { applyAccess, updateAccess, updateGamepad, wrapCaptions } from './ui/access.js';
 import { prefetchTracking } from './hand/tracking.js';
 import { startReplay, stopReplay } from './meta/replay.js';
 import { autoSave, initAccountUi } from './meta/account.js';
+import { fxq } from './fx/particles.js';
+import { resetMatch } from './meta/matchstats.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -98,7 +100,7 @@ let startedAt = 0;
 function prepare(mode) {
   if (mode !== 'free') toggleAR(false);
   resetDaily(); S.daily = false; S.duel = false; stopReplay(); dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
-  clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
+  clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); applyEvolutions(); // talentos e evoluções valem em toda partida
   startMusic(); if (settings.voice && !voice.on) setVoice(true);
@@ -161,15 +163,37 @@ onMissionEnd((m, win) => {
 });
 
 // ---------- desempenho: a resolução desce e volta a subir conforme o aparelho aguenta ----------
-let frames = 0, fpsClock = 0, good = 0;
-export const perf = { fps: 60 };
-function adapt(dt) {
-  frames++; fpsClock += dt;
-  if (fpsClock < 2) return;
-  perf.fps = S.fps = frames / fpsClock; frames = 0; fpsClock = 0;
+let frames = 0, fpsClock = 0, good = 0, bad = 0;
+export const perf = { fps: 60, tier: 0 };
+// Mede com o relógio de verdade (performance.now), não com o dt do jogo: o dt é limitado a 0,05 s
+// para a física não "pular", e somar esse valor fazia um aparelho a 10 FPS parecer ter 20 — e a
+// medição demorava dezenas de segundos para sair. Agora: 1 medição por segundo, com o tempo real.
+let fpsT0 = performance.now();
+function adapt() {
+  frames++; const t = performance.now(); fpsClock = (t - fpsT0) / 1000;
+  if (fpsClock < 1) return;
+  perf.fps = S.fps = frames / fpsClock; frames = 0; fpsT0 = t;
   const r = getRatio(), max = Math.min(devicePixelRatio, Q.ratio);
-  if (perf.fps < 28 && r > .55) { setRatio(Math.max(.55, r - .15)); good = 0; }
-  else if (perf.fps > 55 && r < max && ++good >= 2) { setRatio(Math.min(max, r + .1)); good = 0; }
+  // Escada de ajuste: primeiro a resolução (mais barato de perceber), depois os efeitos.
+  // Para subir de volta exige 5 medições boas seguidas — senão ficaria piscando entre níveis.
+  if (perf.fps < 28 && ++bad >= 2) { // 2 segundos ruins seguidos (1 só pode ser um engasgo isolado)
+    good = 0; bad = 0;
+    if (r > .55) setRatio(Math.max(.55, r - .15));
+    else if (perf.tier < 3) setTier(perf.tier + 1);
+  } else if (perf.fps >= 28) bad = 0;
+  if (perf.fps <= 52) good = 0;
+  else if (++good >= 5) {
+    good = 0;
+    if (perf.tier > 0) setTier(perf.tier - 1); else if (r < max) setRatio(Math.min(max, r + .1));
+  }
+}
+// nível 0: tudo ligado · 1: menos partículas · 2: sem sombras · 3: sem brilho (bloom)
+function setTier(t) {
+  perf.tier = t;
+  fxq.keep = [1, .6, .45, .35][t]; fxq.maxPx = [300, 190, 150, 120][t];
+  sun.castShadow = Q.shadow > 0 && t < 2;
+  if (bloom) bloom.enabled = t < 3;
+  if (t > 0 && S.playing) toast(`⚙️ Gráfico ajustado (nível ${t}) para manter a fluidez`);
 }
 
 // compila os efeitos antes de jogar: a primeira magia não dá "engasgo"
@@ -203,7 +227,7 @@ function frame(now) {
   if (S.playing && !S.paused) {
     // durante o tutorial o mundo congela: recalibrar no meio de uma partida não estraga a partida
     if (S.tutorial) updateTutorial(dt);
-    else { updateSpells(dt, now); updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now); }
+    else { updateShards(dt); updateSpells(dt, now); updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now); }
   }
   updateTerrain(); updateTrees(); updateGrass();
   updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateCoop(real); updateGamepad(real); updateAccess(real); updateCoopNet(real); updateAR(real); updateNpc(real, now);
@@ -219,7 +243,7 @@ function frame(now) {
   if (photo.want) takePhotoNow(renderer.domElement);
   if (clip.want) { clip.want = false; recordClip(renderer.domElement); }
   updateHud(real, now);
-  adapt(real);
+  adapt();
 }
 
 // ---------- inicialização ----------
@@ -243,7 +267,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, forced, things };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));
