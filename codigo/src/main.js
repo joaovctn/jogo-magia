@@ -27,6 +27,10 @@ import { toggleDiag, updateDiag } from './ui/diag.js';
 import { dismount, mount, toggleMount, updateMount } from './world/mount.js';
 import { updateBossFx } from './enemies/bosses.js';
 import { react, updateElements } from './magic/elements.js';
+import { dungeon, dungeonLight, enterDungeon, leaveDungeon, updateDungeon } from './world/dungeon.js';
+import { clearBuilds, placeBuild, updateBuilds } from './world/towers.js';
+import { ev, stopEvent, updateEvents } from './world/events.js';
+import { applyCosmetics } from './meta/cosmetics.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -77,7 +81,7 @@ async function ensureCamera() {
 }
 let startedAt = 0;
 function prepare(mode) {
-  resetDaily(); S.daily = false; dismount(); S.ink = 0;
+  resetDaily(); S.daily = false; dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
   clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); // talentos comprados valem em toda partida
@@ -176,13 +180,13 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real;
+  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real;
   { // música: quanto mais inimigos perto, mais intensa
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
   } updateAmbient(dt, now);
   updateDestruction(dt); updateFx(dt);
-  updateDayNight(dt); updateWeather(dt); updateWater(dt);
+  updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight();
   updateHand(real, now);
   rebuildBatches();
   render();
@@ -193,21 +197,21 @@ function frame(now) {
 
 // ---------- inicialização ----------
 async function boot() {
-  initMenus({ start, quit, daily: playDaily, mission: playMission, tutorial: async () => { audioInit(); await ensureCamera(); $('menu').hidden = true; runTutorial(null); } });
+  initMenus({ start, quit, dungeon: async () => { await start('free'); enterDungeon(); }, daily: playDaily, mission: playMission, tutorial: async () => { audioInit(); await ensureCamera(); $('menu').hidden = true; runTutorial(null); } });
   setProgress(.02, 'Gerando o reino...');
   resize();
   const t0 = performance.now();
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initChunks(); buildWorld(); buildExtras(); buildMapBase();
+  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

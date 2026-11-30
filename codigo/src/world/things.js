@@ -6,6 +6,7 @@ import { scene } from '../core/engine.js';
 import { EDGE, F_BUILD, F_FIELD, F_ROAD, F_WATER, GF } from './mapdata.js';
 import { S } from '../state.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dungeonCollide } from './dungeon.js';
 // @imports-end
 // @exported
 export const things = [], HASH = new Map(), HC = 20, buildings = [];
@@ -77,6 +78,7 @@ export function claim(t) {
 }
 // colisão: empurra um círculo para fora de caixas (casas, muros) e círculos (árvores, torres)
 export function pushOut(p, pr) {
+  dungeonCollide(p, pr);
   for (const t of near(p.x, p.z, pr + 2)) {
     if (!t.solid || t.dead) continue;
     const dx = p.x - t.pos.x, dz = p.z - t.pos.z;

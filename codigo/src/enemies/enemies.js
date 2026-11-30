@@ -201,7 +201,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
   const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); statMax('combo', combo);
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * (S.eventScore || 1)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }

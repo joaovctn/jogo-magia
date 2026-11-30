@@ -190,3 +190,5 @@ export function updateHand(dt, now) {
   } else if (Math.random() < .3) handFx.add(Sx[9].x, Sx[9].y, Sx[9].z, rv(r), rv(r), rv(r), 1, r * .5, r * .1, [1.2, .6, 3], [.3, .2, .8], 1, 1, 0);
   handFx.update(dt);
 }
+
+export const handMats = { cloth, rune: runeMat }; // o visual do mago troca as cores destes materiais

@@ -1,4 +1,7 @@
 // Terreno: geração paralela em Web Workers, blocos com nível de detalhe e crateras.
+// @imports-begin
+import { dungeonFlag } from './dungeon.js';
+// @imports-end
 import * as THREE from 'three';
 import { Q } from '../config.js';
 import { player } from '../state.js';
@@ -66,7 +69,7 @@ export function normalAt(i, j, out) {
 
 // ---------- grade do chão ----------
 export const fidx = (x, z) => clamp(Math.floor((z + HALF) / GF), 0, GN - 1) * GN + clamp(Math.floor((x + HALF) / GF), 0, GN - 1);
-export const flagAt = (x, z) => flags[fidx(x, z)];
+export const flagAt = (x, z) => { const d = dungeonFlag(x, z); return d >= 0 ? d : flags[fidx(x, z)]; }; // dentro da masmorra, as paredes contam como construção
 export function markArea(x, z, r, flag, box) {
   const reach = box ? Math.hypot(box.hw, box.hd) : r;
   for (let gz = z - reach; gz <= z + reach; gz += GF) for (let gx = x - reach; gx <= x + reach; gx += GF) {

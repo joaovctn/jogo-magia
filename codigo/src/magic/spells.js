@@ -214,7 +214,7 @@ export const ready = id => now0() >= (cd[id] || 0);
 export function cdFrac(id, now) { const s = SPELL[id]; return s.cd ? clamp(((cd[id] || 0) - now) / s.cd, 0, 1) : 0; }
 export const costOf = (id, amount) => (amount ?? SPELL[id].cost) * mods.cost;
 export function spend(id, amount) {
-  if (S.mode !== 'battle') return true;
+  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon)) return true;
   const c = costOf(id, amount);
   if (stats.mp < c) { if (now0() > (cd.nomana || 0)) { sound.nomana(); cd.nomana = now0() + 600; S.noMana = .35; } return false; }
   stats.mp -= c; return true;
@@ -224,6 +224,7 @@ export const camRight = () => V().setFromMatrixColumn(camera.matrixWorld, 0).set
 export const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 
 // ======================= lançamentos (mão, teclado e botões usam os mesmos) =======================
+export function launchMeteorAt(p) { launchMeteor(p); } // usado pela chuva de estrelas (sem custo)
 export function castMeteor(target) {
   if (!ready('meteor') || !spend('meteor')) return;
   cd.meteor = now0() + SPELL.meteor.cd;

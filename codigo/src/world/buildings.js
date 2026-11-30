@@ -8,6 +8,7 @@ import { V } from '../core/util.js';
 import { KINDS } from './vegetation.js';
 import { heightAt } from './terrain.js';
 import { WATER, nearLake } from './mapdata.js';
+import { dungeonGround } from './dungeon.js';
 // @imports-end
 // @exported
 export const chimneys = [], spinners = [], boats = [];
@@ -182,6 +183,7 @@ export function bridge(x, z, rot, L) {
 }
 export const walkSurfaces = [];
 export function groundY(x, z) {
+  const dg = dungeonGround(x, z); if (dg !== null) return dg; // chão da masmorra
   let h = heightAt(x, z);
   if (nearLake(x, z) > .9) h = Math.max(h, WATER - 1.2);
   for (const s of walkSurfaces) {

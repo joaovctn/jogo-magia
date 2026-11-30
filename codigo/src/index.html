@@ -33,6 +33,8 @@
   <button id="pausebtn" title="Pausar (Esc)">⏸</button>
   <button id="photobtn" title="Tirar foto">📸</button>
   <button id="mountbtn" title="Montar no dragão (F)" hidden>🐉</button>
+  <button id="buildbtn" title="Construir defesas" hidden>🏗️</button>
+  <div id="buildbar" hidden></div>
 </div>
 <div id="banner"></div>
 <div id="spellpop"></div>
@@ -71,6 +73,10 @@
     <button id="dailybtn" class="alt">📅 Desafio diário</button>
     <button id="achbtn" class="alt">🎖️ Conquistas</button>
     <button id="setbtn" class="alt">⚙️ Configurações</button>
+  </div>
+  <div class="row">
+    <button id="dungeonbtn" class="alt">🕳️ Masmorra</button>
+    <button id="cosbtn" class="alt">👘 Visual do mago</button>
   </div>
   <div class="row">
     <button id="book" class="alt">📖 Grimório</button>
@@ -133,6 +139,12 @@
     <label class="chk" id="setvoicerow"><input type="checkbox" id="setvoice"> 🎤 Comandos de voz (fale o nome da magia)</label>
     <button id="setdiag" class="alt">🔬 Diagnóstico dos gestos</button>
   </div>
+  <button data-close>Voltar</button>
+</div>
+<div id="cosov" class="overlay" hidden>
+  <h2>👘 Visual do mago</h2>
+  <p id="coscrystals" class="small gold"></p>
+  <div id="coslist"></div>
   <button data-close>Voltar</button>
 </div>
 <div id="endov" class="overlay" hidden>

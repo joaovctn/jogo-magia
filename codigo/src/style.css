@@ -100,3 +100,13 @@ button.alt{background:#334155}
 .dbar b{text-align:right}
 .card.rune{background:#f59e0b1f;box-shadow:0 0 0 1px #f59e0b66}.card.two{background:#67e8f91a;box-shadow:0 0 0 1px #67e8f966}
 #mountbtn{position:fixed;top:234px;right:12px;width:40px;height:40px;padding:0;border-radius:50%;background:#0008;font-size:18px}
+
+#buildbtn{position:fixed;top:282px;right:12px;width:40px;height:40px;padding:0;border-radius:50%;background:#0008;font-size:18px}
+#buildbar{position:fixed;top:282px;right:60px;display:flex;gap:6px;z-index:15}
+#buildbar button{display:flex;flex-direction:column;align-items:center;font-size:20px;padding:6px 10px;background:#1c1645e6;border-radius:12px}
+#buildbar small{font-size:10px;opacity:.85}
+#coslist{max-width:760px;width:100%}#coslist h3{margin:10px 0 6px;font-size:15px;color:#c4b5fd;text-align:left}
+.cosrow{display:flex;flex-wrap:wrap;gap:8px}
+.cos{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:96px;padding:8px;font-size:13px;background:#ffffff12;border-radius:12px}
+.cos i{width:30px;height:30px;border-radius:50%;box-shadow:0 0 10px #0008,inset 0 0 0 2px #fff4}.cos small{font-size:11px;opacity:.8}
+.cos.on{box-shadow:0 0 0 2px #facc15;background:#facc1520}

@@ -97,7 +97,7 @@ export function updatePlayer(dt) {
 }
 
 export function damagePlayer(n, src) {
-  if (S.mode !== 'battle' || !S.playing || player.invuln > 0) return;
+  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon) || !S.playing || player.invuln > 0) return;
   if (stats.shield) { // o escudo absorve, gastando um pouco de mana
     stats.mp = Math.max(0, stats.mp - n * .4); stats.blockT = .3; sound.block(); return;
   }

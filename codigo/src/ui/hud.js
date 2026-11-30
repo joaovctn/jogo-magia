@@ -13,6 +13,9 @@ import { copyDiag, toggleDiag } from './diag.js';
 import { mountUnlocked, toggleMount } from '../world/mount.js';
 import { BOSS_NAMES } from '../enemies/bosses.js';
 import { weather } from '../core/weather.js';
+import { BUILDS, buildUi, placeBuild } from '../world/towers.js';
+import { cosItem, renderCosmetics } from '../meta/cosmetics.js';
+import { worldPortalAt } from '../world/dungeon.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -70,6 +73,11 @@ export function initMenus(actions) {
   $('pausebtn').onclick = togglePause;
   $('photobtn').onclick = e => { e.stopPropagation(); requestPhoto(); };
   $('mountbtn').onclick = e => { e.stopPropagation(); toggleMount(); };
+  $('buildbtn').onclick = e => { e.stopPropagation(); buildUi.open = !buildUi.open; $('buildbar').hidden = !buildUi.open; };
+  $('buildbar').innerHTML = Object.entries(BUILDS).map(([k, b]) => `<button data-b="${k}">${b.icon}<small>${b.name} · ${b.cost}</small></button>`).join('');
+  for (const b of $('buildbar').querySelectorAll('button')) b.onclick = e => { e.stopPropagation(); placeBuild(b.dataset.b); };
+  $('dungeonbtn').onclick = () => actions.dungeon();
+  $('cosbtn').onclick = () => { renderCosmetics(); $('cosov').hidden = false; };
   $('dailybtn').onclick = () => { renderDaily(); $('dailyov').hidden = false; };
   $('dailyplay').onclick = () => { $('dailyov').hidden = true; actions.daily(); };
   $('achbtn').onclick = () => { renderAchievements(); $('achov').hidden = false; };
@@ -219,6 +227,10 @@ function drawMap(dt) {
     g.fillStyle = e.type === 'boss' ? '#f97316' : e.role === 'ranged' || e.role === 'support' ? '#facc15' : '#ef4444';
     g.beginPath(); g.arc(W / 2 + (e.pos.x - player.x) * k, W / 2 + (e.pos.z - player.z) * k, e.type === 'boss' ? 8 : e.type === 'golem' ? 6 : 4, 0, 7); g.fill();
   }
+  { // portal da masmorra (roxo)
+    let px = (worldPortalAt.x - player.x) * k, pz = (worldPortalAt.z - player.z) * k; const l = Math.hypot(px, pz), R = W / 2 - 8;
+    if (!S.dungeon && l < R * 3) { if (l > R) { px *= R / l; pz *= R / l; } g.fillStyle = '#c084fc'; g.beginPath(); g.arc(W / 2 + px, W / 2 + pz, 5, 0, 7); g.fill(); }
+  }
   if (mission.marker) { // alvo da missão no minimapa (preso na borda se estiver longe)
     let mx = (mission.marker.x - player.x) * k, mz = (mission.marker.z - player.z) * k; const l = Math.hypot(mx, mz), R = W / 2 - 10;
     if (l > R) { mx *= R / l; mz *= R / l; }
@@ -240,6 +252,8 @@ export function updateHud(dt, now) {
   const h = Math.floor(day.t * 24), m = Math.floor((day.t * 24 - h) * 60);
   lines.push(`${day.night > .5 ? '🌙' : '☀️'} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
   $('mountbtn').hidden = !(S.playing && mountUnlocked());
+  const canBuild = S.playing && S.mode === 'battle'; $('buildbtn').hidden = !canBuild; if (!canBuild && !$('buildbar').hidden) { $('buildbar').hidden = true; buildUi.open = false; }
+  $('map').style.visibility = S.dungeon ? 'hidden' : '';
   if (weather.k.rain > .45) lines.push('🌧️ Chuva: raio +50%, fogo −40%, inimigos molhados'); else if (weather.k.fog > .5) lines.push('🌫️ Neblina: arqueiros erram mais');
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
@@ -300,8 +314,8 @@ function drawOverlay(dt) {
   // barras de vida dos inimigos e setas para quem está fora da tela
   // rastro dourado da runa sendo desenhada com o indicador
   if (rune.pts.length > 1) {
-    g2d.save(); g2d.lineCap = 'round'; g2d.lineJoin = 'round'; g2d.shadowColor = '#fbbf24'; g2d.shadowBlur = 18;
-    for (const [w, c] of [[10, '#f59e0b88'], [4, '#fef3c7']]) { g2d.lineWidth = w; g2d.strokeStyle = c; g2d.beginPath(); rune.pts.forEach((p, i) => i ? g2d.lineTo(p.x, p.y) : g2d.moveTo(p.x, p.y)); g2d.stroke(); }
+    const tr = cosItem('trail'); g2d.save(); g2d.lineCap = 'round'; g2d.lineJoin = 'round'; g2d.shadowColor = tr.glow; g2d.shadowBlur = 18;
+    for (const [w, c] of [[10, tr.c1], [4, tr.c2]]) { g2d.lineWidth = w; g2d.strokeStyle = c; g2d.beginPath(); rune.pts.forEach((p, i) => i ? g2d.lineTo(p.x, p.y) : g2d.moveTo(p.x, p.y)); g2d.stroke(); }
     g2d.restore();
   }
   // segunda mão: um brilho na palma e nas pontas dos dedos

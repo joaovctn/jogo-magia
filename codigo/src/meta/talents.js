@@ -19,6 +19,7 @@ export const TALENTS = [
 export const meta = { crystals: 0, levels: {}, story: 0, best: 0 };
 try { Object.assign(meta, JSON.parse(localStorage.getItem('reino-meta') || '{}')); } catch { /* primeira vez */ }
 const save = () => { try { localStorage.setItem('reino-meta', JSON.stringify(meta)); } catch { /* ignora */ } };
+export const saveMeta = () => save();
 export const level = id => meta.levels[id] || 0;
 export const nextCost = t => t.cost[level(t.id)];
 export function buy(id) {
