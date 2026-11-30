@@ -7,7 +7,7 @@ namespace ReinoArcano.Api;
 // mas barra o óbvio: números negativos, nomes estranhos e pontuação rápida demais.
 public static partial class ScoreValidator
 {
-    public static readonly string[] Modes = ["battle"];
+    public static readonly string[] Modes = ["battle", "survival"];
     public const int MaxPointsPerSecond = 60;   // bem acima do que um jogador bom faz
     public const int MaxBonusPerWave = 400;     // chefes e combos dão pontos extras por onda
 

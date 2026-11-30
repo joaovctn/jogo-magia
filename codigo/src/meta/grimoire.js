@@ -21,7 +21,7 @@ export const UNLOCKS = {
 meta.lvl ??= { xp: 0, level: 1, points: 0, evo: [] };
 // quem já jogava antes do grimório existir não perde nada: ganha de graça o que o nível já permite
 if (!meta.lvl.spells) { meta.lvl.spells = Object.keys(UNLOCKS).filter(id => meta.lvl.level >= UNLOCKS[id].level); saveMeta(); }
-const ranked = () => S.mode === 'battle' || S.mode === 'story' || S.dungeon;
+const ranked = () => S.mode === 'battle' || S.mode === 'story' || !!S.dungeon; // !! garante true/false (undefined fazia o classList.toggle alternar a cada quadro)
 export const owned = id => BASIC.includes(id) || meta.lvl.spells.includes(id) || !UNLOCKS[id];
 // trancada = está numa partida que conta e você ainda não conquistou
 export const isLocked = id => ranked() && !settings.allSpells && !owned(id);

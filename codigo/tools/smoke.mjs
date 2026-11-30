@@ -74,7 +74,27 @@ await step('v13: guardião, gosma, chefe em fases, estilo e grimório', async ()
   });
   await wait(1500);
   const ph = await page.evaluate(() => window.__boss.ph);
-  if (!res.bubble || !res.split || !res.locked || ph !== 2) throw new Error(JSON.stringify({ ...res, ph }));
+  // ph >= 2: efeitos de passos anteriores (tornado, fogo) podem tirar mais vida do chefe
+  if (!res.bubble || !res.split || !res.locked || !(ph >= 2)) throw new Error(JSON.stringify({ ...res, ph }));
+});
+await step('v15: regiões, sobrevivência, itens, missões e perfis', async () => {
+  const res = await page.evaluate(() => {
+    const r = window.__reino, out = {};
+    r.player.x = -540; r.player.z = -600; // dentro dos Picos Gelados
+    return out;
+  });
+  await wait(1200);
+  const out = await page.evaluate(() => {
+    const r = window.__reino, m = r.meta, out = {};
+    out.region = document.getElementById('banner').textContent.includes('Picos');
+    out.quests = m.quests?.daily?.length === 3 && m.quests?.weekly?.length === 3;
+    const before = m.inv.length; for (let i = 0; i < 60; i++) { const e = r.spawnEnemy('skeleton', { x: r.player.x + 5, z: r.player.z - 5 }); r.killEnemy(e, e.pos.clone()); }
+    out.drops = m.inv.length > before; // 60 mortes a 5% → quase certeza de pelo menos 1 item
+    document.getElementById('gearbtn').click(); out.gearUi = document.querySelectorAll('#gearslots .gear').length === 3; document.getElementById('gearov').hidden = true;
+    document.getElementById('questbtn').click(); out.questUi = document.querySelectorAll('#questlist .quest').length === 6; document.getElementById('questov').hidden = true;
+    return out;
+  });
+  if (Object.values(out).some(v => !v)) throw new Error(JSON.stringify(out));
 });
 await step('missões 1 a 6 começam sem erro', async () => {
   for (let id = 1; id <= 6; id++) { await page.evaluate(i => { const r = window.__reino; r.clearEnemies?.(); r.S.mode = 'story'; r.startMission(i); }, id); await wait(700); }

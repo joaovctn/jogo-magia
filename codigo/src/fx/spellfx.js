@@ -105,6 +105,6 @@ export function updateSpellFx(dt, now) {
   // pancada na lente
   lens.aberr *= Math.pow(.015, dt); lens.kick *= Math.pow(.02, dt);
   grade.uniforms.aberr.value = lens.aberr;
-  const fov = 70 + lens.kick * 9;
+  const fov = 70 + lens.kick * 9 + (player.sprintK || 0) * 7; // correndo: a visão abre um pouco
   if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }

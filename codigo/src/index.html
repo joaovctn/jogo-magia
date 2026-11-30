@@ -74,6 +74,7 @@
     <button id="story" disabled>📜 História</button>
     <button id="battle" disabled>⚔️ Batalha</button>
     <button id="free" disabled>🌿 Livre</button>
+    <button id="survival" disabled>🌙 Sobrevivência</button>
   </div>
   <div class="row">
     <button id="tutbtn" class="alt">🎓 Tutorial</button>
@@ -84,6 +85,8 @@
   <div class="row">
     <button id="dailybtn" class="alt">📅 Desafio diário</button>
     <button id="achbtn" class="alt">🎖️ Conquistas</button>
+    <button id="gearbtn" class="alt">🎒 Equipamento</button>
+    <button id="questbtn" class="alt">📋 Missões</button>
     <button id="setbtn" class="alt">⚙️ Configurações</button>
   </div>
   <div class="row">
@@ -152,6 +155,8 @@
     <label>✋ Sensibilidade dos movimentos <b id="vsens"></b><input type="range" id="setsens" min="0.6" max="1.6" step="0.05"></label>
     <label class="only-pc">🖱️ Sensibilidade do mouse <b id="vmouse"></b><input type="range" id="setmouse" min="0.3" max="3" step="0.05"></label>
     <label class="chk"><input type="checkbox" id="setleft"> 🫲 Modo canhoto (braço do lado esquerdo)</label>
+    <label>👤 Perfil de calibração <select id="setprof"></select></label>
+    <div class="row"><button class="alt" id="profnew">➕ Novo perfil</button><button class="alt" id="profdel">🗑️ Apagar perfil</button></div>
     <label class="chk"><input type="checkbox" id="setall"> 🔓 Todas as magias liberadas (ignora o grimório)</label>
     <label class="chk"><input type="checkbox" id="setfps"> 📈 Mostrar FPS</label>
     <label class="chk"><input type="checkbox" id="settouch"> ✍️ Modo toque (jogar sem câmera, desenhando na tela)</label>
@@ -195,6 +200,19 @@
   </div>
   <p id="accmsg" class="small"></p>
   <button data-close>Voltar</button>
+</div>
+<div id="gearov" class="overlay" hidden>
+  <h2>🎒 Equipamento</h2>
+  <p class="small">Toque num item para equipar ou guardar. Os efeitos valem a partir da próxima partida.</p>
+  <div id="gearslots" class="gearrow"></div>
+  <h3>Mochila</h3>
+  <div id="gearinv" class="gearrow"></div>
+  <button class="alt" data-close>Fechar</button>
+</div>
+<div id="questov" class="overlay" hidden>
+  <h2>📋 Missões</h2>
+  <div id="questlist"></div>
+  <button class="alt" data-close>Fechar</button>
 </div>
 <div id="evoov" class="overlay" hidden>
   <h2>📖 Grimório</h2>

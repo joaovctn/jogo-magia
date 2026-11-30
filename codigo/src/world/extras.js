@@ -8,7 +8,7 @@ import { camera, scene } from '../core/engine.js';
 import { S, mods, player, stats } from '../state.js';
 import { fire, glow, smoke } from '../fx/particles.js';
 import { clamp, rand, rv } from '../core/math.js';
-import { earn } from '../meta/talents.js';
+import { earn, meta, saveMeta } from '../meta/talents.js';
 import { V, distXZ, prune } from '../core/util.js';
 import { banner } from '../ui/hud.js';
 import { sound } from '../core/audio.js';
@@ -24,7 +24,7 @@ import { TEX } from '../core/textures.js';
 import { day } from '../core/daynight.js';
 import { flushStats, stat, stats2 } from '../meta/stats.js';
 import { elemMul, react } from '../magic/elements.js';
-import { animateRig, ball, humanoid, lathe } from '../enemies/rig.js';
+import { animateRig, ball, humanoid, lathe, skinRig } from '../enemies/rig.js';
 // @imports-end
 // marcas no chão (queimado e brasa) e vaga-lumes e estrelas cadentes à noite.
 import { level as tLevel } from '../meta/talents.js';
@@ -133,6 +133,7 @@ function buildPeople() {
     if (i % 3 === 0) { part(lathe('vhat', [[0, .2], [.12, .17], [.15, .05], [.27, .03], [.27, 0]]), M.hide, 0, .08, 0, rig.head); } // chapéu de aba
     else part(new THREE.SphereGeometry(.165, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), i % 2 ? M.hide : M.dark, 0, .02, -.01, rig.head); // cabelo
     for (const x of [-1, 1]) part(ball(.018), M.dark, x * .055, .03, .145, rig.head);
+    skinRig(g, rig);
     let x, z, k = 0; do { const a = Math.random() * 7, d = Math.random() * v.r; x = v.x + Math.cos(a) * d; z = v.z + Math.sin(a) * d; } while (flagAt(x, z) & F_BUILD && ++k < 30);
     g.position.set(x, groundY(x, z), z); scene.add(g);
     people.push({ g, legs, rig, swing: 0, phase: Math.random() * 7, pos: g.position, home: v, target: null, wait: Math.random() * 4, flee: 0, ph: Math.random() * 7 });
@@ -141,12 +142,22 @@ function buildPeople() {
 function updatePeople(dt) {
   for (const p of people) {
     const far = distXZ(p.pos, player);
-    p.g.visible = far < (MOBILE ? 70 : 110); // cada aldeão são ~30 peças (chamadas de desenho): de longe, some
+    p.g.visible = !p.inside && far < (MOBILE ? 70 : 110); // cada aldeão são ~30 peças (chamadas de desenho): de longe, some
     if (far > 220) continue; // longe: nem calcula
     let threat = null, td = 22;
     for (const e of enemies) if (e.alive && !e.cloak) { const d = distXZ(e.pos, p.pos); if (d < td) { td = d; threat = e; } }
+    // rotina: de noite ou com inimigo por perto, vai para a casa mais próxima e entra;
+    // de manhã, sem perigo, sai de novo (a janela continua acesa enquanto tem gente dentro)
+    const wantHome = day.night > .62 || threat;
+    if (p.inside) { if (!wantHome && Math.random() < dt * .3) { p.inside = false; p.house = null; } continue; }
+    if (wantHome && !p.house) { let best = null, bd = 45; for (const t of near(p.pos.x, p.pos.z, 45)) if (t.kind === 'building' && !t.dead) { const d = distXZ(t.pos, p.pos); if (d < bd) { bd = d; best = t; } } p.house = best; }
+    if (!wantHome) p.house = null;
     let dir = null, speed = 0;
-    if (threat || p.flee > 0) { // corre para longe do perigo
+    if (p.house) { // corre (ou caminha, de noite) até a porta e entra
+      const dx = p.house.pos.x - p.pos.x, dz = p.house.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+      if (d < (p.house.radius || 4) + 1.6) { p.inside = true; p.g.visible = false; continue; }
+      dir = V(dx / d, 0, dz / d); speed = threat ? 6.5 : 2.2;
+    } else if (threat || p.flee > 0) { // corre para longe do perigo
       if (threat) p.fleeDir = V(p.pos.x - threat.pos.x, 0, p.pos.z - threat.pos.z).normalize();
       p.flee = Math.max(p.flee - dt, threat ? 1.5 : 0); dir = p.fleeDir; speed = 6.5;
     } else if (p.target) {
@@ -292,3 +303,10 @@ export function updateExtras(dt, now) {
   if ((saveT -= dt) <= 0) { saveT = 5; flushStats(S.playing); }
 }
 void tLevel;
+
+// defender a vila: cada 12 inimigos derrotados perto da vila (modo batalha) os aldeões dão um presente
+let villageKills = 0;
+export function villageKill(e) {
+  if (!(S.mode === 'battle' || S.mode === 'story') || Math.hypot(e.pos.x, e.pos.z) > 130) return;
+  if (++villageKills % 12 === 0) { meta.crystals += 3; saveMeta(); banner('🏘️ Os aldeões agradecem a proteção: +3 💎', 2.5); sound.pickup(); }
+}

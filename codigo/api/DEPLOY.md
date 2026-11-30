@@ -27,3 +27,11 @@ e quais runas falham mais. Use isso para decidir o que melhorar no jogo.
 3. Em `publicado/wwwroot/index.html`: `<base href="/jogo-magia/painel/" />`.
 4. Copie `publicado/wwwroot/*` para `painel/` na raiz do repositório e crie `painel/.nojekyll` (o Pages esconde a pasta `_framework` sem ele).
 5. Push → https://joaovctn.github.io/jogo-magia/painel/
+
+## Administrador e placar ao vivo (v15)
+- **Admin:** no Render, adicione a variável `Admins__0` = seu nome de usuário (o mesmo da conta criada no jogo).
+  Faça login no painel Blazor em `/admin`. Quem não está nessa lista nunca recebe a permissão.
+- **Banco existente:** a API usa `EnsureCreated()`, que não acrescenta tabelas novas num banco que já existe.
+  As tabelas `Rejected` e `Bans` aparecem num banco novo (no plano grátis do Render o disco é zerado a cada deploy).
+  Localmente, apague `scores.db` uma vez. Num projeto maior, o certo é usar **migrations** do EF Core.
+- **Placar ao vivo:** nada para configurar — o hub fica em `/hubs/scores` e o jogo conecta sozinho quando `API_URL` está preenchido.

@@ -48,6 +48,10 @@ import { startReplay, stopReplay } from './meta/replay.js';
 import { autoSave, initAccountUi } from './meta/account.js';
 import { fxq } from './fx/particles.js';
 import { resetMatch } from './meta/matchstats.js';
+import { buildRegions, resetRegions, updateRegions } from './world/regions.js';
+import { applyGear } from './meta/gear.js';
+import { initQuests } from './meta/quests.js';
+import { startLive } from './net/live.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -90,19 +94,19 @@ onCarve(() => updateGrass(true));
 // ---------- partidas ----------
 async function ensureCamera() {
   if (S.landmarker || S.noCamera) return;
-  for (const id of ['battle', 'free', 'story']) $(id).disabled = true;
+  for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = true;
   setProgress(1, 'Abrindo a câmera e carregando a magia...');
   try { await setupTracking(); setProgress(1, ''); }
   catch (err) { S.noCamera = true; setProgress(1, 'Câmera indisponível (' + err.message + '). Use o teclado ou toque nos ícones.'); }
-  for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
+  for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
 }
 let startedAt = 0;
 function prepare(mode) {
   if (mode !== 'free') toggleAR(false);
   resetDaily(); S.daily = false; S.duel = false; stopReplay(); dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
-  clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
+  clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); resetRegions(); S.survival = null; abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
-  applyTalents(); applyEvolutions(); // talentos e evoluções valem em toda partida
+  applyTalents(); applyEvolutions(); applyGear(); // talentos e evoluções valem em toda partida
   startMusic(); if (settings.voice && !voice.on) setVoice(true);
   track('session_start', mode);
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
@@ -133,6 +137,24 @@ async function playDaily() {
     });
   });
 }
+// Sobrevivência noturna: começa no fim da tarde; quanto mais escura a noite, mais fortes os
+// inimigos (até +60% de vida e dano). Vence quem chegar vivo ao amanhecer (~5 min).
+async function playSurvival() {
+  await withTutorial(() => {
+    prepare('battle'); S.survival = { night: false }; S.dayCycle = true; day.t = .69;
+    startReplay(); startBattle(); startSession();
+    banner('🌙 Sobreviva até o amanhecer!', 3.5);
+  });
+}
+export function survivalTick() {
+  const sv = S.survival; if (!sv || !S.playing) return;
+  if (day.night > .6) sv.night = true;
+  if (sv.night && day.t > .26 && day.t < .5) { // amanheceu
+    S.survival = null; S.playing = false; battle.on = false; clearEnemies(); stopReplay();
+    const crystals = earn(S.score, 25); stat('dawns', 1);
+    showEnd({ title: '🌅 Você sobreviveu à noite!', text: `${S.score} pontos · bônus da aurora: +25 💎`, score: S.score, wave: battle.wave, mode: 'survival', duration: secs(), crystals, canSave: true });
+  }
+}
 async function playMission(id) {
   await withTutorial(() => { prepare('story'); startMission(id); });
 }
@@ -150,6 +172,7 @@ onGameOver(() => {
   stopReplay(); autoSave();
   if (S.daily) saveDaily(S.score, false);
   track('game_over', S.mode, battle.wave);
+  track('death_pos', `${Math.round(player.x / 20)}_${Math.round(player.z / 20)}`, battle.wave); // mapa de calor (célula de 20 m)
   statMax('best', S.score);
   const crystals = earn(S.score);
   showEnd({ title: 'Você caiu!', text: story ? `Missão "${m?.name}" falhou · ${S.score} pontos` : `Onda ${battle.wave} · ${battle.kills} inimigos · ${S.score} pontos`,
@@ -237,7 +260,7 @@ function frame(now) {
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
   } updateAmbient(dt, now);
   updateDestruction(dt); updateFx(dt);
-  updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight(); arAfterLight(); updatePostFx(); grade.uniforms.time.value = now % 1000;
+  updateRegions(dt, now); survivalTick(); updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight(); arAfterLight(); updatePostFx(); grade.uniforms.time.value = now % 1000;
   updateHand(real, now);
   rebuildBatches();
   render();
@@ -250,7 +273,7 @@ function frame(now) {
 // ---------- inicialização ----------
 async function boot() {
   initI18n();
-  initMenus({ start, quit, dungeon: async () => { await start('free'); enterDungeon(); }, daily: playDaily, mission: playMission, tutorial: async inMatch => {
+  initMenus({ start, quit, survival: playSurvival, dungeon: async () => { await start('free'); enterDungeon(); }, daily: playDaily, mission: playMission, tutorial: async inMatch => {
     audioInit(); await ensureCamera();
     if (inMatch && S.playing) { startTutorial(aborted => banner(aborted ? 'Tutorial interrompido' : 'Calibração salva! A partida continua ✨', 2.5)); return; } // recalibra sem reiniciar a partida
     $('menu').hidden = true; runTutorial(null);
@@ -261,12 +284,12 @@ async function boot() {
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog(); initAccountUi(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
+  initQuests(); startLive(); initChunks(); buildWorld(); buildExtras(); buildRegions(); buildMapBase(); applyCosmetics(); initDialog(); initAccountUi(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
-  for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
+  for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
   window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things };
   requestAnimationFrame(loop);

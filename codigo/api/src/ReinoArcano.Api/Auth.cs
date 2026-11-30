@@ -58,13 +58,15 @@ public partial class AuthService
         var result = _hasher.VerifyHashedPassword(a ?? new Account(), a?.PasswordHash ?? _dummyHash, password);
         return a is not null && result != PasswordVerificationResult.Failed;
     }
-    public string CreateToken(Account a, DateTime? now = null)
+    public string CreateToken(Account a, DateTime? now = null, bool isAdmin = false)
     {
         var t = now ?? DateTime.UtcNow;
+        List<Claim> claims = [new(JwtRegisteredClaimNames.Sub, a.Id.ToString()), new(JwtRegisteredClaimNames.UniqueName, a.Username)];
+        if (isAdmin) claims.Add(new Claim("role", AdminRules.Role));
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = Issuer, Audience = Issuer, IssuedAt = t, NotBefore = t, Expires = t.AddDays(30),
-            Subject = new ClaimsIdentity([new Claim(JwtRegisteredClaimNames.Sub, a.Id.ToString()), new Claim(JwtRegisteredClaimNames.UniqueName, a.Username)]),
+            Subject = new ClaimsIdentity(claims),
             SigningCredentials = new SigningCredentials(_key, SecurityAlgorithms.HmacSha256)
         });
     }

@@ -5,6 +5,7 @@ import { sound } from '../core/audio.js';
 import { vibrate } from '../ui/feedback.js';
 import { $ } from '../core/util.js';
 import { statHooks, stats2 } from './stats.js';
+import { esc } from '../ui/hud.js';
 // @imports-end
 export const ACHIEVEMENTS = [
   { id: 'k1', icon: '🗡️', name: 'Primeiro sangue', desc: 'Derrote 1 inimigo', stat: 'kills', goal: 1, reward: 2 },
@@ -48,7 +49,7 @@ export function toast(title, sub) {
 }
 function showNext() {
   const el = $('toast'), q = queue[0]; if (!q) return;
-  el.innerHTML = `<b>${q.title}</b><span>${q.sub}</span>`; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  el.innerHTML = `<b>${esc(q.title)}</b><span>${esc(q.sub ?? "")}</span>`; // escapado: o placar ao vivo traz nomes digitados por outros jogadores (XSS) el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
   setTimeout(() => { queue.shift(); showNext(); }, 3200);
 }
 export function renderAchievements() {

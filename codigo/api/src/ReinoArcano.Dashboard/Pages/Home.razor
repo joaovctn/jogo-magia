@@ -29,6 +29,33 @@ else
     <Bars Items="@stats.RuneFails.Select(r => (r.Label ?? "nada", r.Count)).ToList()" />
     <p class="dica">Uma runa que falha muito pede um limite mais tolerante no reconhecedor.</p>
 
+    <h2>Onde os jogadores caem (mapa de calor)</h2>
+    @if (heat is { Cells.Count: > 0 })
+    {
+        var max = heat.Cells.Max(c => c.Count);
+        // o mapa vai de -1000 a 1000 m; cada célula tem 20 m → índices de -50 a 50
+        <svg viewBox="-50 -50 100 100" class="heat">
+            <rect x="-50" y="-50" width="100" height="100" fill="#0f2416" />
+            <circle cx="0" cy="0" r="5" fill="none" stroke="#fde68a" stroke-width=".4" /><text x="0" y="-6" class="lbl">vila</text>
+            <circle cx="-27" cy="-32" r="15" fill="none" stroke="#bfdbfe" stroke-width=".3" /><circle cx="30" cy="31" r="14" fill="none" stroke="#86efac" stroke-width=".3" /><circle cx="32" cy="-31" r="14" fill="none" stroke="#4ade80" stroke-width=".3" />
+            @foreach (var c in heat.Cells)
+            {
+                var p = c.Cell.Split('_');
+                if (p.Length == 2 && int.TryParse(p[0], out var x) && int.TryParse(p[1], out var z))
+                {
+                    var k = (double)c.Count / max;
+                    <rect x="@(x - .5)" y="@(z - .5)" width="1" height="1" fill="rgb(255,@((int)(220 - k * 200)),40)" opacity="@((.35 + k * .65).ToString(System.Globalization.CultureInfo.InvariantCulture))"><title>@c.Count derrota(s)</title></rect>
+                }
+            }
+        </svg>
+        <p class="dica">Ponto quente = muita gente caindo ali. Um ponto longe da vila costuma ser uma região difícil (ou um bug de terreno).</p>
+    }
+    else { <p class="dica">Ainda sem derrotas registradas.</p> }
+
+    <h2>Magias mais usadas</h2>
+    <Bars Items="@(heat?.Spells.Select(s => (s.Label ?? "?", s.Count)).ToList() ?? [])" />
+    <p class="dica">Uma magia muito à frente das outras é candidata a ficar mais cara (equilíbrio).</p>
+
     <h2>Eventos registrados</h2>
     <Bars Items="@stats.ByType.Select(t => (t.Type, t.Count)).ToList()" />
 
@@ -45,6 +72,7 @@ else
 
 @code {
     private StatsDto? stats;
+    private HeatmapDto? heat;
     private List<ScoreDto> scores = [];
     private string? error;
 
@@ -56,6 +84,7 @@ else
         {
             error = null;
             stats = await Http.GetFromJsonAsync<StatsDto>("/api/stats");
+            heat = await Http.GetFromJsonAsync<HeatmapDto>("/api/stats/heatmap");
             scores = await Http.GetFromJsonAsync<List<ScoreDto>>("/api/scores?mode=battle&take=10") ?? [];
         }
         catch (Exception ex) { error = ex.Message; }

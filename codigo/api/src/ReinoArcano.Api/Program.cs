@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -15,9 +16,13 @@ builder.Services.AddDbContext<ScoresDb>(o =>
 // CORS: só o site do jogo (e o localhost de desenvolvimento) podem chamar a API pelo navegador.
 var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
               ?? ["https://joaovctn.github.io", "http://localhost:8080"];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).WithMethods("GET", "POST", "PUT").WithHeaders("Content-Type", "Authorization")));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).WithMethods("GET", "POST", "PUT", "DELETE")
+    .WithHeaders("Content-Type", "Authorization", "X-Requested-With", "X-SignalR-User-Agent"))); // os 2 últimos: cabeçalhos do cliente SignalR
+builder.Services.AddSignalR();
 
 // Rate limit: cada IP pode enviar 5 placares por minuto. Evita spam no ranking.
+// (RateLimits:Submit muda o limite — só para o teste de carga local; veja loadtest/LEIAME.md)
+var submitLimit = builder.Configuration.GetValue("RateLimits:Submit", 5);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -29,7 +34,7 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("submit", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = submitLimit, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // Segredo das fichas de partida: vem da configuração/variável de ambiente (nunca no código!).
@@ -53,7 +58,8 @@ var authService = new AuthService(jwtKey);
 builder.Services.AddSingleton(authService);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o => { o.MapInboundClaims = false; o.TokenValidationParameters = authService.ValidationParameters; });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o => o.AddPolicy("admin", p => p.RequireClaim("role", AdminRules.Role)));
+var admins = builder.Configuration.GetSection("Admins").Get<string[]>() ?? [];
 
 var app = builder.Build();
 
@@ -81,7 +87,7 @@ app.MapGet("/api/scores", async (ScoresDb db, string mode = "battle", int take =
 
 app.MapPost("/api/sessions", (SessionTokens tokens) => Results.Ok(new { token = tokens.Issue() })).RequireRateLimiting("submit");
 
-app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db, SessionTokens tokens) =>
+app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db, SessionTokens tokens, IHubContext<ScoresHub> hub) =>
 {
     // a duração que vale é a do servidor (da ficha), não a que o cliente diz
     var serverSeconds = tokens.Redeem(input.Token);
@@ -91,7 +97,15 @@ app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db, SessionTokens t
     // replay: o servidor refaz a conta dos pontos; se não bater, recusa
     var replay = ReplayValidator.Check(input.Replay, input.Score, input.Wave, serverSeconds.Value);
     if (!replay.Ok) errors = [.. errors, replay.Error!];
-    if (errors.Count > 0) return Results.ValidationProblem(new Dictionary<string, string[]> { ["score"] = [.. errors] });
+    var norm = AdminRules.Normalize(input.Name);
+    if (await db.Bans.AnyAsync(b => b.Name == norm)) errors = [.. errors, "Este nome foi banido do placar."];
+    if (errors.Count > 0)
+    {
+        // guarda a tentativa recusada (sem IP: só o que veio no placar) para o painel de admin
+        db.Rejected.Add(new RejectedScore { Name = (input.Name ?? "").Trim()[..Math.Min(16, (input.Name ?? "").Trim().Length)], Claimed = input.Score, Computed = replay.Computed, Reason = string.Join(" ", errors)[..Math.Min(300, string.Join(" ", errors).Length)], CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["score"] = [.. errors] });
+    }
 
     var score = new Score
     {
@@ -103,6 +117,8 @@ app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db, SessionTokens t
 
     // posição no ranking: quantos têm mais pontos + 1
     var rank = await db.Scores.CountAsync(s => s.Mode == score.Mode && s.Points > score.Points) + 1;
+    // placar ao vivo: avisa todo mundo conectado (só os 20 primeiros, para não virar spam)
+    if (rank <= 20) await hub.Clients.All.SendAsync("newScore", new LiveScore(score.Name, score.Points, score.Wave, score.Mode, rank));
     return Results.Created($"/api/scores/{score.Id}", new { rank });
 }).RequireRateLimiting("submit");
 
@@ -121,7 +137,7 @@ app.MapPost("/api/auth/login", async (AuthInput input, ScoresDb db, AuthService 
     var a = await db.Accounts.FirstOrDefaultAsync(x => x.Username == input.Username);
     // mesma mensagem para "não existe" e "senha errada": não entrega quais nomes existem
     if (!auth.Verify(a, input.Password ?? "")) return Results.Json(new { error = "Usuário ou senha inválidos." }, statusCode: 401);
-    return Results.Ok(new { token = auth.CreateToken(a!), username = a!.Username });
+    return Results.Ok(new { token = auth.CreateToken(a!, isAdmin: AdminRules.IsAdmin(admins, a!.Username)), username = a!.Username, admin = AdminRules.IsAdmin(admins, a!.Username) });
 }).RequireRateLimiting("auth");
 
 static int UserId(ClaimsPrincipal u) => int.Parse(u.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
@@ -169,6 +185,41 @@ app.MapGet("/api/stats", async (ScoresDb db) =>
         runeFails
     });
 });
+
+// ---------- admin (exige JWT com role=admin) ----------
+var adm = app.MapGroup("/api/admin").RequireAuthorization("admin");
+adm.MapGet("/rejected", async (ScoresDb db) =>
+    Results.Ok(await db.Rejected.AsNoTracking().OrderByDescending(r => r.Id).Take(100).ToListAsync()));
+adm.MapDelete("/scores/{id:int}", async (int id, ScoresDb db) =>
+{
+    var s = await db.Scores.FindAsync(id); if (s is null) return Results.NotFound();
+    db.Scores.Remove(s); await db.SaveChangesAsync(); return Results.NoContent();
+});
+adm.MapGet("/bans", async (ScoresDb db) => Results.Ok(await db.Bans.AsNoTracking().OrderBy(b => b.Name).ToListAsync()));
+adm.MapPost("/bans", async (BanInput input, ScoresDb db) =>
+{
+    var name = AdminRules.Normalize(input.Name);
+    if (name.Length is 0 or > 16) return Results.BadRequest(new { error = "Nome inválido." });
+    if (await db.Bans.AnyAsync(b => b.Name == name)) return Results.Conflict(new { error = "Já banido." });
+    db.Bans.Add(new Ban { Name = name, Reason = (input.Reason ?? "")[..Math.Min(100, (input.Reason ?? "").Length)], CreatedAt = DateTime.UtcNow });
+    // remove do placar o que esse nome já tinha (comparação em minúsculas, igual ao banimento)
+    var old = await db.Scores.Where(s => s.Name.ToLower() == name).ToListAsync(); db.Scores.RemoveRange(old);
+    await db.SaveChangesAsync(); return Results.Ok(new { removed = old.Count });
+});
+
+// ---------- mapa de calor: onde os jogadores caem e que magias mais usam ----------
+// O jogo manda death_pos com o rótulo "x_z" (célula de 20 m do mapa). Aqui só contamos.
+app.MapGet("/api/stats/heatmap", async (ScoresDb db) =>
+{
+    var since = DateTime.UtcNow.AddDays(-30);
+    var cells = await db.Events.Where(e => e.Type == "death_pos" && e.CreatedAt > since && e.Label != null)
+        .GroupBy(e => e.Label).Select(g => new { cell = g.Key, count = g.Count() }).ToListAsync();
+    var spells = await db.Events.Where(e => e.Type == "spell_cast" && e.CreatedAt > since && e.Label != null)
+        .GroupBy(e => e.Label).Select(g => new { label = g.Key, count = g.Count() }).OrderByDescending(x => x.count).ToListAsync();
+    return Results.Ok(new { cells, spells });
+});
+
+app.MapHub<ScoresHub>("/hubs/scores");
 
 app.Run();
 

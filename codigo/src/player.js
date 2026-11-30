@@ -9,6 +9,7 @@ import { duelRound } from './net/coop.js';
 import { banner } from './ui/hud.js';
 import { settings } from './core/settings.js';
 import { match } from './meta/matchstats.js';
+import { weather } from './core/weather.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -120,6 +121,7 @@ export function updatePlayer(dt) {
   }
   if (player.rooted > 0) { player.rooted -= dt; f = s = 0; } // preso pelas raízes do duelo
   const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
+  speed *= 1 - weather.k.snow * .2; // andar na neve cansa
   const { yaw } = player, ox = player.x, oz = player.z;
   // empurrões (pancada do golem, chefão) decaem com o tempo
   player.x += ((-Math.sin(yaw) * f + Math.cos(yaw) * s) * speed) * dt;
@@ -135,8 +137,15 @@ export function updatePlayer(dt) {
   if (keys.Space && player.jump === 0 && S.playing) player.vy = 7.5;
   player.jump = Math.max(0, player.jump + player.vy * dt); player.vy = player.jump > 0 ? player.vy - 22 * dt : 0;
   player.invuln = Math.max(0, player.invuln - dt);
-  camera.position.set(player.x + rv(S.shake) * .3, groundY(player.x, player.z) + 1.75 + player.jump + (player.fly || 0) + rv(S.shake) * .3, player.z);
-  camera.rotation.set(player.pitch + rv(S.shake) * .01, yaw, 0);
+  // câmera com "peso": balança de leve ao andar (head bob), inclina ao andar de lado e abre o
+  // campo de visão ao correr — o cérebro lê isso como velocidade. Tudo suavizado para não enjoar.
+  const spd = Math.hypot(player.vx, player.vz), walking = spd > 1 && player.jump === 0 && !(player.fly > 0);
+  player.bobT = (player.bobT || 0) + dt * spd * .9; const bob = walking && !settings.calm ? Math.sin(player.bobT) * .045 * Math.min(1, spd / 9) : 0;
+  const sk = 1 - Math.pow(.005, dt);
+  player.roll = (player.roll || 0) + ((settings.calm ? 0 : -s * .022) - (player.roll || 0)) * sk;
+  player.sprintK = (player.sprintK || 0) + ((speed > 15 && f > 0 && !settings.calm ? 1 : 0) - (player.sprintK || 0)) * sk;
+  camera.position.set(player.x + rv(S.shake) * .3, groundY(player.x, player.z) + 1.75 + player.jump + (player.fly || 0) + bob + rv(S.shake) * .3, player.z);
+  camera.rotation.set(player.pitch + rv(S.shake) * .01, yaw, player.roll);
   camera.updateMatrixWorld();
   S.shake *= Math.pow(.03, dt);
   stats.hurtT = Math.max(0, stats.hurtT - dt);
@@ -148,7 +157,7 @@ export function damagePlayer(n, src) {
   if (stats.shield) { // o escudo absorve, gastando um pouco de mana
     stats.mp = Math.max(0, stats.mp - n * .4 * mods.shieldCost); stats.blockT = .3; sound.block(); return;
   }
-  n *= D().dmg;
+  n *= D().dmg * (mods.armor || 1); // capa equipada reduz o dano
   stats.hp -= n; match.hurt += n; styleBreak('hit'); stats.hurtT = .6; stats.lastHurt = performance.now(); S.shake = Math.max(S.shake, .6); sound.hurt();
   if (src?.pos) S.hurtFrom = Math.atan2(src.pos.x - player.x, src.pos.z - player.z);
   if (stats.hp <= 0) { if (S.duel) { stats.hp = 1; player.invuln = 3; duelRound(false); } else gameOver(); }

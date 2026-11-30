@@ -73,6 +73,49 @@ estatísticos por jogador.
   porque a assinatura não bate. Tente `alg: none` → recusado (`ValidateIssuerSigningKey`).
 - **Senha no banco:** abra o `scores.db` com um visualizador SQLite e veja que só existe o hash PBKDF2.
 
+## 11. Escalada de privilégio (admin)
+- Crie uma conta chamada `admin` e faça login: a resposta vem com `admin: false`. Quem é admin vem da
+  configuração (`Admins` no appsettings / variável `Admins__0`), nunca do nome escolhido no cadastro.
+- Pegue o JWT de uma conta comum, edite o payload em jwt.io colocando `"role": "admin"` e chame
+  `GET /api/admin/rejected` → **401**: a assinatura foi calculada sobre o payload antigo. O teste
+  `AdminTests.Token_editado_para_virar_admin_e_recusado` automatiza esse ataque.
+- Pergunta para o relatório: e se a chave `JwtKey` vazasse? (Resposta: qualquer um assinaria tokens de
+  admin. Por isso ela vem de variável de ambiente e deve ser trocada se vazar — isso desloga todo mundo.)
+
+## 12. Placar ao vivo (SignalR)
+- Conecte no hub `/hubs/scores` pelo console do navegador e tente **invocar** um método
+  (`connection.invoke("newScore", {...})`) → erro: o hub não tem métodos públicos. Só o servidor transmite,
+  e só depois de validar o placar. Se o hub aceitasse mensagens dos clientes, qualquer um mandaria
+  "placar falso" para todo mundo (isso é *broadcast spoofing*).
+- O nome do jogador é exibido no aviso do jogo. Até a v14 o aviso montava o HTML direto com o texto
+  (`innerHTML`): um nome como `<img src=x onerror=alert(1)>` rodaria script na tela de TODO mundo
+  conectado (XSS armazenado). Achei isso ao escrever este exercício; a v15 escapa o texto (função `esc`).
+  Teste: mande um placar com esse nome e confirme que aparece como texto. Bom exemplo para o relatório.
+
+## 13. Fraude no replay, de novo — agora com o painel
+1. Mande um placar com o replay adulterado (combo 500 ou estilo 2,6).
+2. Abra o painel Blazor → Admin: a tentativa aparece em "Placares recusados" com o motivo.
+3. Banir o nome remove os placares antigos dele e recusa os próximos (normalizado: `Joao` = `joao `).
+   Pense: banir por nome é fraco (a pessoa troca o nome). Que dado seria melhor? (conta logada no envio).
+
+## 14. Cooperativo (PeerJS)
+- O amigo é **cliente** e o host manda nos inimigos. Abra o console no cliente e envie
+  `{ hit: [id, 999] }` pela conexão: o host aplica (ele confia no aliado). É aceitável num jogo entre
+  amigos, mas num competitivo o host teria que validar dano máximo por golpe e cadência — o mesmo
+  raciocínio do `ReplayValidator`. Escreva no relatório: risco, por que foi aceito, como mitigar.
+
 ## Relatório
 Para o portfólio, escreva um relatório curto: vulnerabilidade, impacto, prova de conceito, correção e
 teste que prova a correção. É o formato usado em pentest e em bug bounty.
+
+### Modelo de relatório (copie para cada achado)
+```
+Título: <curto e específico — ex.: "Placar aceito com combo impossível">
+Severidade: Baixa / Média / Alta / Crítica   (impacto × facilidade)
+Onde: <rota, arquivo, função>
+Descrição: o que está errado, em 2–3 frases.
+Impacto: o que um atacante consegue fazer de verdade.
+Prova de conceito: passo a passo (curl, script ou print) que qualquer pessoa reproduz.
+Correção: o que foi mudado (link do commit).
+Teste: qual teste automatizado prova que não volta (ex.: ReplayValidatorTests.Estilo_impossivel_e_recusado).
+```

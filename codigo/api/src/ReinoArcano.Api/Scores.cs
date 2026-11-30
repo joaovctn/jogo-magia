@@ -26,6 +26,8 @@ public class ScoresDb(DbContextOptions<ScoresDb> options) : DbContext(options)
     public DbSet<GameEvent> Events => Set<GameEvent>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<SaveData> Saves => Set<SaveData>();
+    public DbSet<RejectedScore> Rejected => Set<RejectedScore>();
+    public DbSet<Ban> Bans => Set<Ban>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -33,6 +35,9 @@ public class ScoresDb(DbContextOptions<ScoresDb> options) : DbContext(options)
         b.Entity<Score>().Property(s => s.Mode).HasMaxLength(10);
         b.Entity<Score>().HasIndex(s => new { s.Mode, s.Points }); // deixa o "top 10" rápido
         b.Entity<GameEvent>().HasIndex(e => new { e.Type, e.CreatedAt });
+        b.Entity<Ban>().HasIndex(x => x.Name).IsUnique();
+        b.Entity<Ban>().Property(x => x.Name).HasMaxLength(16);
+        b.Entity<RejectedScore>().Property(x => x.Reason).HasMaxLength(300);
         b.Entity<Account>().HasIndex(a => a.Username).IsUnique();
         b.Entity<Account>().Property(a => a.Username).HasMaxLength(16);
         b.Entity<SaveData>().HasKey(s => s.AccountId);

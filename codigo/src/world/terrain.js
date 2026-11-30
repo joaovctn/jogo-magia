@@ -2,6 +2,7 @@
 // @imports-begin
 import { dungeonFlag } from './dungeon.js';
 import { S } from '../state.js';
+import { snowU } from '../core/weather.js';
 // @imports-end
 import * as THREE from 'three';
 import { Q } from '../config.js';
@@ -85,13 +86,22 @@ export function markArea(x, z, r, flag, box) {
 // ---------- material: mistura textura de rocha nas encostas ----------
 export const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.ground, roughness: .96 });
 terrainMat.onBeforeCompile = sh => {
-  sh.uniforms.rockMap = { value: TEX.rock };
+  sh.uniforms.rockMap = { value: TEX.rock }; sh.uniforms.snowK = snowU; // neve caindo cobre o chão aos poucos
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rock; varying float vRock; varying vec3 vWP;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = rock; vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; varying float vRock; varying vec3 vWP;')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap; uniform float snowK; varying float vRock; varying vec3 vWP;')
     .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 rk = texture2D(rockMap, vec2(vWP.x + vWP.y, vWP.z - vWP.y) * 0.09).rgb;
-      diffuseColor.rgb = mix(diffuseColor.rgb, rk * 0.95, vRock * 0.85);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, rk * 0.95, vRock * 0.85);
+      // regiões (mesmos centros de regions.js): picos brancos, pântano lamacento, floresta escura
+      float kSnow = 1.0 - smoothstep(195.0, 300.0, distance(vWP.xz, vec2(-540.0, -640.0)));
+      float kSwamp = 1.0 - smoothstep(180.0, 280.0, distance(vWP.xz, vec2(600.0, 620.0)));
+      float kForest = 1.0 - smoothstep(180.0, 280.0, distance(vWP.xz, vec2(640.0, -620.0)));
+      float flatK = 1.0 - vRock;                                     // neve não gruda em rocha íngreme
+      float snowCover = clamp(max(kSnow * (.55 + .45 * smoothstep(5.0, 40.0, vWP.y)), snowK) * flatK, 0.0, 1.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.55, .6, .35) + vec3(.06, .07, .03), kSwamp * .8);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.6, .78, .55), kForest * .7);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .96), snowCover);`);
 };
 
 // ---------- blocos de 200 m: perto = detalhado, longe = simples ----------

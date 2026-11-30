@@ -78,7 +78,8 @@ const mk = (g, m) => { const me = new THREE.Mesh(g, m); avatar.add(me); return m
 const bracer = mk(new THREE.CylinderGeometry(1.12, 1, 1, 24, 1, true), leather);
 const sleeve = mk(new THREE.CylinderGeometry(1, 1.25, 1, 24, 1, true), cloth);
 const torusG = new THREE.TorusGeometry(1, .11, 10, 32);
-const rings = [mk(torusG, M.gold), mk(torusG, M.gold), mk(new THREE.TorusGeometry(1, .06, 8, 32), runeMat)];
+const ringMat = M.gold.clone(); // trocado pelo anel equipado (gear.js)
+const rings = [mk(torusG, ringMat), mk(torusG, ringMat), mk(new THREE.TorusGeometry(1, .06, 8, 32), runeMat)];
 const gem = mk(new THREE.OctahedronGeometry(1), runeMat);
 const orbMat = new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 const orb = new THREE.Mesh(sphereG, orbMat); orb.visible = false; handScene.add(orb);
@@ -228,4 +229,4 @@ export function updateHand(dt, now) {
   handFx.update(dt);
 }
 
-export const handMats = { cloth, rune: runeMat }; // o visual do mago troca as cores destes materiais
+export const handMats = { cloth, rune: runeMat, ring: ringMat }; // o visual do mago troca as cores destes materiais

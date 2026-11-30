@@ -3,7 +3,7 @@
 import { std, windU } from '../core/materials.js';
 import { D } from '../config.js';
 import { smoke } from '../fx/particles.js';
-import { ignite } from '../world/extras.js';
+import { ignite, villageKill } from '../world/extras.js';
 import { dailyFx } from '../meta/daily.js';
 import { stat, statMax } from '../meta/stats.js';
 import { BOSS_TYPES, bossImmune, bossModel, clearBossFx, updateBoss } from './bosses.js';
@@ -16,7 +16,10 @@ import { shockRing } from '../fx/spellfx.js';
 import { style } from '../magic/spells.js';
 import { banner } from '../ui/hud.js';
 import { match } from '../meta/matchstats.js';
-import { animateRig, ball, capsule, humanoid, lathe } from './rig.js';
+import { animateRig, ball, capsule, humanoid, lathe, skinRig } from './rig.js';
+import { day } from '../core/daynight.js';
+import { regionKill } from '../world/regions.js';
+import { gearDrop } from '../meta/gear.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -194,7 +197,7 @@ function model(type) {
     for (const x of [-1, 1]) part(ball(.05), M.eye, x * .12, 1.12, .29).scale.set(1, .6, .6);
     for (const x of [-1, 1]) { const a = part(capsule(.06, .55), cloak, x * .42, .55, .1); a.rotation.set(-.6, 0, x * .5); }
   }
-  if (R) g.userData.rig = R;
+  if (R) { g.userData.rig = R; skinRig(g, R); } // ~30 peças → 1 malha com ossos
   if (type === 'warden') { // armadura escura + bolha hexagonal azul
     const k = model('knight'); k.mats.forEach(m => m.color?.multiplyScalar(.45)); g.add(k.g); legs = k.legs; arms = k.arms; mats.push(...k.mats); g.userData.rig = k.rig;
     const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 1.2, 3), wireframe: true, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -221,7 +224,8 @@ export function spawnEnemy(type, at) {
     if (type === 'warden') e.ward = 1; // bolha inteira
     if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
-    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * 10) / 10; e.speed *= dailyFx.speed;
+    const nightK = S.survival ? 1 + day.night * .6 : 1; // sobrevivência: a noite fortalece
+    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * nightK * 10) / 10; e.speed *= dailyFx.speed; e.dmg *= nightK;
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
     scene.add(e.g); enemies.push(e);
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
@@ -236,7 +240,7 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   // cavaleiro com escudo: bloqueia parte do dano que vem de frente (menos de área)
   if (e.type === 'knight' && !area && e.swing <= 0) {
     const toSrc = Math.atan2(from.x - e.pos.x, from.z - e.pos.z), diff = Math.abs(((toSrc - e.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    if (diff < 1) { dmg *= .4; sparks(e.pos.clone().add(V(0, 1.4, 0)), 6, [5, 4, 2], 4); }
+    if (diff < 1) { dmg *= e.state === 'guard' ? .2 : .4; e.blockT = .5; sparks(e.pos.clone().add(V(0, 1.4, 0)), 6, [5, 4, 2], 4); } // levanta o escudo
   }
   if (e.ward > 0) {
     if (hitKind.k === 'bolt') { e.ward = 0; e.g.userData.bubble.visible = false; sparks(e.pos.clone().add(V(0, 1.2, 0)), 30, [1, 3, 8], 9); shockRing(e.pos, [1, 3, 7], 1, 6, .4, .5); popNumber(e.pos.clone().add(V(0, e.height + .6, 0)), 'BOLHA QUEBRADA', '#7dd3fc'); sound.freeze(e.pos); }
@@ -244,7 +248,7 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   }
   if (e.frozen > 0) dmg *= 2; // congelado quebra fácil
   if (e.exposed > 0) dmg *= 2; // chefe com núcleo exposto
-  e.hp -= dmg; e.flash = 1; match.dmg += Math.min(dmg, Math.max(0, e.hp + dmg));
+  e.hp -= dmg; e.flash = 1; e.hitT = Math.min(.35, .15 + dmg * .05); // cambaleia (rig.js) match.dmg += Math.min(dmg, Math.max(0, e.hp + dmg));
   if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, e.frozen > 0 ? '#9be7ff' : '#ffd36b');
   const dir = V(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
   e.knock.addScaledVector(dir, knock / (e.type === 'golem' ? 3 : e.type === 'boss' ? 10 : 1));
@@ -261,7 +265,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }
-  sound.die(e.pos);
+  sound.die(e.pos); regionKill(e); villageKill(e); gearDrop(e); stat('kill_' + e.type, 1);
   if (e.type === 'slime' && !e.puppet) for (const s of [-1, 1]) { const c = spawnEnemy('slimelet', { x: e.pos.x + s * 1.2, z: e.pos.z + rv(1) }); if (c) { c.knock.set(s * 6, 5, 0); c.cdT = 1; } }
   if (e.type === 'boss') { S.hitStop = .6; S.screenFlash = .8; for (let i = 0; i < 6; i++) dropOrb(e.pos.clone().add(V(rv(4), 2, rv(4))), i % 2 ? 'hp' : 'mp'); }
   else if (Math.random() < .55) dropOrb(e.pos.clone().add(V(0, 1, 0)), Math.random() < .3 ? 'hp' : 'mp');
@@ -322,6 +326,7 @@ function updateShots(dt) {
       s.vel.lerp(want, dt * .8);
       if (s.kind === 'soul') glow.add(s.mesh.position.x, s.mesh.position.y, s.mesh.position.z, rv(.5), rv(.5), rv(.5), .5, .4, .1, [1.5, 3, 6], [.3, .6, 1.2], 1, 0, 0); else fire(s.mesh.position, 1, .2, .5, 1.2, .4);
     } else s.vel.y -= (s.kind === 'rock' ? 9.8 * 1.6 : 9.8 * .35) * dt;
+    if (s.kind === 'arrow') { s.vel.x += weather.wind.x * .35 * dt; s.vel.z += weather.wind.z * .35 * dt; } // o vento desvia flechas
     s.mesh.position.addScaledVector(s.vel, dt);
     if (s.kind === 'arrow') s.mesh.lookAt(s.mesh.position.clone().add(s.vel));
     else s.mesh.rotation.x += dt * 6;
@@ -364,6 +369,16 @@ function think(e) {
   if (e.role !== 'boss' && e.role !== 'kamikaze' && e.hp / e.maxHp < .35 && e.fear > .8) { e.state = 'flee'; e.goal.set(e.pos.x - dx / d * 30, 0, e.pos.z - dz / d * 30); tokens.delete(e); return; }
   e.fear = Math.max(0, e.fear - .02);
   const toward = (r, ang = 0) => { const a = Math.atan2(-dx, -dz) + ang; e.goal.set(tg.x + Math.sin(a) * r, 0, tg.z + Math.cos(a) * r); };
+  // cavaleiro sem vez de atacar vira GUARDA-COSTAS: fica entre você e o aliado que ataca de longe
+  // (xamã, arqueiro, necromante), de escudo erguido. Para acertar o de trás, contorne ou use área.
+  if (e.type === 'knight' && !tokens.has(e) && d > 7) {
+    const ward = enemies.find(o => o.alive && o !== e && (o.role === 'support' || o.role === 'ranged' || o.role === 'necro') && distXZ(o.pos, e.pos) < 18 && !enemies.some(k => k !== e && k.guarding === o && k.alive));
+    if (ward || (e.guarding?.alive && distXZ(e.guarding.pos, e.pos) < 22)) {
+      const w = e.guarding = e.guarding?.alive ? e.guarding : ward, wx = tg.x - w.pos.x, wz = tg.z - w.pos.z, wl = Math.hypot(wx, wz) || 1;
+      e.goal.set(w.pos.x + wx / wl * 2.6, 0, w.pos.z + wz / wl * 2.6); e.state = 'guard'; e.blockT = .3; return;
+    }
+  }
+  e.guarding = null;
   if (e.role === 'melee' || e.role === 'boss') {
     // fichas de ataque: poucos atacam de cada vez, os outros cercam
     const maxTok = 2 + Math.floor(battle.wave / 3);
@@ -447,7 +462,7 @@ export function updateEnemies(dt, now) {
     if ((e.think -= dt) <= 0) { e.think = .12 + rand(0, .04); think(e); }
     e.stun -= dt; e.knock.multiplyScalar(Math.pow(.04, dt));
     const tg = e.tg || player, dx = tg.x - e.pos.x, dz = tg.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
-    let speed = e.stun > 0 ? 0 : e.speed * (1 - Math.min(.7, (e.chill || 0) * .7)) * (e.enraged ? 1.35 : 1);
+    let speed = e.stun > 0 ? 0 : e.speed * (1 - Math.min(.7, (e.chill || 0) * .7)) * (e.enraged ? 1.35 : 1) * (1 - weather.k.snow * .25); // neve atrasa todo mundo
     if (e.state === 'dodge') speed *= 1.5; else if (e.state === 'flee') speed *= 1.2; else if (e.state === 'circle') speed *= .7;
     let want;
     if (e.state === 'charge') { // golem: investida em linha reta

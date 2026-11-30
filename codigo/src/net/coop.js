@@ -14,7 +14,7 @@ import { glow } from '../fx/particles.js';
 import { rand, rv } from '../core/math.js';
 import { damagePlayer } from '../player.js';
 import { battle } from '../enemies/battle.js';
-import { animateRig, humanoid, lathe } from '../enemies/rig.js';
+import { animateRig, humanoid, lathe, skinRig } from '../enemies/rig.js';
 import { M } from '../core/materials.js';
 // @imports-end
 // O PeerJS cuida da "apresentação" (sinalização) pelo servidor público dele; depois disso os
@@ -56,6 +56,7 @@ function setup(c) {
 }
 export function closeCoop() { try { coop.conn?.close(); coop.peer?.destroy(); } catch { /* ok */ } coop.on = false; coop.conn = coop.peer = null; removeAvatar(); }
 const send = o => { if (coop.conn?.open) try { coop.conn.send(o); } catch { /* ok */ } };
+export const coopSend = send;
 // toda magia "compartilhável" passa por aqui; ao repetir a magia do amigo, não reenvia (evita eco infinito)
 export function shareCast(kind, p) { if (coop.on && !replaying) send({ c: kind, t: [p.x, p.y, p.z] }); }
 export function onData(d) {
@@ -65,6 +66,7 @@ export function onData(d) {
   if (d.hurt) damagePlayer(d.hurt);
   if (d.lost) duelRound(true);
   if (d.hello) { coop.name = String(d.hello).slice(0, 16); banner(`👥 ${coop.name} entrou no seu mundo!`, 3); }
+  if (d.gear && coop.avatar) coop.avatar.userData.robe.color.set(d.gear); // cor da capa equipada pelo amigo
   if (d.p) { coop.remote = { x: d.p[0], z: d.p[1], yaw: d.p[2], fly: d.p[3] || 0, t: performance.now() }; if (!coop.avatar) buildAvatar(); }
   if (d.c) {
     const t = V(d.t[0], d.t[1], d.t[2]); replaying = true;
@@ -89,7 +91,8 @@ function buildAvatar() {
   part(new THREE.CylinderGeometry(.025, .03, 1.9, 8), M.wood, 0, .25, .1, rig.hands[1]);
   const orb = part(new THREE.SphereGeometry(.12, 18, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2, .6) }), 0, 1.25, .1, rig.hands[1]);
   rig.arms[1].rotation.x = -.35;
-  g.userData = { rig, orb, ph: 0, last: null };
+  skinRig(g, rig, [orb]);
+  g.userData = { rig, orb, robe, ph: 0, last: null };
   scene.add(g); coop.avatar = g;
 }
 function removeAvatar() { if (coop.avatar) { scene.remove(coop.avatar); coop.avatar = null; } coop.remote = null; }

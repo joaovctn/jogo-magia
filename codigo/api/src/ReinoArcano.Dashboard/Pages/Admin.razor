@@ -1,0 +1,83 @@
+@page "/admin"
+@inject HttpClient Http
+@using System.Net.Http.Headers
+
+<PageTitle>Admin · Reino Arcano</PageTitle>
+<h1>🛡️ Administração</h1>
+
+@* O token fica só na memória desta página (some ao recarregar): menos risco do que localStorage,
+   onde qualquer script injetado (XSS) conseguiria ler. *@
+@if (token is null)
+{
+    <form @onsubmit="Login" @onsubmit:preventDefault>
+        <input placeholder="usuário" @bind="user" autocomplete="username" />
+        <input placeholder="senha" type="password" @bind="pass" autocomplete="current-password" />
+        <button>Entrar</button>
+    </form>
+    @if (msg is not null) { <p class="erro">@msg</p> }
+}
+else
+{
+    <p>Conectado como <b>@user</b>. <button @onclick="Load">🔄 Atualizar</button></p>
+    @if (msg is not null) { <p class="erro">@msg</p> }
+
+    <h2>Banir nome do placar</h2>
+    <form @onsubmit="BanName" @onsubmit:preventDefault>
+        <input placeholder="nome no placar" @bind="banName" maxlength="16" />
+        <input placeholder="motivo" @bind="banReason" maxlength="100" />
+        <button>Banir</button>
+    </form>
+
+    <h2>Placares recusados (tentativas de fraude ou erro)</h2>
+    <table>
+        <tr><th>Quando</th><th>Nome</th><th>Disse</th><th>Replay deu</th><th>Motivo</th><th></th></tr>
+        @foreach (var r in rejected)
+        {
+            <tr><td>@r.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</td><td>@r.Name</td><td>@r.Claimed</td><td>@r.Computed</td><td>@r.Reason</td>
+                <td><button @onclick="() => Prefill(r.Name)">banir</button></td></tr>
+        }
+    </table>
+
+    <h2>Nomes banidos</h2>
+    <ul>@foreach (var b in bans) { <li><b>@b.Name</b> — @b.Reason (@b.CreatedAt.ToLocalTime().ToString("dd/MM"))</li> }</ul>
+}
+
+@code {
+    private string user = "", pass = "", banName = "", banReason = "";
+    private string? token, msg;
+    private List<RejectedDto> rejected = [];
+    private List<BanDto> bans = [];
+
+    private async Task Login()
+    {
+        msg = null;
+        var r = await Http.PostAsJsonAsync("/api/auth/login", new { username = user, password = pass });
+        if (!r.IsSuccessStatusCode) { msg = "Usuário ou senha inválidos."; return; }
+        var dto = await r.Content.ReadFromJsonAsync<LoginDto>();
+        if (dto is null || !dto.Admin) { msg = "Essa conta não é administradora."; return; }
+        token = dto.Token; pass = "";
+        await Load();
+    }
+    private HttpRequestMessage Req(HttpMethod m, string url, object? body = null)
+    {
+        var q = new HttpRequestMessage(m, url);
+        q.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null) q.Content = JsonContent.Create(body);
+        return q;
+    }
+    private async Task Load()
+    {
+        msg = null;
+        var a = await Http.SendAsync(Req(HttpMethod.Get, "/api/admin/rejected"));
+        if (a.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden) { token = null; msg = "Sessão expirada ou sem permissão."; return; }
+        rejected = await a.Content.ReadFromJsonAsync<List<RejectedDto>>() ?? [];
+        bans = await (await Http.SendAsync(Req(HttpMethod.Get, "/api/admin/bans"))).Content.ReadFromJsonAsync<List<BanDto>>() ?? [];
+    }
+    private void Prefill(string name) { banName = name; banReason = "fraude no placar"; }
+    private async Task BanName()
+    {
+        var r = await Http.SendAsync(Req(HttpMethod.Post, "/api/admin/bans", new { name = banName, reason = banReason }));
+        msg = r.IsSuccessStatusCode ? $"{banName} banido." : $"Não deu: {(int)r.StatusCode}";
+        banName = banReason = ""; await Load();
+    }
+}

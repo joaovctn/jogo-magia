@@ -24,6 +24,9 @@ import { lvl, renderEvolutions } from '../meta/progress.js';
 import { COLOR_MODES, applyAccess } from './access.js';
 import { match, topSpell } from '../meta/matchstats.js';
 import { isLocked } from '../meta/grimoire.js';
+import { renderGear } from '../meta/gear.js';
+import { renderQuests } from '../meta/quests.js';
+import { deleteProfile, hasCalib, profileList, profileName, switchProfile } from '../magic/calib.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -62,6 +65,9 @@ export function initMenus(actions) {
   dc(); $('daycycle').onclick = () => { S.dayCycle = !S.dayCycle; dc(); };
   $('battle').onclick = () => actions.start('battle');
   $('free').onclick = () => actions.start('free');
+  $('survival').onclick = () => actions.survival();
+  $('gearbtn').onclick = () => { renderGear(); $('gearov').hidden = false; };
+  $('questbtn').onclick = () => { renderQuests(); $('questov').hidden = false; };
   $('book').onclick = () => $('grimoire').hidden = false;
   $('story').onclick = () => { renderStory(actions); $('storyov').hidden = false; };
   $('talents').onclick = () => { renderTalents(); $('talentsov').hidden = false; };
@@ -105,6 +111,17 @@ export function initMenus(actions) {
   $('dailyplay').onclick = () => { $('dailyov').hidden = true; actions.daily(); };
   $('achbtn').onclick = () => { renderAchievements(); $('achov').hidden = false; };
   $('setbtn').onclick = () => { syncSettings(); $('setov').hidden = false; };
+  // perfis de calibração (cada pessoa da casa com as próprias medidas da mão)
+  const profUI = () => { $('setprof').innerHTML = profileList().map(n => `<option ${n === profileName() ? 'selected' : ''}>${esc(n)}</option>`).join(''); };
+  $('setprof').onchange = e => { switchProfile(e.target.value); profUI(); banner(hasCalib() ? `👤 ${profileName()}: calibração carregada` : `👤 ${profileName()}: faça o tutorial para calibrar`, 2.5); };
+  $('profnew').onclick = () => { const n = prompt('Nome do novo perfil (ex.: Ana)'); if (n && switchProfile(n)) { profUI(); banner(`👤 Perfil ${profileName()} criado — faça o tutorial para calibrar`, 3); } };
+  $('profdel').onclick = () => { // apaga o perfil atual e passa para outro
+    const cur = profileName(), others = profileList().filter(n => n !== cur);
+    if (!others.length) return banner('Crie outro perfil antes de apagar este', 2);
+    if (!confirm(`Apagar o perfil ${cur}?`)) return;
+    switchProfile(others[0]); deleteProfile(cur); profUI(); banner(`🗑️ Perfil ${cur} apagado · agora: ${profileName()}`, 2.5);
+  };
+  profUI();
   for (const [id, key] of [['setmusic', 'music'], ['setsfx', 'sfx'], ['setsens', 'sens'], ['setmouse', 'mouseSens']]) $(id).oninput = e => { settings[key] = +e.target.value; saveSettings(); setSound(SFX.on); syncSettings(); };
   for (const [id, key] of [['setleft', 'left'], ['setfps', 'fps'], ['setall', 'allSpells']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); };
   $('setvoice').onchange = e => { settings.voice = e.target.checked && setVoice(true); if (!e.target.checked) setVoice(false); saveSettings(); };
@@ -359,6 +376,16 @@ function drawOverlay(dt) {
   }
   drawCoopName(g2d, toScreen);
   // segunda mão: um brilho na palma e nas pontas dos dedos
+  // estados elementais em cima dos inimigos: o jogador vê a combinação antes de usar
+  //   💧 molhado (raio dá choque em cadeia) · ❄️ congelado (fogo faz vapor) · 🔥 queimando · ⚡ eletrizado · 🥶 esfriando
+  g2d.save(); g2d.font = '16px system-ui'; g2d.textAlign = 'center';
+  for (const e of enemies) {
+    if (!e.alive || e.cloak || distXZ(e.pos, player) > 55) continue;
+    const ic = (e.wet > 0 ? '💧' : '') + (e.frozen > 0 ? '❄️' : e.chill > .3 ? '🥶' : '') + (e.burnT > 0 ? '🔥' : '') + (e.shockT > 0 ? '⚡' : '');
+    if (!ic) continue;
+    const s = toScreen(e.pos.clone().setY(e.pos.y + e.height + .9)); if (s.front) g2d.fillText(ic, s.x, s.y);
+  }
+  g2d.restore();
   // alvo da mira: colchetes em volta do inimigo mais perto do centro (é nele que a magia vai)
   { let best = null, bd = 140 * 140, bs = null; const cx = innerWidth / 2, cy = innerHeight / 2;
     for (const e of enemies) { if (!e.alive || e.cloak) continue; const s = toScreen(e.pos.clone().setY(e.pos.y + e.height * .55)); if (!s.front) continue; const d = (s.x - cx) ** 2 + (s.y - cy) ** 2; if (d < bd) { bd = d; best = e; bs = s; } }
@@ -385,6 +412,17 @@ function drawOverlay(dt) {
       g2d.restore(); g2d.globalAlpha = 1;
     }
   }
+  // aviso antecipado: inimigo perto e FORA da tela vira uma seta na borda (vermelha se está no golpe)
+  for (const e of enemies) {
+    if (!e.alive || e.cloak) continue;
+    const d = distXZ(e.pos, player); if (d > 16) continue;
+    const s = toScreen(e.pos.clone().setY(e.pos.y + 1)); if (s.front && s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight) continue;
+    const ang = player.yaw + Math.PI - Math.atan2(e.pos.x - player.x, e.pos.z - player.z), atk = e.swing > 0, R2 = Math.min(innerWidth, innerHeight) * .42;
+    g2d.save(); g2d.translate(innerWidth / 2, innerHeight / 2); g2d.rotate(ang); g2d.translate(0, -R2);
+    g2d.globalAlpha = (1 - d / 16) * .8 + .2; g2d.fillStyle = atk ? (Math.sin(performance.now() / 60) > 0 ? '#ef4444' : '#fca5a5') : '#fb923c';
+    g2d.beginPath(); g2d.moveTo(0, -14); g2d.lineTo(11, 6); g2d.lineTo(-11, 6); g2d.closePath(); g2d.fill(); g2d.restore();
+  }
+  g2d.globalAlpha = 1;
   // direção de onde veio o último golpe
   if (stats.hurtT > 0 && S.hurtFrom !== undefined) {
     const a = player.yaw + Math.PI - S.hurtFrom, r = Math.min(innerWidth, innerHeight) * .3;

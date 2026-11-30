@@ -1,6 +1,7 @@
 // Esqueleto humanoide articulado (usado pelos inimigos e pelo mago do amigo no cooperativo).
 // @imports-begin
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // @imports-end
 //
 // Por que um "rig" e não um modelo pronto: o jogo é um arquivo só, sem baixar modelos 3D.
@@ -84,7 +85,6 @@ export function animateRig(e, sw, moving, dt) {
     const thigh = r.legs[i].rotation.x;
     // o joelho dobra quando a perna vai para trás (fase de "recolher" o passo) + um pouco sempre
     r.knees[i].rotation.x = .08 + Math.max(0, thigh) * 1.25 * k + (r.crouch || 0) * 1.6;
-    r.feet[i].rotation.x = Math.PI / 2 - Math.max(0, thigh) * .5 * k;
   }
   if (e.swing <= 0) for (let i = 0; i < 2; i++) r.elbows[i].rotation.x = -(.25 + Math.max(0, -r.arms[i].rotation.x) * .7);
   else r.elbows[1].rotation.x = -.3; // braço do golpe estica
@@ -96,4 +96,52 @@ export function animateRig(e, sw, moving, dt) {
   r.torso.rotation.x = (r.crouch || 0) * .5;
   r.torso.rotation.y = sw * .12 * k;
   r.head.rotation.y = -sw * .1 * k;
+  // reação ao golpe: tronco e cabeça jogados para trás, braços abrem
+  if (e.hitT > 0) {
+    e.hitT -= dt; const h = Math.max(0, e.hitT / .35);
+    r.torso.rotation.x -= h * .65; r.head.rotation.x = -h * .45; r.arms[0].rotation.z = -h * .7; r.arms[1].rotation.z = h * .7; r.elbows[0].rotation.x = r.elbows[1].rotation.x = -h * .9;
+  } else { r.head.rotation.x = 0; r.arms[0].rotation.z = r.arms[1].rotation.z = 0; }
+  // defesa: braço do escudo sobe na frente do peito
+  if (e.blockT > 0) { e.blockT -= dt; r.arms[0].rotation.x = -1.3; r.arms[0].rotation.y = .55; r.elbows[0].rotation.x = -1.15; }
+  else r.arms[0].rotation.y = 0;
+}
+
+// ===== uma malha só: "skinning" =====
+// Até aqui o boneco tem ~30 Meshes (cada uma = 1 chamada de desenho para a placa de vídeo).
+// Aqui elas viram UMA SkinnedMesh: cada vértice é "colado" ao osso (articulação) que o carregava,
+// os pedaços que usam o mesmo material são fundidos, e a placa de vídeo move cada vértice pela
+// matriz do seu osso. Resultado: ~30 chamadas viram ~5 (uma por material), com a mesma animação —
+// porque os ossos são os mesmos grupos que o código já gira (quadril, joelho, cotovelo...).
+// keep: Meshes que precisam continuar soltas (ex.: a bolha do guardião, que pisca sozinha).
+export function skinRig(g, rig, keep = []) {
+  const bones = [g, rig.torso, rig.head, ...rig.legs, ...rig.knees, ...rig.arms, ...rig.elbows, ...rig.hands];
+  const index = new Map(bones.map((b, i) => [b, i]));
+  g.updateMatrixWorld(true);
+  const rootInv = new THREE.Matrix4().copy(g.matrixWorld).invert(), M4 = new THREE.Matrix4();
+  const byMat = new Map(), dead = [];
+  g.traverse(o => {
+    if (!o.isMesh || o.isSkinnedMesh || keep.includes(o)) return;
+    dead.push(o);
+    if (!o.visible) return;
+    let b = o.parent; while (b && !index.has(b)) b = b.parent;
+    const bi = index.get(b) ?? 0;
+    const geo = o.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
+    geo.applyMatrix4(M4.multiplyMatrices(rootInv, o.matrixWorld)); // para o espaço do boneco (pose de repouso)
+    const n = geo.attributes.position.count;
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4).map((_, i) => i % 4 ? 0 : bi), 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(n * 4).map((_, i) => i % 4 ? 0 : 1), 4));
+    geo.clearGroups();
+    (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(geo);
+  });
+  for (const o of dead) o.parent.remove(o);
+  const mats = [...byMat.keys()], parts = mats.map(m => { const list = byMat.get(m), one = mergeGeometries(list); list.forEach(x => x.dispose()); return one; });
+  const geo = mergeGeometries(parts, true); parts.forEach(x => x.dispose());
+  const mesh = new THREE.SkinnedMesh(geo, mats);
+  mesh.castShadow = true; mesh.frustumCulled = false; // a caixa de colisão da pose de repouso não acompanha a animação
+  g.add(mesh); g.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones), g.matrixWorld);
+  return mesh;
 }

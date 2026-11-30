@@ -8,13 +8,15 @@ import { ELEC, glow, smoke, sparks } from '../fx/particles.js';
 import { rand, rv } from '../core/math.js';
 import { damageEnemy, enemies } from '../enemies/enemies.js';
 import { sound } from '../core/audio.js';
-import { mods } from '../state.js';
+import { S, mods, player } from '../state.js';
 import { stat } from '../meta/stats.js';
-import { boltMat, tube, zigzag } from './spells.js';
+import { boltMat, strike, tube, zigzag } from './spells.js';
 import { scene } from '../core/engine.js';
 import { bolts } from '../fx/destruction.js';
 import { flagAt } from '../world/terrain.js';
 import { F_WATER } from '../world/mapdata.js';
+import { shockRing } from '../fx/spellfx.js';
+import { damagePlayer } from '../player.js';
 // @imports-end
 //   gelo + fogo   → VAPOR: descongela com dano e a nuvem cega quem está perto
 //   água + raio   → ELETROCUTADO: dano extra e o choque pula para todos os molhados perto
@@ -65,4 +67,14 @@ export function updateElements(dt) {
     if (e.shockT > 0) e.shockT -= dt;
     if (e.blind > 0) e.blind -= dt;
   }
+}
+
+// raio da tempestade (clima): aviso no chão por 1 s e depois cai — acerta inimigos e você
+export function stormBolt(p) {
+  shockRing(p, [3, 3.5, 6], 6, 1, 1, .3);
+  setTimeout(() => {
+    if (!S.playing) return;
+    strike(p.clone());
+    if (Math.hypot(player.x - p.x, player.z - p.z) < 5) damagePlayer(14, { pos: p });
+  }, 1000);
 }

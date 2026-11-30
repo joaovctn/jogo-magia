@@ -13,6 +13,7 @@ import { TEX } from '../core/textures.js';
 import { player } from '../state.js';
 import { F_BUILD, F_BURN, F_FIELD, F_ROAD, F_WATER, GF } from './mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { regionAt } from './regions.js';
 // @imports-end
 // @exported
 export const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -46,6 +47,7 @@ export class Kind {
   }
 }
 export const merged = list => mergeGeometries(list.map(g => (g.index ? g.toNonIndexed() : g)));
+const SNOWC = new THREE.Color(2.2, 2.3, 2.5), SWAMPC = new THREE.Color(.55, .6, .3); // grama coberta de neve / lamacenta
 export function lumpGeo(r, n, detail = 1, squash = .85) {
   const parts = [];
   for (let i = 0; i < n; i++) {
@@ -201,7 +203,7 @@ export function updateGrass(force) {
       m.compose(sv.set(x, h, z), q.setFromAxisAngle(UP, r), V(s, s * (.8 + hash(x + 1, z) * .5), s));
       if (field) { wheat.setMatrixAt(nw, m); col.setHSL(.11 + hash(x, z + 3) * .03, .5, .9 + hash(x + 2, z) * .2); wheat.setColorAt(nw++, col); }
       else if (hash(x * 3, z * 3) < .1 && nf < flowers.instanceMatrix.count) { flowers.setMatrixAt(nf, m); col.set(pick(['#f4d03f', '#e8e8f8', '#b07ad8', '#e85d75'])); flowers.setColorAt(nf++, col); }
-      else { grass.setMatrixAt(ng, m); col.setHSL(.18 + hash(x + 5, z) * .1, .45, .85 + hash(x, z + 5) * .3); grass.setColorAt(ng++, col); }
+      else { grass.setMatrixAt(ng, m); col.setHSL(.18 + hash(x + 5, z) * .1, .45, .85 + hash(x, z + 5) * .3); { const rg = regionAt(x, z); if (rg?.R.id === 'snow') col.lerp(SNOWC, rg.k * .85); else if (rg?.R.id === 'swamp') col.lerp(SWAMPC, rg.k * .5); } grass.setColorAt(ng++, col); }
     }
   }
   for (const [im, n] of [[grass, ng], [wheat, nw], [flowers, nf]]) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }

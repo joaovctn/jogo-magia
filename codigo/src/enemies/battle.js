@@ -1,10 +1,12 @@
 // Modo batalha: ondas de inimigos, chefão a cada 5 ondas e melhorias (cartas) entre as ondas.
 // @imports-begin
 import { dailyFx } from '../meta/daily.js';
-import { statMax } from '../meta/stats.js';
+import { stat, statMax } from '../meta/stats.js';
 import { track } from '../meta/telemetry.js';
 import { isGuestBattle } from '../net/coop.js';
 import { recWave } from '../meta/replay.js';
+import { regionType } from '../world/regions.js';
+import { match } from '../meta/matchstats.js';
 // @imports-end
 import { Q } from '../config.js';
 import { S, stats, mods } from '../state.js';
@@ -41,6 +43,8 @@ export function startBattle(limit = 0, onDone = null) {
   nextWave();
 }
 function nextWave() {
+  if (battle.wave > 0) { stat('wavesWon', 1); if (match.hurt === battle.hurt0) stat('flawless', 1); } // missões: ondas vencidas / sem dano
+  battle.hurt0 = match.hurt;
   battle.wave++; battle.breakT = 0; recWave(battle.wave); statMax('waves', battle.wave); track('wave_reached', S.daily ? 'daily' : 'battle', battle.wave);
   const bossWave = battle.wave % 5 === 0;
   battle.toSpawn = Math.round((bossWave ? 4 + battle.wave : 3 + battle.wave * 2) * dailyFx.horde);
@@ -52,6 +56,7 @@ function nextWave() {
 }
 function pickType() {
   const w = battle.wave, r = Math.random();
+  const reg = regionType(); if (reg && (w >= 2 || reg !== 'golem')) return reg; // lutando dentro de uma região: inimigos dela
   if (w >= 3 && r < .08 + w * .015) return 'golem';
   if (w >= 4 && r < .14) return 'necro';
   if (w >= 3 && r < .2) return 'shaman';
