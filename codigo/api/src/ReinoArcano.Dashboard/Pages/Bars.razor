@@ -1,0 +1,22 @@
+@* Gráfico de barras feito à mão em SVG: sem biblioteca, só proporção (valor / maior valor) *@
+@if (Items.Count == 0)
+{
+    <p class="dica">Ainda sem dados.</p>
+}
+else
+{
+    var max = Math.Max(1, Items.Max(i => i.Value));
+    <svg class="bars" viewBox="0 0 600 @(Items.Count * 30 + 10)">
+        @for (var k = 0; k < Items.Count; k++)
+        {
+            var (label, value) = Items[k]; var w = 420.0 * value / max; var y = k * 30 + 5;
+            <text x="0" y="@(y + 17)">@label</text>
+            <rect x="140" y="@y" width="@w.ToString(System.Globalization.CultureInfo.InvariantCulture)" height="22" rx="4" />
+            <text x="@((150 + w).ToString(System.Globalization.CultureInfo.InvariantCulture))" y="@(y + 17)" class="v">@value</text>
+        }
+    </svg>
+}
+
+@code {
+    [Parameter] public List<(string Label, int Value)> Items { get; set; } = [];
+}

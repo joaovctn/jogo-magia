@@ -28,6 +28,7 @@ import { elemMul, react } from './elements.js';
 import { popNumber } from '../ui/hud.js';
 import { track } from '../meta/telemetry.js';
 import { shareCast } from '../net/coop.js';
+import { recCombo } from '../meta/replay.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -198,7 +199,7 @@ export function notifyCast(id) {
   const now = performance.now(), combo = COMBOS.find(c => c.b === id && lastCast.id === c.a && now - lastCast.t < 2500);
   lastCast = combo ? { id: null, t: 0 } : { id, t: now }; stat('casts', 1); if (combo) stat('combos', 1);
   if (!combo) { spellPop(SPELL[id].icon, SPELL[id].name); return null; }
-  spellPop(combo.icon, 'Combo: ' + combo.name, true); sound.perk(); S.score += 50;
+  spellPop(combo.icon, 'Combo: ' + combo.name, true); sound.perk(); S.score += 50; recCombo();
   { const g = V(player.x, groundY(player.x, player.z), player.z); shockRing(g, [5, 4, 1.2], 1, 30, .8, .4); punch(.022, 1.2); S.screenFlash = Math.max(S.screenFlash, .5); }
   if (combo.id === 'rain') { const base = aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }); for (let i = 0; i < 6; i++) setTimeout(() => launchMeteor(base.clone().add(V(rv(18), 0, rv(18)))), i * 220); }
   if (combo.id === 'glacial') frost.t = 5;

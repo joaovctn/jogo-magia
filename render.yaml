@@ -11,5 +11,7 @@ services:
     envVars:
       - key: SessionSecret
         generateValue: true   # o Render cria um segredo aleatório para as fichas de partida
+      - key: JwtKey
+        generateValue: true   # chave dos tokens de login (JWT)
       - key: ASPNETCORE_ENVIRONMENT
         value: Production

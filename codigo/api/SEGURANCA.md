@@ -57,6 +57,22 @@ veja a injeção funcionar e volte. Assim você entende por que a forma parametr
 O `SessionSecret` vem da configuração (variável de ambiente no Render). Em produção, a API se recusa
 a subir sem ele. **Exercício:** rode com `ASPNETCORE_ENVIRONMENT=Production` sem o segredo e veja o erro.
 
+## 9. Replay: o servidor refaz a conta
+**Ataque:** pegue uma ficha válida, espere, e mande um replay com mortes inventadas, fora de ordem ou 40
+mortes no mesmo segundo. **Defesa:** `Replay.cs` refaz os pontos com a fórmula do jogo (até o arredondamento
+do JavaScript, diferente do `Math.Round` do C#) e barra tempo impossível. **Desafio:** e se o atacante gerar
+um replay plausível por script? Pense em amostragem (o servidor pede uma "semente" de ondas) e em limites
+estatísticos por jogador.
+
+## 10. Contas, senha e JWT
+- **Força bruta:** tente 20 logins seguidos → `429` a partir do 11º (política `auth`).
+- **Enumeração de usuários:** compare a resposta e o tempo de "usuário não existe" e "senha errada".
+  Mesma mensagem e mesmo custo (o servidor faz um hash falso) → não dá para saber quais nomes existem.
+  No cadastro dá (409 "nome em uso"): é o preço de avisar o usuário. Como sites grandes resolvem isso?
+- **JWT:** decodifique o token em jwt.io. Troque o `sub` por outro id e mande para `GET /api/save` → 401,
+  porque a assinatura não bate. Tente `alg: none` → recusado (`ValidateIssuerSigningKey`).
+- **Senha no banco:** abra o `scores.db` com um visualizador SQLite e veja que só existe o hash PBKDF2.
+
 ## Relatório
 Para o portfólio, escreva um relatório curto: vulnerabilidade, impacto, prova de conceito, correção e
 teste que prova a correção. É o formato usado em pentest e em bug bounty.

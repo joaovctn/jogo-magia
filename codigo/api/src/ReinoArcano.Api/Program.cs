@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using ReinoArcano.Api;
@@ -12,12 +15,15 @@ builder.Services.AddDbContext<ScoresDb>(o =>
 // CORS: só o site do jogo (e o localhost de desenvolvimento) podem chamar a API pelo navegador.
 var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
               ?? ["https://joaovctn.github.io", "http://localhost:8080"];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).WithMethods("GET", "POST").WithHeaders("Content-Type")));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).WithMethods("GET", "POST", "PUT").WithHeaders("Content-Type", "Authorization")));
 
 // Rate limit: cada IP pode enviar 5 placares por minuto. Evita spam no ranking.
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter( // contra força bruta na senha
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("events", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
@@ -36,6 +42,19 @@ if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(sp => new SessionTokens(secret, sp.GetRequiredService<TimeProvider>()));
 
+// Chave dos JWT de login: também vem da configuração
+var jwtKey = builder.Configuration["JwtKey"];
+if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
+{
+    if (!builder.Environment.IsDevelopment()) throw new InvalidOperationException("Configure JwtKey (32+ caracteres).");
+    jwtKey = "chave-jwt-so-para-desenvolvimento-local-123456";
+}
+var authService = new AuthService(jwtKey);
+builder.Services.AddSingleton(authService);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o => { o.MapInboundClaims = false; o.TokenValidationParameters = authService.ValidationParameters; });
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -43,6 +62,8 @@ using (var scope = app.Services.CreateScope())
 
 app.UseCors();
 app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { ok = true }));
 
@@ -67,6 +88,9 @@ app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db, SessionTokens t
     if (serverSeconds is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["token"] = ["Ficha de partida inválida, vencida ou já usada."] });
     input = input with { DurationSeconds = serverSeconds.Value };
     var errors = ScoreValidator.Validate(input);
+    // replay: o servidor refaz a conta dos pontos; se não bater, recusa
+    var replay = ReplayValidator.Check(input.Replay, input.Score, input.Wave, serverSeconds.Value);
+    if (!replay.Ok) errors = [.. errors, replay.Error!];
     if (errors.Count > 0) return Results.ValidationProblem(new Dictionary<string, string[]> { ["score"] = [.. errors] });
 
     var score = new Score
@@ -81,6 +105,43 @@ app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db, SessionTokens t
     var rank = await db.Scores.CountAsync(s => s.Mode == score.Mode && s.Points > score.Points) + 1;
     return Results.Created($"/api/scores/{score.Id}", new { rank });
 }).RequireRateLimiting("submit");
+
+// ---------- contas e progresso na nuvem ----------
+app.MapPost("/api/auth/register", async (AuthInput input, ScoresDb db, AuthService auth) =>
+{
+    if (AuthService.ValidateInput(input) is { } err) return Results.BadRequest(new { error = err });
+    if (await db.Accounts.AnyAsync(a => a.Username == input.Username)) return Results.Conflict(new { error = "Esse nome já está em uso." });
+    var a = new Account { Username = input.Username!, PasswordHash = auth.Hash(input.Password!), CreatedAt = DateTime.UtcNow };
+    db.Accounts.Add(a); await db.SaveChangesAsync();
+    return Results.Ok(new { token = auth.CreateToken(a), username = a.Username });
+}).RequireRateLimiting("auth");
+
+app.MapPost("/api/auth/login", async (AuthInput input, ScoresDb db, AuthService auth) =>
+{
+    var a = await db.Accounts.FirstOrDefaultAsync(x => x.Username == input.Username);
+    // mesma mensagem para "não existe" e "senha errada": não entrega quais nomes existem
+    if (!auth.Verify(a, input.Password ?? "")) return Results.Json(new { error = "Usuário ou senha inválidos." }, statusCode: 401);
+    return Results.Ok(new { token = auth.CreateToken(a!), username = a!.Username });
+}).RequireRateLimiting("auth");
+
+static int UserId(ClaimsPrincipal u) => int.Parse(u.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+
+app.MapGet("/api/save", async (ClaimsPrincipal user, ScoresDb db) =>
+{
+    var s = await db.Saves.FindAsync(UserId(user));
+    return s is null ? Results.NoContent() : Results.Ok(new { json = s.Json, updatedAt = s.UpdatedAt });
+}).RequireAuthorization();
+
+app.MapPut("/api/save", async (SaveInput input, ClaimsPrincipal user, ScoresDb db) =>
+{
+    if (input.Json is null || input.Json.Length > 65536) return Results.BadRequest(new { error = "Progresso grande demais (máx. 64 KB)." });
+    try { using var _ = System.Text.Json.JsonDocument.Parse(input.Json); } catch (System.Text.Json.JsonException) { return Results.BadRequest(new { error = "JSON inválido." }); }
+    var id = UserId(user); var s = await db.Saves.FindAsync(id);
+    if (s is null) db.Saves.Add(s = new SaveData { AccountId = id });
+    s.Json = input.Json; s.UpdatedAt = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+    return Results.Ok(new { updatedAt = s.UpdatedAt });
+}).RequireAuthorization();
 
 app.MapPost("/api/events", async (EventInput[] batch, ScoresDb db) =>
 {

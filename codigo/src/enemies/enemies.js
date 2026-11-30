@@ -11,6 +11,7 @@ import { WATER } from '../world/mapdata.js';
 import { weather } from '../core/weather.js';
 import { XP, addXp } from '../meta/progress.js';
 import { puppetHit, puppetTick, remoteTarget } from '../net/coop.js';
+import { recKill } from '../meta/replay.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -205,7 +206,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
   const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * (S.eventScore || 1)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); addXp(XP.kill(e));
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * (S.eventScore || 1)); recKill(e.type, combo); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); addXp(XP.kill(e));
   if (mods.shatter && e.frozen > 0) { hurtArea(e.pos, 6, 5 * mods.dmg, 12); for (let i = 0; i < 30; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(12), rand(2, 9), rv(12), .8, .4, .1, [3, 5, 7], [.8, 1.4, 2], 1, .3, 12); } // evolução: estilhaços statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);

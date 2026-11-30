@@ -89,6 +89,7 @@
     <button id="cosbtn" class="alt">👘 Visual do mago</button>
     <button id="coopbtn" class="alt">👥 Cooperativo</button>
     <button id="evobtn" class="alt">⭐ Evoluções</button>
+    <button id="accbtn" class="alt">👤 Conta</button>
   </div>
   <div class="row">
     <button id="book" class="alt">📖 Grimório</button>
@@ -174,6 +175,22 @@
   <p class="small">Quem criou a sala escolhe o modo:</p>
   <div class="row"><button id="coopplay">🌿 Livre</button><button id="coopbattle">⚔️ Batalha em dupla</button><button id="coopduel">🤺 Duelo</button></div>
   <button data-close class="alt">Voltar</button>
+</div>
+<div id="accov" class="overlay" hidden>
+  <h2>👤 Conta na nuvem</h2>
+  <p class="small">Salve cristais, talentos, conquistas e evoluções para jogar no celular e no PC.</p>
+  <div id="accform" class="settings">
+    <input id="accname" maxlength="16" placeholder="nome (3 a 16 letras ou números)" autocomplete="username">
+    <input id="accpass" type="password" maxlength="128" placeholder="senha (mínimo 8)" autocomplete="current-password">
+    <div class="row"><button id="acclogin">Entrar</button><button id="accreg" class="alt">Criar conta</button></div>
+  </div>
+  <div id="acclogged" hidden>
+    <p>Conectado como <b id="accuser"></b></p>
+    <div class="row"><button id="accsave">☁️ Salvar agora</button><button id="accload" class="alt">⬇️ Carregar da nuvem</button><button id="acclogout" class="alt">Sair</button></div>
+    <p class="small">O jogo também salva sozinho ao fim de cada partida.</p>
+  </div>
+  <p id="accmsg" class="small"></p>
+  <button data-close>Voltar</button>
 </div>
 <div id="evoov" class="overlay" hidden>
   <h2>⭐ Evoluções das magias</h2>

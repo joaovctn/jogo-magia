@@ -1,4 +1,7 @@
 // Placar: envia para a API em ASP.NET Core quando API_URL estiver configurada;
+// @imports-begin
+import { replay } from './replay.js';
+// @imports-end
 // sempre guarda também um ranking local no aparelho (funciona sem internet).
 import { API_URL } from '../config.js';
 const KEY = 'reino-placar';
@@ -17,7 +20,7 @@ export async function submitScore(entry) {
   try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 20))); } catch { /* ignora */ }
   if (!API_URL) return { online: false };
   try {
-    const r = await fetch(`${API_URL}/api/scores`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: e.name, score: e.score, wave: e.wave, mode: e.mode, durationSeconds: e.duration, token }) });
+    const r = await fetch(`${API_URL}/api/scores`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: e.name, score: e.score, wave: e.wave, mode: e.mode, durationSeconds: e.duration, token, replay: replay.ev }) });
     token = null; // vale uma vez só
     return { online: r.ok, ...(r.ok ? await r.json() : {}) };
   } catch { return { online: false }; }

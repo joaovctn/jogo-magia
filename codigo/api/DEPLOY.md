@@ -3,7 +3,7 @@
 1. Entre em **render.com** e faça login com o GitHub.
 2. Clique em **New → Blueprint** e escolha o repositório `jogo-magia`.
 3. O Render lê o `render.yaml` da raiz e cria o serviço `reino-arcano-api` (Docker, plano grátis).
-   Ele também gera sozinho o `SessionSecret` (o segredo das fichas de partida).
+   Ele também gera sozinho o `SessionSecret` (fichas de partida) e a `JwtKey` (tokens de login).
 4. Espere o build (uns 5 minutos). Teste: `https://SEU-SERVICO.onrender.com/health` deve responder `{"ok":true}`.
 5. No jogo, edite `codigo/src/config.js`:
    ```js
@@ -20,3 +20,10 @@
 ## Ver as métricas
 `GET /api/stats` devolve: sessões, onda média em que as pessoas perdem, mortes por onda
 e quais runas falham mais. Use isso para decidir o que melhorar no jogo.
+
+## Publicar o painel (Blazor WebAssembly)
+1. `src/ReinoArcano.Dashboard/wwwroot/appsettings.json` → `"ApiUrl": "https://SEU-SERVICO.onrender.com"`.
+2. `dotnet publish src/ReinoArcano.Dashboard -c Release -o publicado`
+3. Em `publicado/wwwroot/index.html`: `<base href="/jogo-magia/painel/" />`.
+4. Copie `publicado/wwwroot/*` para `painel/` na raiz do repositório e crie `painel/.nojekyll` (o Pages esconde a pasta `_framework` sem ele).
+5. Push → https://joaovctn.github.io/jogo-magia/painel/

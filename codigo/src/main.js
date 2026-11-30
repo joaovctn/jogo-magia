@@ -44,6 +44,8 @@ import { grade, sunDir } from './core/engine.js';
 import { applyEvolutions } from './meta/progress.js';
 import { applyAccess, updateAccess, updateGamepad, wrapCaptions } from './ui/access.js';
 import { prefetchTracking } from './hand/tracking.js';
+import { startReplay, stopReplay } from './meta/replay.js';
+import { autoSave, initAccountUi } from './meta/account.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -95,7 +97,7 @@ async function ensureCamera() {
 let startedAt = 0;
 function prepare(mode) {
   if (mode !== 'free') toggleAR(false);
-  resetDaily(); S.daily = false; S.duel = false; dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
+  resetDaily(); S.daily = false; S.duel = false; stopReplay(); dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
   clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); applyEvolutions(); // talentos e evoluções valem em toda partida
@@ -116,7 +118,7 @@ function runTutorial(after) {
   startTutorial(aborted => { banner(aborted ? 'Tutorial interrompido' : 'Calibração salva! ✨', 2.5); if (after) after(); else hideMenu('free'); });
 }
 async function start(mode) {
-  await withTutorial(() => { prepare(mode); if (mode === 'battle') { startBattle(); startSession(); } else banner('Modo livre'); });
+  await withTutorial(() => { prepare(mode); if (mode === 'battle') { startReplay(); startBattle(); startSession(); } else banner('Modo livre'); });
 }
 async function playDaily() {
   await withTutorial(() => {
@@ -143,6 +145,7 @@ const secs = () => Math.round((performance.now() - startedAt) / 1000);
 onGameOver(() => {
   battle.on = false;
   const story = S.mode === 'story', m = mission.cur; abortMission();
+  stopReplay(); autoSave();
   if (S.daily) saveDaily(S.score, false);
   track('game_over', S.mode, battle.wave);
   statMax('best', S.score);
@@ -228,7 +231,7 @@ async function boot() {
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
+  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog(); initAccountUi(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');

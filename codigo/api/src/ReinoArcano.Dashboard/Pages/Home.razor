@@ -1,0 +1,63 @@
+@page "/"
+@inject HttpClient Http
+
+<PageTitle>Painel · Reino Arcano</PageTitle>
+
+@if (error is not null)
+{
+    <p class="erro">Não consegui falar com a API: @error</p>
+    <p>Confira o <code>ApiUrl</code> em <code>wwwroot/appsettings.json</code> e se a API está no ar (o plano grátis do Render dorme; a primeira chamada demora).</p>
+}
+else if (stats is null)
+{
+    <p>Carregando...</p>
+}
+else
+{
+    <section class="cards">
+        <div class="card"><b>@stats.Sessions</b><span>sessões (30 dias)</span></div>
+        <div class="card"><b>@stats.AverageWaveAtDeath.ToString("0.0")</b><span>onda média em que o jogador perde</span></div>
+        <div class="card"><b>@(stats.ByType.FirstOrDefault(t => t.Type == "game_over")?.Count ?? 0)</b><span>partidas terminadas</span></div>
+        <div class="card"><b>@(stats.RuneFails.Sum(r => r.Count))</b><span>runas não reconhecidas</span></div>
+    </section>
+
+    <h2>Em que onda as pessoas perdem</h2>
+    <Bars Items="@stats.DeathsByWave.Select(d => ($"Onda {d.Wave}", d.Count)).ToList()" />
+    <p class="dica">Se muita gente para na mesma onda, aquela onda está difícil demais.</p>
+
+    <h2>Runas que mais falham</h2>
+    <Bars Items="@stats.RuneFails.Select(r => (r.Label ?? "nada", r.Count)).ToList()" />
+    <p class="dica">Uma runa que falha muito pede um limite mais tolerante no reconhecedor.</p>
+
+    <h2>Eventos registrados</h2>
+    <Bars Items="@stats.ByType.Select(t => (t.Type, t.Count)).ToList()" />
+
+    <h2>Top 10 do placar</h2>
+    <table>
+        <tr><th>#</th><th>Mago</th><th>Pontos</th><th>Onda</th><th>Tempo</th></tr>
+        @foreach (var (s, i) in scores.Select((s, i) => (s, i)))
+        {
+            <tr><td>@(i + 1)</td><td>@s.Name</td><td>@s.Score</td><td>@s.Wave</td><td>@TimeSpan.FromSeconds(s.DurationSeconds).ToString(@"mm\:ss")</td></tr>
+        }
+    </table>
+    <button @onclick="Load">🔄 Atualizar</button>
+}
+
+@code {
+    private StatsDto? stats;
+    private List<ScoreDto> scores = [];
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            error = null;
+            stats = await Http.GetFromJsonAsync<StatsDto>("/api/stats");
+            scores = await Http.GetFromJsonAsync<List<ScoreDto>>("/api/scores?mode=battle&take=10") ?? [];
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+}

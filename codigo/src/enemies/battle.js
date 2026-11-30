@@ -4,6 +4,7 @@ import { dailyFx } from '../meta/daily.js';
 import { statMax } from '../meta/stats.js';
 import { track } from '../meta/telemetry.js';
 import { isGuestBattle } from '../net/coop.js';
+import { recWave } from '../meta/replay.js';
 // @imports-end
 import { Q } from '../config.js';
 import { S, stats, mods } from '../state.js';
@@ -40,7 +41,7 @@ export function startBattle(limit = 0, onDone = null) {
   nextWave();
 }
 function nextWave() {
-  battle.wave++; battle.breakT = 0; statMax('waves', battle.wave); track('wave_reached', S.daily ? 'daily' : 'battle', battle.wave);
+  battle.wave++; battle.breakT = 0; recWave(battle.wave); statMax('waves', battle.wave); track('wave_reached', S.daily ? 'daily' : 'battle', battle.wave);
   const bossWave = battle.wave % 5 === 0;
   battle.toSpawn = Math.round((bossWave ? 4 + battle.wave : 3 + battle.wave * 2) * dailyFx.horde);
   if (bossWave) {
