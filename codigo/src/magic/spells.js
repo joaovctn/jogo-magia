@@ -20,6 +20,7 @@ import { aimPoint, assist, groundHit, rayAt, reticle, screenPick, segDist2D, toS
 import { EDGE } from '../world/mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spellPop } from '../ui/feedback.js';
+import { ignite, igniteArea, mark, stat } from '../world/extras.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -41,6 +42,7 @@ export function explode(p) {
   ring.position.copy(p).add(V(0, .5, 0)); scene.add(ring);
   waves.push({ ring, center: p.clone(), r: 1, prev: -100, max: 45, speed: 70, dome: null, hits: false });
   carve([{ x: p.x, z: p.z, r: 13, depth: 5, burn: 1 }]);
+  mark(p, 9, 16); igniteArea(p, 16, 10); // brasa na cratera e fogo na grama em volta
   for (const t of near(p.x, p.z, 30)) {
     if (t.dead) continue;
     const d = distXZ(t.pos, p) - effR(t);
@@ -89,6 +91,7 @@ export function strike(target) {
   carve([{ x: target.x, z: target.z, r: 2.8, depth: .7, burn: 1 }]);
   hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg, 8, true, true); scare(target, 40); chainLightning(target);
   sound.thunder(target);
+  mark(target, 2.2, 4); if (Math.random() < .3) ignite(target.x, target.z);
 }
 export function slash(a, b) {
   const A = rayAt(a.x, a.y), B = rayAt(b.x, b.y);
@@ -124,7 +127,7 @@ export function slash(a, b) {
     }
   }
   if (marks.length) carve(marks);
-  if (mods.slashFire) marks.forEach((m, i) => i % 2 || emitters.push({ p: V(m.x, heightAt(m.x, m.z), m.z), life: rand(3, 6), spread: 1.2 }));
+  if (mods.slashFire) marks.forEach((m, i) => i % 2 || (emitters.push({ p: V(m.x, heightAt(m.x, m.z), m.z), life: rand(3, 6), spread: 1.2 }), ignite(m.x, m.z)));
   const mid = rayAt((a.x + b.x) / 2, (a.y + b.y) / 2), ang = Math.atan2(-(b.y - a.y), b.x - a.x);
   const halfAng = Math.hypot(b.x - a.x, b.y - a.y) / 2 / (innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const mesh = new THREE.Mesh(new THREE.RingGeometry(.88, 1, 64, 1, -1.1, 2.2),
@@ -178,7 +181,7 @@ let lastCast = { id: null, t: 0 };
 export const frost = { t: 0 };
 export function notifyCast(id) {
   const now = performance.now(), combo = COMBOS.find(c => c.b === id && lastCast.id === c.a && now - lastCast.t < 2500);
-  lastCast = combo ? { id: null, t: 0 } : { id, t: now };
+  lastCast = combo ? { id: null, t: 0 } : { id, t: now }; stat('casts', 1); if (combo) stat('combos', 1);
   if (!combo) { spellPop(SPELL[id].icon, SPELL[id].name); return null; }
   spellPop(combo.icon, 'Combo: ' + combo.name, true); sound.perk(); S.score += 50;
   if (combo.id === 'rain') { const base = aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }); for (let i = 0; i < 6; i++) setTimeout(() => launchMeteor(base.clone().add(V(rv(18), 0, rv(18)))), i * 220); }

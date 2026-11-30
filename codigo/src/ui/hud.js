@@ -3,6 +3,7 @@
 import { tracking } from '../hand/tracking.js';
 import { D, cycleDifficulty } from '../config.js';
 import { castRoots } from '../magic/spells.js';
+import { BUFFS, buff } from '../world/extras.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -209,6 +210,7 @@ export function updateHud(dt, now) {
   const lines = [];
   if (S.mode === 'battle') lines.push(`Onda ${battle.wave} · Inimigos ${enemies.filter(e => e.alive).length + Math.max(0, battle.toSpawn)}`);
   lines.push(`Pontos ${S.score}`);
+  if (buff.id) lines.push(`${BUFFS[buff.id].icon} ${BUFFS[buff.id].name} ${Math.ceil(buff.t)}s`);
   const h = Math.floor(day.t * 24), m = Math.floor((day.t * 24 - h) * 60);
   lines.push(`${day.night > .5 ? '🌙' : '☀️'} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));

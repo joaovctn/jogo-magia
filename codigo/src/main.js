@@ -12,6 +12,8 @@ import { showEnd } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
 import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
+import { buff, buildExtras, chests, clearBuff, clearFires, igniteArea, shrines, stat, stats2, updateExtras } from './world/extras.js';
+import { day } from './core/daynight.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -62,7 +64,7 @@ async function ensureCamera() {
 }
 let startedAt = 0;
 function prepare(mode) {
-  clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar();
+  clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); // talentos comprados valem em toda partida
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
@@ -146,7 +148,7 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateAmbient(dt, now);
+  updateLife(dt, now); updateExtras(dt, now); updateAmbient(dt, now);
   updateDestruction(dt); updateFx(dt);
   updateDayNight(dt); updateWeather(dt); updateWater(dt);
   updateHand(real, now);
@@ -165,14 +167,14 @@ async function boot() {
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initChunks(); buildWorld(); buildMapBase();
+  initChunks(); buildWorld(); buildExtras(); buildMapBase();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

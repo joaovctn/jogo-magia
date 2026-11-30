@@ -11,6 +11,7 @@ import { PASTURE } from './mapdata.js';
 import { pushOut } from './things.js';
 import { groundY } from './buildings.js';
 import { sound } from '../core/audio.js';
+import { scarePeople } from './extras.js';
 // @imports-end
 // @exported
 export const clouds = [], birds = [], sheep = [];
@@ -64,4 +65,4 @@ export function updateLife(dt, now) {
     if (Math.random() < dt * .03 && s.pos.distanceTo(camera.position) < 60) sound.baa(s.pos);
   }
 }
-export function scare(p, r) { for (const s of sheep) if (s.alive && distXZ(s.pos, p) < r) { s.flee = 3; s.fleeDir.set(s.pos.x - p.x, 0, s.pos.z - p.z).normalize(); } }
+export function scare(p, r) { scarePeople(p, r); for (const s of sheep) if (s.alive && distXZ(s.pos, p) < r) { s.flee = 3; s.fleeDir.set(s.pos.x - p.x, 0, s.pos.z - p.z).normalize(); } }

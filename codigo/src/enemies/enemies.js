@@ -3,6 +3,7 @@
 import { windU } from '../core/materials.js';
 import { D } from '../config.js';
 import { smoke } from '../fx/particles.js';
+import { ignite, stat, statMax } from '../world/extras.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -194,7 +195,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
   const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++;
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge) stat('bosses', 1); statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }
@@ -557,7 +558,7 @@ function updateDragon(e, dt, now) {
     for (let i = 0; i < 8; i++) { const v = fwd.clone().multiplyScalar(rand(18, 28)).add(V(rv(3), rv(3), rv(3))); glow.add(m.x, m.y, m.z, v.x, v.y, v.z, rand(.6, 1), 1, 4, FIRE0, FIRE1, .7, .6, -1); }
     const toP = V(player.x, camera.position.y - .6, player.z).sub(m), dp = toP.length();
     if (dp < 28 && toP.normalize().dot(fwd) > Math.cos(.42) && (breathDmg.t -= dt) <= 0) { breathDmg.t = .25; damagePlayer(e.dmg * .3, e); }
-    if (Math.random() < .3) { const g2 = m.clone().addScaledVector(fwd, 20); g2.y = groundY(g2.x, g2.z); fire(g2, 3, 2, 2, 2); }
+    if (Math.random() < .3) { const g2 = m.clone().addScaledVector(fwd, 20); g2.y = groundY(g2.x, g2.z); fire(g2, 3, 2, 2, 2); ignite(g2.x, g2.z); }
   }
   for (const mt of e.mats) mt.emissive?.setRGB(.25 + e.flash * 3, .03 + e.flash * .3, e.flash * .2);
 }

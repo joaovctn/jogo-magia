@@ -1,4 +1,7 @@
 // Modo batalha: ondas de inimigos, chefão a cada 5 ondas e melhorias (cartas) entre as ondas.
+// @imports-begin
+import { statMax } from '../world/extras.js';
+// @imports-end
 import { Q } from '../config.js';
 import { S, stats, mods } from '../state.js';
 import { rand, pick } from '../core/util.js';
@@ -34,7 +37,7 @@ export function startBattle(limit = 0, onDone = null) {
   nextWave();
 }
 function nextWave() {
-  battle.wave++; battle.breakT = 0;
+  battle.wave++; battle.breakT = 0; statMax('waves', battle.wave);
   const bossWave = battle.wave % 5 === 0;
   battle.toSpawn = bossWave ? 4 + battle.wave : 3 + battle.wave * 2;
   if (bossWave) { const dragon = battle.wave % 10 === 0; battle.boss = spawnEnemy(dragon ? 'dragon' : 'boss'); banner(dragon ? 'Um dragão surge no céu!' : 'O Colosso despertou!', 3.5); sound.roar(); }
