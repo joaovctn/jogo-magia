@@ -2,7 +2,7 @@
 // @imports-begin
 import { enemies, killEnemy, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
-import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, forced, roots, rune, slash, strike } from './magic/spells.js';
+import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, forced, roots, rune, slash, strike } from './magic/spells.js';
 import { things } from './world/things.js';
 import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
@@ -243,7 +243,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

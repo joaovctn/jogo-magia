@@ -1,6 +1,6 @@
 // Jogador: controles (teclado, mouse, toque), movimento, dano e mana.
 // @imports-begin
-import { castRoots } from './magic/spells.js';
+import { castRoots, dash } from './magic/spells.js';
 import { D } from './config.js';
 import { toggleMount } from './world/mount.js';
 import { touchDown, touchMove, touchOn, touchUp } from './ui/touch.js';
@@ -36,6 +36,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit8') castBlink(c);
   if (e.code === 'Digit9') castRoots(assist(aimPoint(c)));
   if (e.code === 'KeyF') toggleMount();
+  if (e.code === 'KeyQ') { const y = player.yaw, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); dash(-Math.sin(y) * f + Math.cos(y) * s, -Math.cos(y) * f - Math.sin(y) * s); }
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });

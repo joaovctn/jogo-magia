@@ -7,7 +7,7 @@ import { S, player } from '../state.js';
 import { $ } from '../core/util.js';
 import { lens } from '../fx/spellfx.js';
 import { clamp } from '../core/math.js';
-import { castBlink, castMeteor, castQuake, castRoots, castTornado, castWave, center, forced, slash } from '../magic/spells.js';
+import { castBlink, castMeteor, castQuake, castRoots, castTornado, castWave, center, dash, forced, slash } from '../magic/spells.js';
 import { aimPoint, assist } from '../aim.js';
 import { togglePause } from './hud.js';
 // @imports-end
@@ -68,6 +68,7 @@ export function updateGamepad(dt) {
     if (tap(14)) castTornado(-1);
     if (tap(15)) castTornado(1);
     if (tap(13)) castRoots(assist(aimPoint(c)));
+    if (tap(10)) dash(Math.cos(player.yaw) * pad.x - Math.sin(player.yaw) * -pad.y, -Math.sin(player.yaw) * pad.x - Math.cos(player.yaw) * -pad.y);
     if (tap(7)) slash({ x: c.x - 120, y: c.y - 60 }, { x: c.x + 120, y: c.y + 60 });
     forced.shield = !!b(4); forced.storm = !!b(5); forced.ice = !!b(6);
   }

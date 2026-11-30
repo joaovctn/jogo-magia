@@ -2,7 +2,7 @@
 // @imports-begin
 import { tracking } from '../hand/tracking.js';
 import { D, cycleDifficulty } from '../config.js';
-import { RUNES, castRoots, rune } from '../magic/spells.js';
+import { RUNES, castRoots, dash, rune } from '../magic/spells.js';
 import { BUFFS, buff } from '../world/extras.js';
 import { requestPhoto } from './photo.js';
 import { renderAchievements } from '../meta/achievements.js';
@@ -79,6 +79,7 @@ export function initMenus(actions) {
   $('pausebtn').onclick = togglePause;
   $('photobtn').onclick = e => { e.stopPropagation(); requestPhoto(); };
   $('mountbtn').onclick = e => { e.stopPropagation(); toggleMount(); };
+  $('dashbtn').onclick = e => { e.stopPropagation(); dash(); };
   $('clipbtn').onclick = e => { e.stopPropagation(); if (!clip.rec) clip.want = true; };
   $('arbtn').onclick = () => { togglePause(); if (S.mode === 'free') toggleAR(); else banner('A realidade aumentada funciona no modo livre', 2); };
   $('settouch').onchange = e => { settings.touch = e.target.checked; saveSettings(); };
@@ -341,11 +342,12 @@ function drawOverlay(dt) {
   }
   drawCoopName(g2d, toScreen);
   // segunda mão: um brilho na palma e nas pontas dos dedos
-  if (S.hand2) {
-    const h = S.hand2; g2d.save(); g2d.shadowColor = '#67e8f9'; g2d.shadowBlur = 14; g2d.fillStyle = '#67e8f9aa';
-    for (const i of [4, 8, 12, 16, 20]) { g2d.beginPath(); g2d.arc(h.pts[i].x, h.pts[i].y, 5, 0, 7); g2d.fill(); }
-    g2d.beginPath(); g2d.arc(h.pts[9].x, h.pts[9].y, 14, 0, 7); g2d.fill(); g2d.restore();
-  }
+  // alvo da mira: colchetes em volta do inimigo mais perto do centro (é nele que a magia vai)
+  { let best = null, bd = 140 * 140, bs = null; const cx = innerWidth / 2, cy = innerHeight / 2;
+    for (const e of enemies) { if (!e.alive || e.cloak) continue; const s = toScreen(e.pos.clone().setY(e.pos.y + e.height * .55)); if (!s.front) continue; const d = (s.x - cx) ** 2 + (s.y - cy) ** 2; if (d < bd) { bd = d; best = e; bs = s; } }
+    if (best) { const k = 18 + 6 * Math.sin(performance.now() / 150); g2d.save(); g2d.strokeStyle = '#fde68a'; g2d.lineWidth = 2.5; g2d.shadowColor = '#f59e0b'; g2d.shadowBlur = 8;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g2d.beginPath(); g2d.moveTo(bs.x + sx * k, bs.y + sy * (k - 8)); g2d.lineTo(bs.x + sx * k, bs.y + sy * k); g2d.lineTo(bs.x + sx * (k - 8), bs.y + sy * k); g2d.stroke(); }
+      g2d.restore(); } }
   g2d.textAlign = 'center';
   for (const e of enemies) {
     if (!e.alive || e.cloak) continue; // assassino invisível não aparece nem na seta

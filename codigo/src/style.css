@@ -125,3 +125,5 @@ body.bigtext{font-size:118%}body.bigtext #hudlines,body.bigtext #objective,body.
 .card.evo button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;margin-top:6px;font-size:13px;padding:8px 10px;background:#ffffff14}
 .card.evo button small{opacity:.75;font-weight:400}.card.evo button.own{background:#16a34a33;box-shadow:0 0 0 1px #22c55e88}.card.evo button:disabled:not(.own){opacity:.45}
 #accform input{font-size:16px;padding:10px 14px;border-radius:20px;border:0;background:#ffffff1a;color:#fff}
+#dashbtn{position:fixed;right:16px;bottom:96px;width:58px;height:58px;padding:0;border-radius:50%;background:#1c1645cc;font-size:26px;box-shadow:0 0 0 2px #a5b4fc66;z-index:12}
+body.desktop #dashbtn{display:none}

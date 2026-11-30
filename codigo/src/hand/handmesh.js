@@ -23,7 +23,7 @@ const NV = 5 * ALONG * AROUND + PL * PA;
 
 const skin = new THREE.MeshPhysicalMaterial({
   vertexColors: true, roughness: .5, sheen: .6, sheenRoughness: .5, sheenColor: new THREE.Color('#ff8f70'),
-  clearcoat: .04, normalMap: TEX.skinN, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: .65
+  side: THREE.DoubleSide, clearcoat: .04, normalMap: TEX.skinN, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: .65
 });
 // "subsurface" barato: nas bordas (onde a normal fica de lado para a câmera) a pele ganha um
 // brilho quente, como a luz que atravessa a orelha ou a ponta dos dedos contra o sol
@@ -86,8 +86,6 @@ const shieldOrb = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.
 shieldOrb.visible = false; handScene.add(shieldOrb);
 export const handFx = new Particles(500, true, handScene, TEX.dot);
 
-const curves = FINGERS.map(() => new THREE.CatmullRomCurve3([V(), V(), V(), V(), V()], false, 'centripetal'));
-const target = Array.from({ length: 21 }, () => V()), shown = target.map(p => p.clone());
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = V(), _p = V(), T = V(), B = V(), SD = V(), P = V();
 function stretch(mesh, a, b, thick) {
   const dir = b.clone().sub(a), len = dir.length();
@@ -99,12 +97,19 @@ function zig(a, b, segs, j) { const out = []; for (let i = 0; i <= segs; i++) { 
 const AURA = { pinch: [.3, 2.4, 3.2], fist: [4.5, 1.5, .3], open: [1.4, 2.8, 3.8], bolt: [1.6, 1.6, 4.5], point: [2.5, 2.2, 1], thumb: [4, 3, .8], horns: [1.2, 3, 4.5], three: [3, 1.2, 4], none: [1.4, .7, 3] };
 let fade = 0;
 
-export function updateHand(dt, now) {
-  const hand = S.hand;
-  fade = clamp(fade + (hand ? dt : -dt) * 6, 0, 1);
-  if (!hand) { if (fade <= 0) avatar.visible = orb.visible = shieldOrb.visible = false; handFx.update(dt); return; }
+// Cada mão desenhada é um "rig": malha da pele, unhas, bracelete, manga e anéis.
+// A segunda mão é uma cópia (mesma geometria inicial e materiais) com a manga vindo do outro lado.
+function makeRig(av, g, nl, parts) { return { avatar: av, geo: g, pos: g.attributes.position.array, nails: nl, ...parts, shown: Array.from({ length: 21 }, () => V()), target: Array.from({ length: 21 }, () => V()), curves: FINGERS.map(() => new THREE.CatmullRomCurve3([V(), V(), V(), V(), V()], false, 'centripetal')), fade: 0 }; }
+const rigA = makeRig(avatar, geo, nails, { bracer, sleeve, rings, gem });
+const avatar2 = new THREE.Group(); avatar2.visible = false; handScene.add(avatar2);
+const geo2 = geo.clone(); { const m = new THREE.Mesh(geo2, skin); m.frustumCulled = false; avatar2.add(m); }
+const nails2 = nails.clone(); avatar2.add(nails2);
+const cl = m => { const c = m.clone(); avatar2.add(c); return c; };
+const rigB = makeRig(avatar2, geo2, nails2, { bracer: cl(bracer), sleeve: cl(sleeve), rings: rings.map(cl), gem: cl(gem) });
+function poseRig(R, hand, dt, now, primary) {
+  const { avatar, geo, pos, nails, bracer, sleeve, rings, gem, shown, target, curves } = R;
   const DEPTH = 10, tan = Math.tan(THREE.MathUtils.degToRad(handCam.fov / 2));
-  hand.pts.forEach((p, i) => { const d = DEPTH + hand.depth[i] * 9; target[i].set((p.x / innerWidth * 2 - 1) * tan * handCam.aspect * d, (1 - p.y / innerHeight * 2) * tan * d, -d); });
+  hand.pts.forEach((p, i) => { const d = DEPTH + (hand.depth ? hand.depth[i] : 0) * 9; target[i].set((p.x / innerWidth * 2 - 1) * tan * handCam.aspect * d, (1 - p.y / innerHeight * 2) * tan * d, -d); });
   const k = avatar.visible ? 1 - Math.pow(1e-6, dt) : 1; // suavização exponencial
   shown.forEach((p, i) => p.lerp(target[i], k));
   avatar.visible = true;
@@ -159,13 +164,23 @@ export function updateHand(dt, now) {
   geo.computeVertexNormals();
   nails.instanceMatrix.needsUpdate = true;
   // ---------- braço ----------
-  const elbow = V(tan * handCam.aspect * 10 * (settings.left ? -1 : 1), -tan * 19, -10), arm = elbow.clone().sub(Sx[0]).normalize();
+  const elbow = V(tan * handCam.aspect * 10 * ((settings.left ? -1 : 1) * (primary ? 1 : -1)), -tan * 19, -10), arm = elbow.clone().sub(Sx[0]).normalize();
   const w0 = Sx[0].clone().addScaledVector(arm, r * .6), w1 = Sx[0].clone().addScaledVector(arm, r * 7.5);
   stretch(bracer, w0, w1, r * 2.3); stretch(sleeve, w1.clone().addScaledVector(arm, -r * .4), elbow, r * 2.9);
   orient(rings[0], w0.clone().addScaledVector(arm, r * .3), arm, r * 2.45);
   orient(rings[1], w1.clone().addScaledVector(arm, -r * .5), arm, r * 2.7);
   orient(rings[2], Sx[0].clone().addScaledVector(arm, r * 4), arm, r * 2.5);
   gem.position.copy(Sx[0]).addScaledVector(arm, r * 2.5).add(V(0, 0, r * 2.3)); gem.scale.setScalar(r * .55); gem.rotation.y = now / 600;
+  return { Sx, r };
+}
+export function updateHand(dt, now) {
+  const hand = S.hand;
+  fade = clamp(fade + (hand ? dt : -dt) * 6, 0, 1);
+  // segunda mão: aparece quando a câmera vê as duas
+  if (S.hand2) { poseRig(rigB, S.hand2, dt, now, false); const h2 = rigB.shown; for (const i of [4, 8, 12, 16, 20]) if (Math.random() < .5) handFx.add(h2[i].x, h2[i].y, h2[i].z, 0, .2, 0, .4, .25, .05, [.8, 2.4, 3.6], [.2, .6, 1], 1, 0, 0); }
+  else avatar2.visible = false;
+  if (!hand) { if (fade <= 0) avatar.visible = orb.visible = shieldOrb.visible = false; handFx.update(dt); return; }
+  const { Sx, r } = poseRig(rigA, hand, dt, now, true);
   // ---------- brilho e efeitos de cada gesto ----------
   const g = hand.gesture, aura = AURA[g] || AURA.none, pulse = 1 + Math.sin(now / 160) * .25;
   runeMat.color.setRGB(aura[0] * pulse, aura[1] * pulse, aura[2] * pulse);

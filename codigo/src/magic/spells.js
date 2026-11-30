@@ -32,12 +32,23 @@ import { recCombo } from '../meta/replay.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
+export const meteorCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, .7, .12), transparent: true, opacity: .45, blending: THREE.AdditiveBlending, depthWrite: false });
+// cauda: cone aberto com degradê (branco-amarelo na pedra, vermelho e transparente no fim)
+export const tailGeo = new THREE.ConeGeometry(1, 1, 24, 1, true).translate(0, .5, 0); // base larga na pedra, ponta lá atrás
+export const tailMat = new THREE.ShaderMaterial({
+  uniforms: { time: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'uniform float time; varying vec2 vUv; void main(){ float t = 1.0 - vUv.y; float n = .75 + .25 * sin(vUv.x * 40.0 + time * 30.0 + t * 12.0); vec3 c = mix(vec3(3.0, .5, .05), vec3(6.0, 4.5, 1.8), t); gl_FragColor = vec4(c * n * pow(t, 1.4), 1.0); }',
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+});
 export const meteorMat = std({ color: '#2b1a12', map: TEX.lava, emissive: new THREE.Color(3.5, 1.2, .25), emissiveMap: TEX.lava, roughness: .9 });
 export function launchMeteor(target) {
   const rock = new THREE.Mesh(meteorGeo, meteorMat); rock.scale.setScalar(5);
   const start = camera.position.clone().lerp(target, .25).add(V(rv(40), 170, rv(40)));
   rock.position.copy(start); scene.add(rock);
-  meteors.push({ rock, target: target.clone(), v: target.clone().sub(start).divideScalar(1.4) });
+  const core = new THREE.Mesh(meteorGeo, meteorCore); core.scale.setScalar(1.18); rock.add(core); // casca de calor em volta da pedra
+  const tail = new THREE.Mesh(tailGeo, tailMat.clone()); scene.add(tail);
+  meteors.push({ rock, tail, target: target.clone(), v: target.clone().sub(start).divideScalar(1.4 * (window.__fxSlow || 1)) });
   shockRing(target, [4, .6, .2], 22, 4, 1.4, .4); // aviso no chão: o anel fecha até o ponto do impacto
   sound.meteor();
 }
@@ -88,6 +99,7 @@ export function shockwave() {
   shockRing(center, [3, 5.5, 7], 4, 90, 1.1, .35); shockRing(center, [1.5, 2.2, 3], 3, 50, .7, .2); punch(.012, .8);
 }
 export const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 8, 14), fog: false });
+export const boltHalo = new THREE.MeshBasicMaterial({ color: new THREE.Color(.5, .7, 2.2), transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
 export function zigzag(from, to, segs, jitter) {
   const pts = [];
   for (let i = 0; i <= segs; i++) { const t = i / segs, p = from.clone().lerp(to, t); if (i > 0 && i < segs) { const j = jitter * Math.sin(t * Math.PI); p.x += rv(j); p.z += rv(j); p.y += rv(j * .3); } pts.push(p); }
@@ -98,7 +110,9 @@ export function strike(target) {
   const top = target.clone().add(V(rv(18), 80, rv(18))), main = zigzag(top, target, 16, 8), geos = [tube(main, .35)];
   for (let b = 0; b < 3; b++) { const s = main[rand(3, 11) | 0]; geos.push(tube(zigzag(s, s.clone().add(V(rv(16), -rand(10, 24), rv(16))), 7, 3), .14)); }
   const mesh = new THREE.Mesh(mergeGeometries(geos), boltMat); geos.forEach(g => g.dispose());
-  scene.add(mesh); bolts.push({ mesh, life: .16 });
+  const halo = new THREE.Mesh(tube(main, 1.6), boltHalo); mesh.add(halo); // brilho largo em volta do núcleo
+  scene.add(mesh); bolts.push({ mesh, life: .24 * (window.__fxSlow || 1), flicker: true }); // __fxSlow: só para fotografar nos testes
+  for (let i = 0; i < 16; i++) { const p = main.at(Math.floor(Math.random() * main.length)); glow.add(p.x, p.y, p.z, rv(3), rv(3), rv(3), rand(.2, .4), .6, .1, ELEC, [.4, .5, 1.4], 1, 0, 0); }
   flashLight(target.clone().add(V(0, 6, 0)), '#bcc8ff', 1200, .3); S.screenFlash = Math.max(S.screenFlash, .18); S.shake = Math.max(S.shake, .5);
   sparks(target.clone().add(V(0, .5, 0)), 30, ELEC, 14); smoke(target, 3, 1, 3, 2.5, .2);
   carve([{ x: target.x, z: target.z, r: 2.8, depth: .7, burn: 1 }]);
@@ -410,7 +424,8 @@ export function updateSpells(dt, now) {
     for (let i = 0; i < 4; i++) glow.add(o.rock.position.x + rv(3), o.rock.position.y + rv(3), o.rock.position.z + rv(3), rv(4), rand(2, 8), rv(4), rand(.6, 1.2), .5, .1, [5, 2, .5], [1.5, .2, 0], 1, .4, 0); // rastro de brasas
     meteorLight.position.copy(o.rock.position); meteorLight.intensity = 1500;
     reticle.visible = true; reticle.position.copy(o.target).add(V(0, .3, 0)); reticle.scale.setScalar(16 + Math.sin(now / 60) * 1.5);
-    if (o.rock.position.y <= o.target.y + 2) { o.done = true; scene.remove(o.rock); explode(o.target); }
+    { const dir = o.v.clone().normalize(); o.tail.position.copy(o.rock.position); o.tail.quaternion.setFromUnitVectors(UP, dir.negate()); o.tail.scale.set(5.5, 45, 5.5); o.tail.material.uniforms.time.value = now / 1000; }
+    if (o.rock.position.y <= o.target.y + 2) { o.done = true; scene.remove(o.rock); scene.remove(o.tail); o.tail.material.dispose(); explode(o.target); }
   }
   prune(meteors, o => !o.done);
 
@@ -451,7 +466,7 @@ export function updateSpells(dt, now) {
       } else storm.on = 0;
     }
   }
-  for (const b of bolts) { b.life -= dt; if (b.life <= 0) { scene.remove(b.mesh); b.mesh.geometry.dispose(); } }
+  for (const b of bolts) { b.life -= dt; if (b.flicker) b.mesh.visible = b.life < .08 || Math.random() > .3; if (b.life <= 0) { scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.children.forEach(c => c.geometry.dispose()); } }
   prune(bolts, b => b.life > 0);
 
   // ---- meia-lua do corte ----
@@ -743,4 +758,17 @@ export function updateTides(dt, now) {
     if (t.life <= 0) { scene.remove(t.m); t.m.material.dispose(); }
   }
   prune(tides, t => t.life > 0);
+}
+
+// ======================= esquiva =======================
+// Um pulo rápido de ~9 m para onde você está andando (ou para trás se estiver parado).
+// Fica invulnerável por um instante: serve para fugir do golpe que o inimigo avisou.
+export function dash(dirX = 0, dirZ = 0) {
+  if (!S.playing || S.paused || !ready('dash')) return;
+  cd.dash = now0() + 1400;
+  let f = V(dirX, 0, dirZ); if (f.lengthSq() < .01) f = flatForward().negate(); f.normalize();
+  player.pushX = f.x * 38; player.pushZ = f.z * 38; player.invuln = Math.max(player.invuln, .45);
+  const p = V(player.x, groundY(player.x, player.z) + 1, player.z);
+  for (let i = 0; i < 26; i++) glow.add(p.x + rv(.6), p.y + rv(.8), p.z + rv(.6), -f.x * rand(6, 14), rand(0, 2), -f.z * rand(6, 14), rand(.25, .5), .35, .05, [2.2, 2.8, 4], [.4, .6, 1.2], 1, .5, 0);
+  dust(V(p.x, p.y - 1, p.z), 6, 1.5, 2); punch(.004, .35); sound.blink(); vibrate(25);
 }
