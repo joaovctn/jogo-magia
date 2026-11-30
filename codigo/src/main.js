@@ -31,6 +31,10 @@ import { dungeon, dungeonLight, enterDungeon, leaveDungeon, updateDungeon } from
 import { clearBuilds, placeBuild, updateBuilds } from './world/towers.js';
 import { ev, stopEvent, updateEvents } from './world/events.js';
 import { applyCosmetics } from './meta/cosmetics.js';
+import { arAfterLight, toggleAR, updateAR } from './world/ar.js';
+import { updateTouch } from './ui/touch.js';
+import { clip, recordClip, updateClip } from './ui/clip.js';
+import { initDialog, updateNpc } from './world/npc.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -81,6 +85,7 @@ async function ensureCamera() {
 }
 let startedAt = 0;
 function prepare(mode) {
+  if (mode !== 'free') toggleAR(false);
   resetDaily(); S.daily = false; dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
   clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
@@ -180,17 +185,18 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real;
+  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateAR(); updateNpc(real, now);
   { // música: quanto mais inimigos perto, mais intensa
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
   } updateAmbient(dt, now);
   updateDestruction(dt); updateFx(dt);
-  updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight();
+  updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight(); arAfterLight();
   updateHand(real, now);
   rebuildBatches();
   render();
   if (photo.want) takePhotoNow(renderer.domElement);
+  if (clip.want) { clip.want = false; recordClip(renderer.domElement); }
   updateHud(real, now);
   adapt(real);
 }
@@ -204,14 +210,14 @@ async function boot() {
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics();
+  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

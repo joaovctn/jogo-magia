@@ -16,6 +16,8 @@ import { weather } from '../core/weather.js';
 import { BUILDS, buildUi, placeBuild } from '../world/towers.js';
 import { cosItem, renderCosmetics } from '../meta/cosmetics.js';
 import { worldPortalAt } from '../world/dungeon.js';
+import { clip } from './clip.js';
+import { toggleAR } from '../world/ar.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -73,6 +75,9 @@ export function initMenus(actions) {
   $('pausebtn').onclick = togglePause;
   $('photobtn').onclick = e => { e.stopPropagation(); requestPhoto(); };
   $('mountbtn').onclick = e => { e.stopPropagation(); toggleMount(); };
+  $('clipbtn').onclick = e => { e.stopPropagation(); if (!clip.rec) clip.want = true; };
+  $('arbtn').onclick = () => { togglePause(); if (S.mode === 'free') toggleAR(); else banner('A realidade aumentada funciona no modo livre', 2); };
+  $('settouch').onchange = e => { settings.touch = e.target.checked; saveSettings(); };
   $('buildbtn').onclick = e => { e.stopPropagation(); buildUi.open = !buildUi.open; $('buildbar').hidden = !buildUi.open; };
   $('buildbar').innerHTML = Object.entries(BUILDS).map(([k, b]) => `<button data-b="${k}">${b.icon}<small>${b.name} · ${b.cost}</small></button>`).join('');
   for (const b of $('buildbar').querySelectorAll('button')) b.onclick = e => { e.stopPropagation(); placeBuild(b.dataset.b); };
@@ -364,7 +369,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens;
-  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on;
+  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }
 function renderDaily() {

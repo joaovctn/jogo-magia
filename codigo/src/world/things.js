@@ -59,7 +59,7 @@ export function rebuildBatches() {
     for (const t of b.things) for (const p of t.parts) { if (!byMat.has(p.mat)) byMat.set(p.mat, []); byMat.get(p.mat).push(p.geo); }
     for (const [mat, list] of byMat) {
       const m = new THREE.Mesh(mergeGeometries(list), mat);
-      m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); b.meshes.push(m);
+      m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.world = true; if (S.ar) m.layers.disable(0); scene.add(m); b.meshes.push(m);
     }
   }
 }

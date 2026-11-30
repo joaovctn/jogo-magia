@@ -32,6 +32,7 @@
   <canvas id="map" width="240" height="240"></canvas>
   <button id="pausebtn" title="Pausar (Esc)">⏸</button>
   <button id="photobtn" title="Tirar foto">📸</button>
+  <button id="clipbtn" title="Gravar clipe de 10 s">🎥</button>
   <button id="mountbtn" title="Montar no dragão (F)" hidden>🐉</button>
   <button id="buildbtn" title="Construir defesas" hidden>🏗️</button>
   <div id="buildbar" hidden></div>
@@ -39,6 +40,12 @@
 <div id="banner"></div>
 <div id="spellpop"></div>
 <div id="toast"></div>
+<div id="dialog" hidden>
+  <div class="who">🧙 <b>Mestre Aldric</b></div>
+  <p id="dlgtext"></p>
+  <div id="dlgchoices" class="row"></div>
+  <small class="tap">toque para continuar</small>
+</div>
 <div id="diag" hidden>
   <canvas id="diagcam" width="240" height="180"></canvas>
   <div id="diaginfo"></div>
@@ -100,6 +107,7 @@
   <h2>Pausado</h2>
   <div class="row"><button id="resume">Continuar</button><button id="quit" class="alt">Sair para o menu</button></div>
   <div class="row"><button id="cambtn" class="alt"></button><button id="vibbtn" class="alt"></button><button id="recal" class="alt">🎓 Recalibrar gestos</button></div>
+  <div class="row"><button id="arbtn" class="alt">🪞 Realidade aumentada</button></div>
 </div>
 <div id="storyov" class="overlay" hidden>
   <h2>📜 Modo história</h2>
@@ -136,6 +144,7 @@
     <label>✋ Sensibilidade dos movimentos <b id="vsens"></b><input type="range" id="setsens" min="0.6" max="1.6" step="0.05"></label>
     <label class="chk"><input type="checkbox" id="setleft"> 🫲 Modo canhoto (braço do lado esquerdo)</label>
     <label class="chk"><input type="checkbox" id="setfps"> 📈 Mostrar FPS</label>
+    <label class="chk"><input type="checkbox" id="settouch"> ✍️ Modo toque (jogar sem câmera, desenhando na tela)</label>
     <label class="chk" id="setvoicerow"><input type="checkbox" id="setvoice"> 🎤 Comandos de voz (fale o nome da magia)</label>
     <button id="setdiag" class="alt">🔬 Diagnóstico dos gestos</button>
   </div>

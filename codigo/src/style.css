@@ -110,3 +110,10 @@ button.alt{background:#334155}
 .cos{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:96px;padding:8px;font-size:13px;background:#ffffff12;border-radius:12px}
 .cos i{width:30px;height:30px;border-radius:50%;box-shadow:0 0 10px #0008,inset 0 0 0 2px #fff4}.cos small{font-size:11px;opacity:.8}
 .cos.on{box-shadow:0 0 0 2px #facc15;background:#facc1520}
+
+#clipbtn{position:fixed;top:186px;right:60px;min-width:40px;height:40px;padding:0 6px;border-radius:20px;background:#0008;font-size:16px}
+#clipbtn.rec{background:#dc2626cc;animation:blink 1s infinite}@keyframes blink{50%{opacity:.6}}
+#dialog{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(94vw,620px);background:#120e2ef2;border-radius:16px;padding:14px 16px;z-index:45;box-shadow:0 0 0 1px #a78bfa77,0 10px 30px #000a;cursor:pointer}
+#dialog .who{font-size:15px;color:#c4b5fd}#dialog p{font-size:17px;line-height:1.45;margin:8px 0;min-height:48px}
+#dlgchoices{flex-wrap:wrap;gap:8px;justify-content:flex-start}#dlgchoices button{font-size:14px;padding:8px 12px}
+#dialog .tap{opacity:.5;font-size:11px;float:right}

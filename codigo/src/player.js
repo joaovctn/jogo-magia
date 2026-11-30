@@ -3,6 +3,7 @@
 import { castRoots } from './magic/spells.js';
 import { D } from './config.js';
 import { toggleMount } from './world/mount.js';
+import { touchDown, touchMove, touchOn, touchUp } from './ui/touch.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -40,13 +41,15 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const world = $('world');
 world.addEventListener('contextmenu', e => e.preventDefault());
 world.onpointerdown = e => {
-  world.setPointerCapture(e.pointerId);
+  try { world.setPointerCapture(e.pointerId); } catch { /* evento sintético */ }
+  if (touchOn() && e.pointerType !== 'mouse' && e.clientX >= innerWidth / 2) { touchDown(e); return; } // modo toque: lado direito desenha magias
   const t = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
   if (e.pointerType === 'mouse') { if (e.button === 2) strokeDown({ x: e.clientX, y: e.clientY }, performance.now(), 'mouse'); else look = t; }
   else if (e.clientX < innerWidth / 2) move = t; else look = t;
 };
 world.onpointermove = e => {
   if (move?.id === e.pointerId) { move.x = e.clientX; move.y = e.clientY; }
+  if (touchMove(e)) return;
   if (look?.id === e.pointerId) {
     const sens = e.pointerType === 'mouse' ? .0045 : .006;
     player.yaw -= (e.clientX - look.x) * sens;
@@ -56,6 +59,7 @@ world.onpointermove = e => {
   if (e.pointerType === 'mouse' && (e.buttons & 2)) strokeMove({ x: e.clientX, y: e.clientY }, performance.now());
 };
 world.onpointerup = world.onpointercancel = e => {
+  touchUp(e);
   if (move?.id === e.pointerId) move = null;
   if (look?.id === e.pointerId) look = null;
   if (e.pointerType === 'mouse' && e.button === 2) strokeUp();
@@ -68,7 +72,7 @@ export function updatePlayer(dt) {
     if (keys.KeyS || keys.ArrowDown) f--;
     if (keys.KeyD || keys.ArrowRight) s++;
     if (keys.KeyA || keys.ArrowLeft) s--;
-    if (move) { s = clamp((move.x - move.x0) / 60, -1, 1); f = clamp((move.y0 - move.y) / 60, -1, 1); speed = 14; }
+    if (move) { s = clamp((move.x - move.x0) / 60, -1, 1); f = clamp((move.y0 - move.y) / 60, -1, 1); speed = 14; if (touchOn()) { player.yaw -= s * 2.2 * dt; s = 0; } } // modo toque: joystick gira
     // ☝️ só o indicador: anda para frente; a posição da mão na tela vira a câmera
     if (S.hand && S.hand.gesture === 'point') { f = 1; speed = 9; player.yaw -= (S.hand.pts[8].x / innerWidth - .5) * 2.4 * dt; }
   }

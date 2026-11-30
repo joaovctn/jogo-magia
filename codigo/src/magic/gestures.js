@@ -1,6 +1,7 @@
 // Gestos: lê a forma da mão (quais dedos estão esticados) e o movimento dela
 // @imports-begin
 import { settings } from '../core/settings.js';
+import { arMap } from '../world/ar.js';
 // @imports-end
 // (empurrar para a câmera, bater para baixo, varrer para o lado).
 import { S } from '../state.js';
@@ -16,9 +17,10 @@ export function updateHandInput(now) {
   if (!f.lm) { if (S.hand && now - S.hand.seen > 250) S.hand = null; return; } // tolera falhas curtas
   const lm = f.lm, raw = lm.map(p => ({ x: p.x * f.w, y: p.y * f.h }));
   // espelha (efeito espelho) e amplia 1,5x: não precisa levar a mão até a borda da câmera
-  const next = lm.map(p => ({ x: innerWidth * (.5 + (.5 - p.x) * 1.5), y: innerHeight * (.5 + (p.y - .5) * 1.5) }));
+  // na RA os pontos caem em cima da mão real do vídeo; no jogo normal, ampliamos 1,5x
+  const next = lm.map(p => S.ar ? arMap(p, f.w, f.h) : ({ x: innerWidth * (.5 + (.5 - p.x) * 1.5), y: innerHeight * (.5 + (p.y - .5) * 1.5) }));
   const c = next[9];
-  next.forEach((p, i) => { if (i !== 9) next[i] = { x: c.x + (p.x - c.x) * .7, y: c.y + (p.y - c.y) * .7 }; }); // encolhe em volta da palma
+  if (!S.ar) next.forEach((p, i) => { if (i !== 9) next[i] = { x: c.x + (p.x - c.x) * .7, y: c.y + (p.y - c.y) * .7 }; }); // encolhe em volta da palma
   const prev = S.hand;
   const pts = prev ? next.map((p, i) => ({ x: p.x * .6 + prev.pts[i].x * .4, y: p.y * .6 + prev.pts[i].y * .4 })) : next;
   // o gesto só muda depois de aparecer em 2 leituras seguidas: evita disparos por tremida
@@ -43,7 +45,7 @@ function sensCalib() { const k = settings.sens || 1; return { ...calib, push: ca
 function toScreen(lm) { return lm.map(p => ({ x: innerWidth * (.5 + (.5 - p.x) * 1.5), y: innerHeight * (.5 + (p.y - .5) * 1.5) })); }
 function updateSecondHand(f, now) {
   if (!f.lm2) { if (S.hand2 && now - S.hand2.seen > 250) S.hand2 = null; return; }
-  const raw = f.lm2.map(p => ({ x: p.x * f.w, y: p.y * f.h })), pts = toScreen(f.lm2), prev = S.hand2;
+  const raw = f.lm2.map(p => ({ x: p.x * f.w, y: p.y * f.h })), pts = S.ar ? f.lm2.map(p => arMap(p, f.w, f.h)) : toScreen(f.lm2), prev = S.hand2;
   const g0 = classify(raw, false, calib), cand = prev?.cand === g0 ? prev.candN + 1 : 1;
   const gesture = cand >= 2 ? g0 : prev?.gesture || 'none', size = d2(raw[0], raw[9]) / f.h;
   let growth = 0;

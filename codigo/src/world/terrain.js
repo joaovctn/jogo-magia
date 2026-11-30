@@ -1,6 +1,7 @@
 // Terreno: geração paralela em Web Workers, blocos com nível de detalhe e crateras.
 // @imports-begin
 import { dungeonFlag } from './dungeon.js';
+import { S } from '../state.js';
 // @imports-end
 import * as THREE from 'three';
 import { Q } from '../config.js';
@@ -124,6 +125,7 @@ export function buildChunk(cx, cz, k) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('rock', new THREE.BufferAttribute(rk, 1)); g.setIndex(idx); g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, terrainMat); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+  mesh.userData.world = true; if (S.ar) mesh.layers.disable(0);
   scene.add(mesh);
   return mesh;
 }
