@@ -4,6 +4,12 @@ import { API_URL } from '../config.js';
 const KEY = 'reino-placar';
 const local = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
 export function savedName() { try { return localStorage.getItem('reino-nome') || ''; } catch { return ''; } }
+// ficha de partida: pedida ao servidor no começo da batalha (o servidor mede a duração)
+let token = null;
+export async function startSession() {
+  token = null; if (!API_URL) return;
+  try { const r = await fetch(`${API_URL}/api/sessions`, { method: 'POST' }); if (r.ok) token = (await r.json()).token; } catch { /* sem internet: só placar local */ }
+}
 export async function submitScore(entry) {
   const e = { ...entry, name: entry.name.trim().slice(0, 16) || 'Mago', date: new Date().toISOString() };
   try { localStorage.setItem('reino-nome', e.name); } catch { /* ignora */ }
@@ -11,7 +17,8 @@ export async function submitScore(entry) {
   try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 20))); } catch { /* ignora */ }
   if (!API_URL) return { online: false };
   try {
-    const r = await fetch(`${API_URL}/api/scores`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: e.name, score: e.score, wave: e.wave, mode: e.mode, durationSeconds: e.duration }) });
+    const r = await fetch(`${API_URL}/api/scores`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: e.name, score: e.score, wave: e.wave, mode: e.mode, durationSeconds: e.duration, token }) });
+    token = null; // vale uma vez só
     return { online: r.ok, ...(r.ok ? await r.json() : {}) };
   } catch { return { online: false }; }
 }

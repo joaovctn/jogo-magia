@@ -18,10 +18,23 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).Wit
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("events", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("submit", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
 });
+
+// Segredo das fichas de partida: vem da configuração/variável de ambiente (nunca no código!).
+var secret = builder.Configuration["SessionSecret"];
+if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
+{
+    if (!builder.Environment.IsDevelopment()) throw new InvalidOperationException("Configure SessionSecret (32+ caracteres).");
+    secret = "segredo-so-para-desenvolvimento-local-123456";
+}
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(sp => new SessionTokens(secret, sp.GetRequiredService<TimeProvider>()));
 
 var app = builder.Build();
 
@@ -45,8 +58,14 @@ app.MapGet("/api/scores", async (ScoresDb db, string mode = "battle", int take =
     return Results.Ok(list);
 });
 
-app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db) =>
+app.MapPost("/api/sessions", (SessionTokens tokens) => Results.Ok(new { token = tokens.Issue() })).RequireRateLimiting("submit");
+
+app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db, SessionTokens tokens) =>
 {
+    // a duração que vale é a do servidor (da ficha), não a que o cliente diz
+    var serverSeconds = tokens.Redeem(input.Token);
+    if (serverSeconds is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["token"] = ["Ficha de partida inválida, vencida ou já usada."] });
+    input = input with { DurationSeconds = serverSeconds.Value };
     var errors = ScoreValidator.Validate(input);
     if (errors.Count > 0) return Results.ValidationProblem(new Dictionary<string, string[]> { ["score"] = [.. errors] });
 
@@ -62,6 +81,33 @@ app.MapPost("/api/scores", async (ScoreInput input, ScoresDb db) =>
     var rank = await db.Scores.CountAsync(s => s.Mode == score.Mode && s.Points > score.Points) + 1;
     return Results.Created($"/api/scores/{score.Id}", new { rank });
 }).RequireRateLimiting("submit");
+
+app.MapPost("/api/events", async (EventInput[] batch, ScoresDb db) =>
+{
+    if (batch.Length is 0 or > 50) return Results.BadRequest();
+    var ok = batch.Where(EventValidator.IsValid).Select(e => new GameEvent { Session = e.Session!, Type = e.Type!, Label = e.Label, Value = e.Value, CreatedAt = DateTime.UtcNow }).ToList();
+    db.Events.AddRange(ok);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { accepted = ok.Count });
+}).RequireRateLimiting("events");
+
+// resumo das métricas: em que onda o pessoal perde e o que mais falha
+app.MapGet("/api/stats", async (ScoresDb db) =>
+{
+    var since = DateTime.UtcNow.AddDays(-30);
+    var deaths = await db.Events.Where(e => e.Type == "game_over" && e.CreatedAt > since).Select(e => e.Value).ToListAsync();
+    var byType = await db.Events.Where(e => e.CreatedAt > since).GroupBy(e => e.Type).Select(g => new { type = g.Key, count = g.Count() }).ToListAsync();
+    var runeFails = await db.Events.Where(e => e.Type == "rune_fail" && e.CreatedAt > since).GroupBy(e => e.Label).Select(g => new { label = g.Key, count = g.Count() }).ToListAsync();
+    var sessions = await db.Events.Where(e => e.CreatedAt > since).Select(e => e.Session).Distinct().CountAsync();
+    return Results.Ok(new
+    {
+        sessions,
+        averageWaveAtDeath = deaths.Count > 0 ? Math.Round(deaths.Average(), 1) : 0,
+        deathsByWave = deaths.GroupBy(w => (int)w).OrderBy(g => g.Key).Select(g => new { wave = g.Key, count = g.Count() }),
+        byType,
+        runeFails
+    });
+});
 
 app.Run();
 

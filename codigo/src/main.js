@@ -35,6 +35,10 @@ import { arAfterLight, toggleAR, updateAR } from './world/ar.js';
 import { updateTouch } from './ui/touch.js';
 import { clip, recordClip, updateClip } from './ui/clip.js';
 import { initDialog, updateNpc } from './world/npc.js';
+import { track } from './meta/telemetry.js';
+import { startSession } from './meta/leaderboard.js';
+import { initI18n } from './ui/i18n.js';
+import { coop, onData, updateCoop } from './net/coop.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -91,6 +95,7 @@ function prepare(mode) {
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); // talentos comprados valem em toda partida
   startMusic(); if (settings.voice && !voice.on) setVoice(true);
+  track('session_start', mode);
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
   battle.on = false; startedAt = performance.now();
   hideMenu(mode);
@@ -106,7 +111,7 @@ function runTutorial(after) {
   startTutorial(aborted => { banner(aborted ? 'Tutorial interrompido' : 'Calibração salva! ✨', 2.5); if (after) after(); else hideMenu('free'); });
 }
 async function start(mode) {
-  await withTutorial(() => { prepare(mode); if (mode === 'battle') startBattle(); else banner('Modo livre'); });
+  await withTutorial(() => { prepare(mode); if (mode === 'battle') { startBattle(); startSession(); } else banner('Modo livre'); });
 }
 async function playDaily() {
   await withTutorial(() => {
@@ -128,6 +133,7 @@ onGameOver(() => {
   battle.on = false;
   const story = S.mode === 'story', m = mission.cur; abortMission();
   if (S.daily) saveDaily(S.score, false);
+  track('game_over', S.mode, battle.wave);
   statMax('best', S.score);
   const crystals = earn(S.score);
   showEnd({ title: 'Você caiu!', text: story ? `Missão "${m?.name}" falhou · ${S.score} pontos` : `Onda ${battle.wave} · ${battle.kills} inimigos · ${S.score} pontos`,
@@ -185,7 +191,7 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateAR(); updateNpc(real, now);
+  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateCoop(real); updateAR(); updateNpc(real, now);
   { // música: quanto mais inimigos perto, mais intensa
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
@@ -203,6 +209,7 @@ function frame(now) {
 
 // ---------- inicialização ----------
 async function boot() {
+  initI18n();
   initMenus({ start, quit, dungeon: async () => { await start('free'); enterDungeon(); }, daily: playDaily, mission: playMission, tutorial: async () => { audioInit(); await ensureCamera(); $('menu').hidden = true; runTutorial(null); } });
   setProgress(.02, 'Gerando o reino...');
   resize();
@@ -217,7 +224,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

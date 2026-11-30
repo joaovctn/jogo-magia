@@ -84,6 +84,7 @@
   <div class="row">
     <button id="dungeonbtn" class="alt">🕳️ Masmorra</button>
     <button id="cosbtn" class="alt">👘 Visual do mago</button>
+    <button id="coopbtn" class="alt">👥 Cooperativo</button>
   </div>
   <div class="row">
     <button id="book" class="alt">📖 Grimório</button>
@@ -146,9 +147,20 @@
     <label class="chk"><input type="checkbox" id="setfps"> 📈 Mostrar FPS</label>
     <label class="chk"><input type="checkbox" id="settouch"> ✍️ Modo toque (jogar sem câmera, desenhando na tela)</label>
     <label class="chk" id="setvoicerow"><input type="checkbox" id="setvoice"> 🎤 Comandos de voz (fale o nome da magia)</label>
+    <label class="chk"><input type="checkbox" id="settele"> 📊 Enviar métricas anônimas (ajuda a melhorar o jogo)</label>
     <button id="setdiag" class="alt">🔬 Diagnóstico dos gestos</button>
+    <button id="langbtn" class="alt">🌐 Idioma</button>
   </div>
   <button data-close>Voltar</button>
+</div>
+<div id="coopov" class="overlay" hidden>
+  <h2>👥 Cooperativo</h2>
+  <p class="small">Um cria a sala e passa o código. O outro digita o código e entra. Vocês se veem no mundo e as magias de um acertam os inimigos do outro (modo livre).</p>
+  <div class="row"><button id="coophost">Criar sala</button></div>
+  <p id="coopcode" class="gold" style="font-size:40px;letter-spacing:8px;margin:4px 0"></p>
+  <div class="row"><input id="coopinput" maxlength="4" placeholder="CÓDIGO" style="text-transform:uppercase;font-size:18px;padding:10px;border-radius:20px;border:0;width:120px;text-align:center"><button id="coopjoin" class="alt">Entrar</button></div>
+  <p id="coopstatus" class="small"></p>
+  <div class="row"><button id="coopplay">Jogar juntos</button><button data-close class="alt">Voltar</button></div>
 </div>
 <div id="cosov" class="overlay" hidden>
   <h2>👘 Visual do mago</h2>

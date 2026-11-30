@@ -26,6 +26,8 @@ import { beam, embers, frostMark, implode, punch, shockRing, spike } from '../fx
 import { closedness, recognize } from './runes.js';
 import { elemMul, react } from './elements.js';
 import { popNumber } from '../ui/hud.js';
+import { track } from '../meta/telemetry.js';
+import { shareCast } from '../net/coop.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -102,7 +104,7 @@ export function strike(target) {
   for (const e of enemies) if (e.alive && distXZ(e.pos, target) < 6 + e.radius) react(e, 'bolt', target);
   hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg * elemMul('bolt'), 8, true, true); scare(target, 40); chainLightning(target);
   sound.thunder(target);
-  mark(target, 2.2, 4); if (Math.random() < .3) ignite(target.x, target.z);
+  mark(target, 2.2, 4); if (Math.random() < .3) ignite(target.x, target.z); shareCast('strike', target);
   shockRing(target, [3, 4, 9], 1, 10, .35, .3); beam(target, [3, 4, 9], 60, 1.8, .22); punch(.004, .12);
   for (let i = 0; i < 14; i++) glow.add(target.x, target.y + .5, target.z, rv(5), rand(6, 16), rv(5), rand(.3, .6), .3, .05, ELEC, [.5, .6, 1.5], 1, .2, 12);
 }
@@ -228,13 +230,13 @@ export function launchMeteorAt(p) { launchMeteor(p); } // usado pela chuva de es
 export function castMeteor(target) {
   if (!ready('meteor') || !spend('meteor')) return;
   cd.meteor = now0() + SPELL.meteor.cd;
-  notifyCast('meteor'); launchMeteor(target);
+  notifyCast('meteor'); launchMeteor(target); shareCast('meteor', target);
   dangers.push({ x: target.x, z: target.z, r: 20, t: 1.5 });
   if (mods.meteors > 1) setTimeout(() => launchMeteor(target.clone().add(V(rv(10), 0, rv(10)))), 350);
 }
 export function castWave() {
   if (!ready('wave') || !spend('wave')) return;
-  cd.wave = now0() + SPELL.wave.cd; notifyCast('wave'); shockwave();
+  cd.wave = now0() + SPELL.wave.cd; notifyCast('wave'); shareCast('wave', V(player.x, 0, player.z)); shockwave();
   if (mods.echo) setTimeout(shockwave, 600);
 }
 export function castQuake() {
@@ -588,7 +590,7 @@ export function rootBurst(c, r, hold) {
 export function castRoots(target) {
   if (!ready('roots') || !spend('roots')) return;
   cd.roots = now0() + SPELL.roots.cd; notifyCast('roots');
-  rootBurst(target, 10, 4 * mods.freeze);
+  rootBurst(target, 10, 4 * mods.freeze); shareCast('roots', target);
   dangers.push({ x: target.x, z: target.z, r: 12, t: 1 });
 }
 export function thornRing(c, r) {
@@ -638,7 +640,7 @@ function updateRuneStroke(g, hand, now) {
     if (len > innerHeight * .35) {
       const r = recognize(pts), closed = closedness(pts) < .18;
       const ok = r.name && r.score > .74 && (r.name === 'zigzag' ? !closed : closed);
-      if (ok) castRune(r.name, centroidOf(pts)); else if (len > innerHeight * .6) spellPop('❔', 'Runa não reconhecida', false);
+      if (ok) castRune(r.name, centroidOf(pts)); else if (len > innerHeight * .6) { spellPop('❔', 'Runa não reconhecida', false); track('rune_fail', r.name || 'nada', r.score); }
     }
   }
   rune.pts.length = 0;
@@ -694,7 +696,7 @@ function updateTwoHands(now) {
 }
 export function castClap() {
   if (!ready('clap') || !spend('clap', 45)) return;
-  cd.clap = now0() + 8000; spellPop('👏', 'Explosão arcana', true); stat('casts', 1); stat('twohands', 1); vibrate([40, 30, 80]);
+  cd.clap = now0() + 8000; shareCast('nova', V(player.x, 0, player.z)); spellPop('👏', 'Explosão arcana', true); stat('casts', 1); stat('twohands', 1); vibrate([40, 30, 80]);
   const g = V(player.x, groundY(player.x, player.z), player.z);
   hurtArea(g, 18, 10 * mods.dmg, 28, true, true);
   shockRing(g, [4, 2.4, 6.5], 3, 45, .7, .4); shockRing(g, [2, 1, 4], 3, 25, 1.1, .2);

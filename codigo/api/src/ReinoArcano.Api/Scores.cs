@@ -16,17 +16,22 @@ public class Score
 
 // O que o jogo envia (POST) e o que a API devolve (GET).
 // Separar DTO da entidade evita que o cliente escolha Id ou data.
-public record ScoreInput(string? Name, int Score, int Wave, string? Mode, int DurationSeconds);
+public record ScoreInput(string? Name, int Score, int Wave, string? Mode, int DurationSeconds, string? Token = null);
 public record ScoreOutput(string Name, int Score, int Wave, string Mode, int DurationSeconds, DateTime Date);
 
 public class ScoresDb(DbContextOptions<ScoresDb> options) : DbContext(options)
 {
     public DbSet<Score> Scores => Set<Score>();
+    public DbSet<GameEvent> Events => Set<GameEvent>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Score>().Property(s => s.Name).HasMaxLength(16);
         b.Entity<Score>().Property(s => s.Mode).HasMaxLength(10);
         b.Entity<Score>().HasIndex(s => new { s.Mode, s.Points }); // deixa o "top 10" rápido
+        b.Entity<GameEvent>().HasIndex(e => new { e.Type, e.CreatedAt });
+        b.Entity<GameEvent>().Property(e => e.Session).HasMaxLength(40);
+        b.Entity<GameEvent>().Property(e => e.Type).HasMaxLength(20);
+        b.Entity<GameEvent>().Property(e => e.Label).HasMaxLength(24);
     }
 }

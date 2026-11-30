@@ -7,8 +7,12 @@ Minimal API em ASP.NET Core 8 com EF Core + SQLite.
 | `GET /api/scores?mode=battle&take=10` | Top N do modo |
 | `POST /api/scores` | Envia `{ name, score, wave, mode, durationSeconds }`, devolve `{ rank }` |
 | `GET /health` | Verificação de vida |
+| `POST /api/sessions` | Ficha de partida assinada (o servidor mede a duração) |
+| `POST /api/events` · `GET /api/stats` | Métricas anônimas e resumo |
 
 Proteções: validação (`ScoreValidator`), CORS só para o site do jogo e rate limit de 5 envios por minuto por IP.
+
+Publicar: veja [DEPLOY.md](DEPLOY.md). Estudar segurança: [SEGURANCA.md](SEGURANCA.md).
 
 ## Rodar
 

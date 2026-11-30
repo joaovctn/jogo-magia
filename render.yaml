@@ -1,0 +1,15 @@
+# Blueprint do Render: no painel, "New > Blueprint" e aponte para este repositório.
+# Atenção: o Render lê este arquivo na RAIZ do repositório; o sync copia para lá.
+services:
+  - type: web
+    name: reino-arcano-api
+    runtime: docker
+    rootDir: codigo/api
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SessionSecret
+        generateValue: true   # o Render cria um segredo aleatório para as fichas de partida
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production

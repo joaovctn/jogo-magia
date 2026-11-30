@@ -18,6 +18,8 @@ import { cosItem, renderCosmetics } from '../meta/cosmetics.js';
 import { worldPortalAt } from '../world/dungeon.js';
 import { clip } from './clip.js';
 import { toggleAR } from '../world/ar.js';
+import { toggleLang } from './i18n.js';
+import { drawCoopName, hostRoom, joinRoom } from '../net/coop.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -78,10 +80,15 @@ export function initMenus(actions) {
   $('clipbtn').onclick = e => { e.stopPropagation(); if (!clip.rec) clip.want = true; };
   $('arbtn').onclick = () => { togglePause(); if (S.mode === 'free') toggleAR(); else banner('A realidade aumentada funciona no modo livre', 2); };
   $('settouch').onchange = e => { settings.touch = e.target.checked; saveSettings(); };
+  $('settele').onchange = e => { settings.telemetry = e.target.checked; saveSettings(); };
   $('buildbtn').onclick = e => { e.stopPropagation(); buildUi.open = !buildUi.open; $('buildbar').hidden = !buildUi.open; };
   $('buildbar').innerHTML = Object.entries(BUILDS).map(([k, b]) => `<button data-b="${k}">${b.icon}<small>${b.name} · ${b.cost}</small></button>`).join('');
   for (const b of $('buildbar').querySelectorAll('button')) b.onclick = e => { e.stopPropagation(); placeBuild(b.dataset.b); };
   $('dungeonbtn').onclick = () => actions.dungeon();
+  $('coopbtn').onclick = () => { $('coopov').hidden = false; };
+  $('coophost').onclick = () => hostRoom();
+  $('coopjoin').onclick = () => joinRoom($('coopinput').value);
+  $('coopplay').onclick = () => { $('coopov').hidden = true; actions.start('free'); };
   $('cosbtn').onclick = () => { renderCosmetics(); $('cosov').hidden = false; };
   $('dailybtn').onclick = () => { renderDaily(); $('dailyov').hidden = false; };
   $('dailyplay').onclick = () => { $('dailyov').hidden = true; actions.daily(); };
@@ -91,6 +98,7 @@ export function initMenus(actions) {
   for (const [id, key] of [['setleft', 'left'], ['setfps', 'fps']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); };
   $('setvoice').onchange = e => { settings.voice = e.target.checked && setVoice(true); if (!e.target.checked) setVoice(false); saveSettings(); };
   $('setvoicerow').hidden = !voice.supported;
+  $('langbtn').onclick = toggleLang;
   $('setdiag').onclick = () => { $('setov').hidden = true; toggleDiag(true); };
   $('diagclose').onclick = () => toggleDiag(false);
   $('diagcopy').onclick = copyDiag;
@@ -144,7 +152,7 @@ async function renderBoard(el) {
   $(el).innerHTML = '<p class="small">Carregando...</p>';
   const { online, list } = await topScores('battle');
   $(el).innerHTML = `<p class="small">${online ? '🌐 Placar online' : '📱 Placar deste aparelho'}</p>` + (list.length
-    ? `<ol class="board">${list.map(e => `<li><b>${e.name}</b><span>${e.score} pts · onda ${e.wave}</span></li>`).join('')}</ol>` : '<p class="small">Ainda sem recordes. Jogue o modo batalha!</p>');
+    ? `<ol class="board">${list.map(e => `<li><b>${esc(e.name)}</b><span>${+e.score || 0} pts · onda ${+e.wave || 0}</span></li>`).join('')}</ol>` : '<p class="small">Ainda sem recordes. Jogue o modo batalha!</p>');
 }
 export function showEnd({ title, text, score, wave, mode, duration, crystals, canSave }) {
   $('endtitle').textContent = title; $('endtext').textContent = text;
@@ -323,6 +331,7 @@ function drawOverlay(dt) {
     for (const [w, c] of [[10, tr.c1], [4, tr.c2]]) { g2d.lineWidth = w; g2d.strokeStyle = c; g2d.beginPath(); rune.pts.forEach((p, i) => i ? g2d.lineTo(p.x, p.y) : g2d.moveTo(p.x, p.y)); g2d.stroke(); }
     g2d.restore();
   }
+  drawCoopName(g2d, toScreen);
   // segunda mão: um brilho na palma e nas pontas dos dedos
   if (S.hand2) {
     const h = S.hand2; g2d.save(); g2d.shadowColor = '#67e8f9'; g2d.shadowBlur = 14; g2d.fillStyle = '#67e8f9aa';
@@ -369,7 +378,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens;
-  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch;
+  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }
 function renderDaily() {
@@ -379,3 +388,6 @@ function renderDaily() {
     `<p class="small">Meta: sobreviver a 5 ondas. Primeira vitória do dia: <b class="gold">+10 💎</b></p>` +
     `<p class="small">Seu recorde hoje: <b>${r.best}</b> ${r.done ? '· ✅ vencido' : ''}</p>`;
 }
+
+// nunca colocar texto de outra pessoa direto no innerHTML: '<' vira '&lt;' e não executa nada
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

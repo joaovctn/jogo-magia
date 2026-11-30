@@ -9,7 +9,8 @@
     "check": "node tools/check.mjs",
     "dev": "npx serve src",
     "test": "node --test",
-    "smoke": "node tools/smoke.mjs"
+    "smoke": "node tools/smoke.mjs",
+    "itch": "node tools/build.mjs && node tools/itch.mjs"
   },
   "devDependencies": {
     "acorn": "^8.19.0",
