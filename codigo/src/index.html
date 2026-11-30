@@ -181,6 +181,12 @@
   <p id="coopcode" class="gold" style="font-size:40px;letter-spacing:8px;margin:4px 0"></p>
   <div class="row"><input id="coopinput" maxlength="4" placeholder="CÓDIGO" style="text-transform:uppercase;font-size:18px;padding:10px;border-radius:20px;border:0;width:120px;text-align:center"><button id="coopjoin" class="alt">Entrar</button></div>
   <p id="coopstatus" class="small"></p>
+  <details class="small" style="max-width:520px"><summary>🔧 Problemas para conectar?</summary>
+    <p>Os dois jogadores podem rodar o diagnóstico e mandar o resultado.</p>
+    <button class="alt" id="coopdiagbtn">Rodar diagnóstico</button> <button class="alt" id="coopdiagcopy">Copiar resultado</button>
+    <pre id="coopdiag" hidden style="text-align:left;white-space:pre-wrap;background:#0006;padding:8px;border-radius:8px"></pre>
+    <p>Chave TURN extra (opcional, grátis em metered.ca/tools/openrelay): <input id="cooptkey" placeholder="chave do Open Relay" style="width:220px"></p>
+  </details>
   <p class="small">Quem criou a sala escolhe o modo:</p>
   <div class="row"><button id="coopplay">🌿 Livre</button><button id="coopbattle">⚔️ Batalha em dupla</button><button id="coopduel">🤺 Duelo</button></div>
   <button data-close class="alt">Voltar</button>

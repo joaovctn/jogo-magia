@@ -26,27 +26,94 @@ export const coop = { on: false, peer: null, conn: null, code: '', remote: null,
 const PREFIX = 'reino-arcano-';
 let replaying = false;
 const status = t => { $('coopstatus').textContent = t; };
+// ===== conexão =====
+// Como o cooperativo funciona: os dois jogos se conectam DIRETO (WebRTC). Para isso:
+//  1) SINALIZAÇÃO — um servidor (aqui o gratuito do PeerJS) só apresenta um ao outro pelo código da sala.
+//     O erro "network" é ele: o aparelho não conseguiu falar com esse servidor.
+//  2) STUN — descobre o seu endereço público ("de fora do roteador").
+//  3) TURN — se a conexão direta não atravessa os roteadores (comum entre países / 4G / Wi-Fi de empresa),
+//     um servidor repassa os dados. Sem TURN, nessas redes a conexão simplesmente não abre.
+const ICE = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'turn:eu-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+  { urls: 'turn:us-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' }
+];
+// TURN extra opcional (Open Relay da Metered, 20 GB/mês grátis): quem tiver uma chave coloca nas opções do cooperativo
+async function iceServers() {
+  const key = (localStorage.getItem('reino-turnkey') || '').trim();
+  if (!key) return ICE;
+  try { const r = await fetch(`https://openrelayproject.metered.ca/api/v1/turn/credentials?apiKey=${encodeURIComponent(key)}`); if (r.ok) return [...ICE, ...await r.json()]; } catch { /* sem a chave extra, segue com os padrões */ }
+  return ICE;
+}
 async function loadPeer() {
   if (window.Peer) return;
-  await new Promise((ok, err) => { const s = document.createElement('script'); s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = ok; s.onerror = () => err(new Error('não consegui carregar o PeerJS')); document.head.appendChild(s); });
+  // dois endereços: se um CDN estiver bloqueado na rede da pessoa, tenta o outro
+  for (const src of ['https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js', 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js']) {
+    try { await new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = err; document.head.appendChild(s); }); if (window.Peer) return; } catch { /* tenta o próximo */ }
+  }
+  throw new Error('não consegui baixar o PeerJS (a rede bloqueou unpkg e jsdelivr)');
+}
+const MSG = {
+  network: 'não alcancei o servidor de sinalização. Tentando de novo…',
+  'server-error': 'o servidor de sinalização não respondeu.',
+  'socket-error': 'a conexão com o servidor caiu.', 'socket-closed': 'a conexão com o servidor caiu.',
+  'browser-incompatible': 'este navegador não suporta conexão direta (WebRTC).',
+  'unavailable-id': 'esse código de sala já está em uso. Crie outra sala.',
+  webrtc: 'a conexão direta falhou (roteador/firewall). Veja o diagnóstico.'
+};
+// cria o Peer e, se o servidor de sinalização cair, tenta de novo até 4 vezes (1 s, 2 s, 4 s, 8 s)
+async function makePeer(id, onOpen, onFatal) {
+  const p = id ? new window.Peer(id, { config: { iceServers: await iceServers() } }) : new window.Peer({ config: { iceServers: await iceServers() } });
+  let tries = 0;
+  p.on('open', () => { tries = 0; onOpen(p); });
+  p.on('disconnected', () => { if (!p.destroyed && tries < 4) setTimeout(() => { if (!p.destroyed) p.reconnect(); }, 1000 * 2 ** tries++); });
+  p.on('error', e => {
+    if (e.type === 'network' && tries < 4) { status('Erro: ' + MSG.network + ` (${tries + 1}/4)`); return; } // o 'disconnected' cuida da nova tentativa
+    onFatal(e);
+  });
+  return p;
 }
 export async function hostRoom() {
   try { await loadPeer(); } catch (e) { status('Erro: ' + e.message); return; }
   closeCoop();
   coop.code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
-  coop.peer = new window.Peer(PREFIX + coop.code);
   status('Criando sala...');
-  coop.peer.on('open', () => { $('coopcode').textContent = coop.code; status('Sala criada! Passe o código para o seu amigo.'); });
+  coop.peer = await makePeer(PREFIX + coop.code,
+    () => { $('coopcode').textContent = coop.code; status('Sala criada! Passe o código para o seu amigo.'); },
+    e => status('Erro: ' + (MSG[e.type] || e.type || e.message) + (e.type === 'network' ? ' Rode o diagnóstico abaixo.' : '')));
   coop.peer.on('connection', c => { coop.host = true; setup(c); });
-  coop.peer.on('error', e => status('Erro: ' + (e.type || e.message)));
 }
 export async function joinRoom(code) {
   code = (code || '').trim().toUpperCase(); if (code.length !== 4) { status('O código tem 4 letras'); return; }
   try { await loadPeer(); } catch (e) { status('Erro: ' + e.message); return; }
-  closeCoop();
-  coop.peer = new window.Peer(); status('Conectando...');
-  coop.peer.on('open', () => { coop.host = false; setup(coop.peer.connect(PREFIX + code, { reliable: true })); });
-  coop.peer.on('error', e => status(e.type === 'peer-unavailable' ? 'Sala não encontrada' : 'Erro: ' + (e.type || e.message)));
+  closeCoop(); status('Conectando...');
+  coop.peer = await makePeer(null, p => {
+    coop.host = false; const c = p.connect(PREFIX + code, { reliable: true }); setup(c);
+    // se em 15 s a conexão direta não abriu, quase sempre é roteador/firewall sem TURN que funcione
+    setTimeout(() => { if (coop.conn === c && !c.open) status('A sala existe, mas a conexão direta não abriu em 15 s. Rode o diagnóstico abaixo (provável bloqueio de rede).'); }, 15000);
+  }, e => status(e.type === 'peer-unavailable' ? 'Sala não encontrada (confira o código e se a sala ainda está aberta)' : 'Erro: ' + (MSG[e.type] || e.type || e.message) + (e.type === 'network' ? ' Rode o diagnóstico abaixo.' : '')));
+}
+
+// ===== diagnóstico =====
+// Testa cada etapa separada, no aparelho de quem está com problema, e mostra um resumo para mandar.
+export async function diagnose() {
+  const out = [], line = (ok, t) => { out.push(`${ok ? '✅' : '❌'} ${t}`); $('coopdiag').textContent = out.join('\n'); };
+  $('coopdiag').hidden = false; $('coopdiag').textContent = 'Testando…';
+  line(!!window.RTCPeerConnection, 'Navegador com WebRTC');
+  try { const t0 = performance.now(), r = await fetch('https://0.peerjs.com/peerjs/id?ts=' + Date.now(), { cache: 'no-store' }); line(r.ok, `Servidor de sinalização (${Math.round(performance.now() - t0)} ms)`); }
+  catch { line(false, 'Servidor de sinalização: bloqueado ou fora do ar → troque de rede (ex.: 4G) ou tente mais tarde'); }
+  // junta os "candidatos" de conexão: srflx = STUN funcionou, relay = TURN funcionou
+  const gather = servers => new Promise(res => {
+    const pc = new RTCPeerConnection({ iceServers: servers }), types = new Set();
+    pc.createDataChannel('t'); pc.onicecandidate = e => { if (e.candidate) types.add(e.candidate.type || (/ typ (\w+)/.exec(e.candidate.candidate) || [])[1]); else { pc.close(); res(types); } };
+    pc.createOffer().then(o => pc.setLocalDescription(o)); setTimeout(() => { try { pc.close(); } catch { /* ok */ } res(types); }, 8000);
+  });
+  const all = await iceServers();
+  const stun = await gather(all.filter(s => String(s.urls).includes('stun:')));
+  line(stun.has('srflx'), 'STUN (endereço público descoberto)');
+  const turn = await gather(all.filter(s => String(s.urls).includes('turn')));
+  line(turn.has('relay'), turn.has('relay') ? 'TURN (repasse disponível se a conexão direta falhar)' : 'TURN indisponível → entre países/4G a conexão pode não abrir. Coloque uma chave do Open Relay abaixo.');
+  out.push('', `Navegador: ${navigator.userAgent.slice(0, 120)}`); $('coopdiag').textContent = out.join('\n');
 }
 function setup(c) {
   coop.conn = c;
