@@ -52,6 +52,7 @@ import { buildRegions, resetRegions, updateRegions } from './world/regions.js';
 import { applyGear } from './meta/gear.js';
 import { initQuests } from './meta/quests.js';
 import { startLive } from './net/live.js';
+import { RtcConn } from './net/rtc.js';
 // @imports-end
 //
 // Ordem de cada quadro:

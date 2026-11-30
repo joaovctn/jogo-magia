@@ -4,6 +4,9 @@ WORKDIR /src
 COPY src/ReinoArcano.Api/ReinoArcano.Api.csproj src/ReinoArcano.Api/
 RUN dotnet restore src/ReinoArcano.Api/ReinoArcano.Api.csproj
 COPY src/ src/
+# CI dentro do build: compila e roda os testes xUnit. Se algum falhar, o Render NÃO publica.
+COPY tests/ tests/
+RUN dotnet test tests/ReinoArcano.Api.Tests -c Release --logger "console;verbosity=normal"
 RUN dotnet publish src/ReinoArcano.Api -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0

@@ -16,6 +16,8 @@ import { damagePlayer } from '../player.js';
 import { battle } from '../enemies/battle.js';
 import { animateRig, humanoid, lathe, skinRig } from '../enemies/rig.js';
 import { M } from '../core/materials.js';
+import { API_URL } from '../config.js';
+import { rtcHost, rtcJoin } from './rtc.js';
 // @imports-end
 // O PeerJS cuida da "apresentação" (sinalização) pelo servidor público dele; depois disso os
 // dados vão direto de um aparelho para o outro, sem servidor no meio.
@@ -74,9 +76,17 @@ async function makePeer(id, onOpen, onFatal) {
   return p;
 }
 export async function hostRoom() {
-  try { await loadPeer(); } catch (e) { status('Erro: ' + e.message); return; }
   closeCoop();
   coop.code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
+  // 1ª opção: a sua API como sinalização (mais estável). Se não der, cai para o PeerJS.
+  if (API_URL) {
+    status('Criando sala no servidor do jogo... (se ele estava dormindo, leva até 1 min)');
+    try {
+      coop.hub = await rtcHost(coop.code, await iceServers(), c => { coop.host = true; setup(c); });
+      $('coopcode').textContent = coop.code; status('Sala criada! Passe o código para o seu amigo.'); return;
+    } catch { status('Servidor do jogo indisponível, tentando o PeerJS...'); }
+  }
+  try { await loadPeer(); } catch (e) { status('Erro: ' + e.message); return; }
   status('Criando sala...');
   coop.peer = await makePeer(PREFIX + coop.code,
     () => { $('coopcode').textContent = coop.code; status('Sala criada! Passe o código para o seu amigo.'); },
@@ -85,8 +95,21 @@ export async function hostRoom() {
 }
 export async function joinRoom(code) {
   code = (code || '').trim().toUpperCase(); if (code.length !== 4) { status('O código tem 4 letras'); return; }
+  closeCoop();
+  if (API_URL) {
+    status('Conectando pelo servidor do jogo... (se ele estava dormindo, leva até 1 min)');
+    try {
+      const c = await rtcJoin(code, await iceServers());
+      if (c) {
+        coop.host = false; setup(c); coop.hub = c.hub;
+        setTimeout(() => { if (coop.conn === c && !c.open) status('A sala existe, mas a conexão direta não abriu em 15 s. Rode o diagnóstico abaixo (provável bloqueio de rede).'); }, 15000);
+        return;
+      }
+      // não achou a sala no servidor do jogo: pode ser uma sala criada pelo PeerJS (versão antiga) → tenta lá
+    } catch { /* servidor indisponível → PeerJS */ }
+  }
   try { await loadPeer(); } catch (e) { status('Erro: ' + e.message); return; }
-  closeCoop(); status('Conectando...');
+  status('Conectando...');
   coop.peer = await makePeer(null, p => {
     coop.host = false; const c = p.connect(PREFIX + code, { reliable: true }); setup(c);
     // se em 15 s a conexão direta não abriu, quase sempre é roteador/firewall sem TURN que funcione
@@ -100,6 +123,7 @@ export async function diagnose() {
   const out = [], line = (ok, t) => { out.push(`${ok ? '✅' : '❌'} ${t}`); $('coopdiag').textContent = out.join('\n'); };
   $('coopdiag').hidden = false; $('coopdiag').textContent = 'Testando…';
   line(!!window.RTCPeerConnection, 'Navegador com WebRTC');
+  if (API_URL) { try { const t0 = performance.now(), r = await fetch(API_URL + '/health', { cache: 'no-store' }); line(r.ok, `Servidor do jogo (${Math.round(performance.now() - t0)} ms)`); } catch { line(false, 'Servidor do jogo: sem resposta (pode estar acordando, tente de novo em 1 min)'); } }
   try { const t0 = performance.now(), r = await fetch('https://0.peerjs.com/peerjs/id?ts=' + Date.now(), { cache: 'no-store' }); line(r.ok, `Servidor de sinalização (${Math.round(performance.now() - t0)} ms)`); }
   catch { line(false, 'Servidor de sinalização: bloqueado ou fora do ar → troque de rede (ex.: 4G) ou tente mais tarde'); }
   // junta os "candidatos" de conexão: srflx = STUN funcionou, relay = TURN funcionou
@@ -121,7 +145,7 @@ function setup(c) {
   c.on('data', onData);
   c.on('close', () => { coop.on = false; removeAvatar(); banner('👥 Seu amigo saiu', 2); status('Desconectado'); });
 }
-export function closeCoop() { try { coop.conn?.close(); coop.peer?.destroy(); } catch { /* ok */ } coop.on = false; coop.conn = coop.peer = null; removeAvatar(); }
+export function closeCoop() { try { coop.conn?.close(); coop.peer?.destroy(); coop.hub?.stop(); } catch { /* ok */ } coop.on = false; coop.conn = coop.peer = coop.hub = null; removeAvatar(); }
 const send = o => { if (coop.conn?.open) try { coop.conn.send(o); } catch { /* ok */ } };
 export const coopSend = send;
 // toda magia "compartilhável" passa por aqui; ao repetir a magia do amigo, não reenvia (evita eco infinito)

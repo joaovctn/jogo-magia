@@ -11,7 +11,12 @@ var builder = WebApplication.CreateBuilder(args);
 
 // SQLite: um arquivo só, sem servidor de banco. Suficiente para um placar.
 builder.Services.AddDbContext<ScoresDb>(o =>
-    o.UseSqlite(builder.Configuration.GetConnectionString("Scores") ?? "Data Source=scores.db"));
+{
+    // Mesmo código, dois bancos: se a conexão for um Postgres (Neon, grátis e permanente), usa Npgsql;
+    // senão, SQLite num arquivo local (bom para desenvolver). O Entity Framework esconde a diferença.
+    var cs = builder.Configuration.GetConnectionString("Scores") ?? "Data Source=scores.db";
+    if (DbConn.IsPostgres(cs)) o.UseNpgsql(DbConn.ToNpgsql(cs)); else o.UseSqlite(cs);
+});
 
 // CORS: só o site do jogo (e o localhost de desenvolvimento) podem chamar a API pelo navegador.
 var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
@@ -19,6 +24,7 @@ var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).WithMethods("GET", "POST", "PUT", "DELETE")
     .WithHeaders("Content-Type", "Authorization", "X-Requested-With", "X-SignalR-User-Agent"))); // os 2 últimos: cabeçalhos do cliente SignalR
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<CoopRooms>(); // salas do cooperativo ficam na memória (somem se o servidor reiniciar)
 
 // Rate limit: cada IP pode enviar 5 placares por minuto. Evita spam no ranking.
 // (RateLimits:Submit muda o limite — só para o teste de carga local; veja loadtest/LEIAME.md)
@@ -220,6 +226,7 @@ app.MapGet("/api/stats/heatmap", async (ScoresDb db) =>
 });
 
 app.MapHub<ScoresHub>("/hubs/scores");
+app.MapHub<CoopHub>("/hubs/coop");
 
 app.Run();
 

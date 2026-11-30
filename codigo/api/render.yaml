@@ -15,3 +15,7 @@ services:
         generateValue: true   # chave dos tokens de login (JWT)
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
+      - key: ConnectionStrings__Scores
+        sync: false           # colar no painel a URL do Postgres do Neon (segredo: não fica no repositório)
+      - key: Admins__0
+        sync: false           # seu nome de usuário no jogo (vira administrador no painel)
