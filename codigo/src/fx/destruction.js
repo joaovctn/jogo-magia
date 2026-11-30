@@ -51,7 +51,23 @@ export function hitThings(p, radius, dmg, how) {
 }
 
 export const capHot = new THREE.Color(.5, 1.6, 2.2), capCool = new THREE.Color('#2a2420');
+// Personagem com ossos (SkinnedMesh): a cópia de uma malha com ossos continua presa aos ossos do
+// ORIGINAL, então as metades não acompanhariam o voo. Antes de cortar, "congelo" a pose atual:
+// calculo onde cada vértice está agora (applyBoneTransform) e troco por uma malha comum, sem ossos.
+function bakeSkinned(root) {
+  root.updateMatrixWorld(true);
+  const list = []; root.traverse(o => { if (o.isSkinnedMesh) list.push(o); });
+  for (const s of list) {
+    s.skeleton.update();
+    const geo = s.geometry.clone(), p = geo.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); s.applyBoneTransform(i, v); p.setXYZ(i, v.x, v.y, v.z); }
+    geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, s.material); m.position.copy(s.position); m.quaternion.copy(s.quaternion); m.scale.copy(s.scale);
+    s.parent.add(m); s.parent.remove(s);
+  }
+}
 export function cutGroup(g, center, floor, plane, r, h) {
+  bakeSkinned(g);
   for (const sign of [1, -1]) {
     const cut = plane.clone(); if (sign < 0) cut.negate();
     const live = cut.clone(), copy = g.clone(true), own = [];
@@ -60,8 +76,10 @@ export function cutGroup(g, center, floor, plane, r, h) {
     own.push(cap);
     const meshes = []; copy.traverse(o => { if (o.isMesh) meshes.push(o); });
     for (const o of meshes) {
-      o.material = o.material.clone(); o.material.clippingPlanes = [live]; o.material.side = THREE.FrontSide;
-      o.castShadow = !!Q.shadow; own.push(o.material);
+      // o material pode ser uma lista (malha única do personagem: um material por parte do corpo)
+      const cl = m => { const c = m.clone(); c.clippingPlanes = [live]; c.side = THREE.FrontSide; own.push(c); return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(cl) : cl(o.material);
+      o.castShadow = !!Q.shadow;
       o.add(new THREE.Mesh(o.geometry, cap));
     }
     const pivot = new THREE.Group(); pivot.position.copy(center); copy.position.sub(center); pivot.add(copy);

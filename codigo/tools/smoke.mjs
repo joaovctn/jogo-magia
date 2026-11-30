@@ -90,6 +90,10 @@ await step('v15: regiões, sobrevivência, itens, missões e perfis', async () =
     out.quests = m.quests?.daily?.length === 3 && m.quests?.weekly?.length === 3;
     const before = m.inv.length; for (let i = 0; i < 60; i++) { const e = r.spawnEnemy('skeleton', { x: r.player.x + 5, z: r.player.z - 5 }); r.killEnemy(e, e.pos.clone()); }
     out.drops = m.inv.length > before; // 60 mortes a 5% → quase certeza de pelo menos 1 item
+    // corte dimensional num inimigo com ossos (bug da v15: material em lista + malha presa aos ossos)
+    const k = r.spawnEnemy('knight', { x: r.player.x + 3, z: r.player.z - 6 }); k.speed = 0;
+    r.player.pitch = -.1; r.slash({ x: innerWidth * .2, y: innerHeight * .5 }, { x: innerWidth * .8, y: innerHeight * .55 });
+    out.cut = true; // se lançar erro, o passo falha
     document.getElementById('gearbtn').click(); out.gearUi = document.querySelectorAll('#gearslots .gear').length === 3; document.getElementById('gearov').hidden = true;
     document.getElementById('questbtn').click(); out.questUi = document.querySelectorAll('#questlist .quest').length === 6; document.getElementById('questov').hidden = true;
     return out;
