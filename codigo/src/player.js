@@ -4,6 +4,8 @@ import { castRoots } from './magic/spells.js';
 import { D } from './config.js';
 import { toggleMount } from './world/mount.js';
 import { touchDown, touchMove, touchOn, touchUp } from './ui/touch.js';
+import { pad } from './ui/access.js';
+import { duelRound } from './net/coop.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -72,10 +74,12 @@ export function updatePlayer(dt) {
     if (keys.KeyS || keys.ArrowDown) f--;
     if (keys.KeyD || keys.ArrowRight) s++;
     if (keys.KeyA || keys.ArrowLeft) s--;
+    if (pad.active && (pad.x || pad.y)) { s = pad.x; f = -pad.y; speed = 12; } // analógico do controle
     if (move) { s = clamp((move.x - move.x0) / 60, -1, 1); f = clamp((move.y0 - move.y) / 60, -1, 1); speed = 14; if (touchOn()) { player.yaw -= s * 2.2 * dt; s = 0; } } // modo toque: joystick gira
     // ☝️ só o indicador: anda para frente; a posição da mão na tela vira a câmera
     if (S.hand && S.hand.gesture === 'point') { f = 1; speed = 9; player.yaw -= (S.hand.pts[8].x / innerWidth - .5) * 2.4 * dt; }
   }
+  if (player.rooted > 0) { player.rooted -= dt; f = s = 0; } // preso pelas raízes do duelo
   const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
   const { yaw } = player, ox = player.x, oz = player.z;
   // empurrões (pancada do golem, chefão) decaem com o tempo
@@ -101,12 +105,12 @@ export function updatePlayer(dt) {
 }
 
 export function damagePlayer(n, src) {
-  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon) || !S.playing || player.invuln > 0) return;
+  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon || S.duel) || !S.playing || player.invuln > 0) return;
   if (stats.shield) { // o escudo absorve, gastando um pouco de mana
-    stats.mp = Math.max(0, stats.mp - n * .4); stats.blockT = .3; sound.block(); return;
+    stats.mp = Math.max(0, stats.mp - n * .4 * mods.shieldCost); stats.blockT = .3; sound.block(); return;
   }
   n *= D().dmg;
   stats.hp -= n; stats.hurtT = .6; stats.lastHurt = performance.now(); S.shake = Math.max(S.shake, .6); sound.hurt();
   if (src?.pos) S.hurtFrom = Math.atan2(src.pos.x - player.x, src.pos.z - player.z);
-  if (stats.hp <= 0) gameOver();
+  if (stats.hp <= 0) { if (S.duel) { stats.hp = 1; player.invuln = 3; duelRound(false); } else gameOver(); }
 }

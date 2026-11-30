@@ -12,4 +12,5 @@ export const player = { x: 0, z: 45, yaw: 0, pitch: -.04, jump: 0, vy: 0, vx: 0,
 export const stats = { hp: 100, maxHp: 100, mp: 100, hurtT: 0, lastHurt: 0 };
 // modificadores ganhos com as melhorias entre ondas
 export const mods = { dmg: 1, manaRegen: 1, cost: 1, chain: 0, meteors: 1, freeze: 1, tornado: 6, echo: false, vamp: 0, reflect: 1, slashFire: false };
-export function resetMods() { Object.assign(mods, { dmg: 1, manaRegen: 1, cost: 1, chain: 0, meteors: 1, freeze: 1, tornado: 6, echo: false, vamp: 0, reflect: 1, slashFire: false }); }
+export function resetMods() { Object.assign(mods, { dmg: 1, manaRegen: 1, cost: 1, chain: 0, meteors: 1, freeze: 1, tornado: 6, echo: false, vamp: 0, reflect: 1, slashFire: false,
+  craterBurn: 0, waveChill: 0, boltDmg: 1, shatter: 0, tornadoBolt: 0, rootLeech: 0, rootSize: 1, shieldCost: 1 }); } // evoluções (meta/progress.js)

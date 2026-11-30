@@ -63,3 +63,9 @@ export function readLandmarks(now) {
     return { lm: a || null, lm2: b || null, w: video.videoWidth, h: video.videoHeight };
   } catch (err) { rebuild(err); return { lm: null, w: video.videoWidth, h: video.videoHeight }; }
 }
+// enquanto você está no menu, baixa o modelo da mão e a biblioteca em segundo plano.
+// O service worker guarda tudo; quando você toca em Jogar, a câmera abre bem mais rápido.
+export function prefetchTracking() {
+  if (navigator.connection?.saveData || window.__fakeLandmarks) return;
+  setTimeout(() => { fetch(MODEL, { priority: 'low' }).catch(() => {}); fetch(`${BASE}/vision_bundle.mjs`, { priority: 'low' }).catch(() => {}); fetch(`${BASE}/wasm/vision_wasm_internal.wasm`, { priority: 'low' }).catch(() => {}); }, 2500);
+}

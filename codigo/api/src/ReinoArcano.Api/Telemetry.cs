@@ -15,7 +15,7 @@ public record EventInput(string? Session, string? Type, string? Label, double Va
 
 public static class EventValidator
 {
-    public static readonly HashSet<string> Types = ["session_start", "game_over", "wave_reached", "mission_end", "rune_fail", "gesture_rate", "spell_cast"];
+    public static readonly HashSet<string> Types = ["session_start", "game_over", "wave_reached", "mission_end", "rune_fail", "gesture_rate", "spell_cast", "level_up"];
     public static bool IsValid(EventInput e) =>
         e.Session is { Length: >= 8 and <= 40 } && e.Session.All(char.IsLetterOrDigit)
         && e.Type is not null && Types.Contains(e.Type)

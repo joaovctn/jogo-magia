@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Reino Arcano</title>
 <meta name="theme-color" content="#1c1645">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -40,6 +42,7 @@
 <div id="banner"></div>
 <div id="spellpop"></div>
 <div id="toast"></div>
+<div id="caption"></div>
 <div id="dialog" hidden>
   <div class="who">🧙 <b>Mestre Aldric</b></div>
   <p id="dlgtext"></p>
@@ -85,6 +88,7 @@
     <button id="dungeonbtn" class="alt">🕳️ Masmorra</button>
     <button id="cosbtn" class="alt">👘 Visual do mago</button>
     <button id="coopbtn" class="alt">👥 Cooperativo</button>
+    <button id="evobtn" class="alt">⭐ Evoluções</button>
   </div>
   <div class="row">
     <button id="book" class="alt">📖 Grimório</button>
@@ -150,6 +154,13 @@
     <label class="chk"><input type="checkbox" id="settele"> 📊 Enviar métricas anônimas (ajuda a melhorar o jogo)</label>
     <button id="setdiag" class="alt">🔬 Diagnóstico dos gestos</button>
     <button id="langbtn" class="alt">🌐 Idioma</button>
+    <h3 class="small">♿ Acessibilidade</h3>
+    <button id="colorbtn" class="alt">🎨 Cores: normal</button>
+    <label class="chk"><input type="checkbox" id="setcap"> 💬 Legendas para sons importantes</label>
+    <label class="chk"><input type="checkbox" id="setcalm"> 🕶️ Menos flashes e tremor (fotossensibilidade)</label>
+    <label class="chk"><input type="checkbox" id="setbig"> 🔠 Textos maiores</label>
+    <label class="chk"><input type="checkbox" id="setnpcvoice"> 🗣️ Voz do Mestre Aldric</label>
+    <p class="small">🎮 Controle: analógicos andam e olham · A pula · X meteoro · Y onda · B teleporte · LB escudo · RB tempestade · LT nevasca · RT corte · setas: terremoto, tornado e raízes</p>
   </div>
   <button data-close>Voltar</button>
 </div>
@@ -160,7 +171,16 @@
   <p id="coopcode" class="gold" style="font-size:40px;letter-spacing:8px;margin:4px 0"></p>
   <div class="row"><input id="coopinput" maxlength="4" placeholder="CÓDIGO" style="text-transform:uppercase;font-size:18px;padding:10px;border-radius:20px;border:0;width:120px;text-align:center"><button id="coopjoin" class="alt">Entrar</button></div>
   <p id="coopstatus" class="small"></p>
-  <div class="row"><button id="coopplay">Jogar juntos</button><button data-close class="alt">Voltar</button></div>
+  <p class="small">Quem criou a sala escolhe o modo:</p>
+  <div class="row"><button id="coopplay">🌿 Livre</button><button id="coopbattle">⚔️ Batalha em dupla</button><button id="coopduel">🤺 Duelo</button></div>
+  <button data-close class="alt">Voltar</button>
+</div>
+<div id="evoov" class="overlay" hidden>
+  <h2>⭐ Evoluções das magias</h2>
+  <p id="evolvl" class="small"></p>
+  <p class="small">Cada inimigo derrotado dá experiência. Cada nível dá 1 ponto. A segunda evolução de uma magia exige a primeira.</p>
+  <div id="evolist"></div>
+  <button data-close>Voltar</button>
 </div>
 <div id="cosov" class="overlay" hidden>
   <h2>👘 Visual do mago</h2>

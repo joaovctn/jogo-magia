@@ -9,6 +9,8 @@ import { stat, statMax } from '../meta/stats.js';
 import { BOSS_TYPES, bossImmune, bossModel, clearBossFx, updateBoss } from './bosses.js';
 import { WATER } from '../world/mapdata.js';
 import { weather } from '../core/weather.js';
+import { XP, addXp } from '../meta/progress.js';
+import { puppetHit, puppetTick, remoteTarget } from '../net/coop.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -39,6 +41,7 @@ export const enemies = [], orbs = [], shots = [], corpses = [];
 // alvo de missão (ex.: a carroça): inimigos perto dele preferem atacá-lo
 export const objective = { target: null, priority: false };
 function chooseTarget(e) {
+  if (remoteTarget.alive && distXZ(e.pos, remoteTarget) < distXZ(e.pos, player)) return remoteTarget; // cooperativo: ataca o amigo se ele estiver mais perto
   const o = objective.target;
   if (o && o.alive && e.role !== 'boss' && e.role !== 'dragon') { const dO = distXZ(e.pos, o), dP = distXZ(e.pos, player); if (objective.priority || dO < dP * 1.3) return o; }
   return player;
@@ -182,6 +185,7 @@ export function spawnEnemy(type, at) {
 
 export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (!e.alive) return;
+  if (e.puppet) { puppetHit(e, dmg, knock); if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, '#ffd36b'); return; } // dano vai para o servidor
   if (bossImmune(e)) { if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#c4b5fd'); sparks(from?.clone?.() || e.pos.clone(), 6, [2, 1, 4], 4); return; }
   // cavaleiro com escudo: bloqueia parte do dano que vem de frente (menos de área)
   if (e.type === 'knight' && !area && e.swing <= 0) {
@@ -201,7 +205,8 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
   const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * (S.eventScore || 1)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); statMax('combo', combo);
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * (S.eventScore || 1)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); addXp(XP.kill(e));
+  if (mods.shatter && e.frozen > 0) { hurtArea(e.pos, 6, 5 * mods.dmg, 12); for (let i = 0; i < 30; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(12), rand(2, 9), rv(12), .8, .4, .1, [3, 5, 7], [.8, 1.4, 2], 1, .3, 12); } // evolução: estilhaços statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }
@@ -363,6 +368,7 @@ export function updateEnemies(dt, now) {
     e.flash = Math.max(0, e.flash - dt * 4); e.cdT -= dt; e.special -= dt;
     for (const m of e.mats) m.emissive?.setRGB(e.flash * 3 + (e.frozen > 0 ? .2 : 0), e.flash * .3 + (e.frozen > 0 ? .5 : 0), e.flash * .2 + (e.frozen > 0 ? .8 : 0));
     if (e.held) continue; // na telecinese: quem manda é o jogador
+    if (e.puppet) { puppetTick(e, dt); continue; } // cooperativo: inimigo do servidor
     if (e.type === 'dragon') { updateDragon(e, dt, now); continue; }
     if (updateBoss(e, dt, now)) continue;
     const gy = groundY(e.pos.x, e.pos.z);

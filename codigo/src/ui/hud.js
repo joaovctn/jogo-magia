@@ -19,7 +19,9 @@ import { worldPortalAt } from '../world/dungeon.js';
 import { clip } from './clip.js';
 import { toggleAR } from '../world/ar.js';
 import { toggleLang } from './i18n.js';
-import { drawCoopName, hostRoom, joinRoom } from '../net/coop.js';
+import { chooseCoopMode, coop, drawCoopName, hostRoom, joinRoom } from '../net/coop.js';
+import { lvl, renderEvolutions } from '../meta/progress.js';
+import { COLOR_MODES, applyAccess } from './access.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -86,9 +88,15 @@ export function initMenus(actions) {
   for (const b of $('buildbar').querySelectorAll('button')) b.onclick = e => { e.stopPropagation(); placeBuild(b.dataset.b); };
   $('dungeonbtn').onclick = () => actions.dungeon();
   $('coopbtn').onclick = () => { $('coopov').hidden = false; };
+  $('evobtn').onclick = () => { renderEvolutions(); $('evoov').hidden = false; };
+  const showColor = () => { $('colorbtn').textContent = `🎨 Cores: ${{ normal: 'normal', protan: 'protanopia (vermelho)', deutan: 'deuteranopia (verde)', tritan: 'tritanopia (azul)' }[settings.color || 'normal']}`; };
+  showColor(); $('colorbtn').onclick = () => { const i = COLOR_MODES.indexOf(settings.color || 'normal'); settings.color = COLOR_MODES[(i + 1) % COLOR_MODES.length]; saveSettings(); applyAccess(); showColor(); };
+  for (const [id, key] of [['setcap', 'captions'], ['setcalm', 'calm'], ['setbig', 'bigText'], ['setnpcvoice', 'npcVoice']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); applyAccess(); };
   $('coophost').onclick = () => hostRoom();
   $('coopjoin').onclick = () => joinRoom($('coopinput').value);
-  $('coopplay').onclick = () => { $('coopov').hidden = true; actions.start('free'); };
+  $('coopplay').onclick = () => coop.on ? chooseCoopMode('free') : ($('coopov').hidden = true, actions.start('free'));
+  $('coopbattle').onclick = () => chooseCoopMode('battle');
+  $('coopduel').onclick = () => chooseCoopMode('duel');
   $('cosbtn').onclick = () => { renderCosmetics(); $('cosov').hidden = false; };
   $('dailybtn').onclick = () => { renderDaily(); $('dailyov').hidden = false; };
   $('dailyplay').onclick = () => { $('dailyov').hidden = true; actions.daily(); };
@@ -260,7 +268,7 @@ export function updateHud(dt, now) {
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = 0;
   const lines = [];
   if (S.mode === 'battle') lines.push(`Onda ${battle.wave} · Inimigos ${enemies.filter(e => e.alive).length + Math.max(0, battle.toSpawn)}`);
-  lines.push(`Pontos ${S.score}`);
+  lines.push(`Pontos ${S.score} · ⭐${lvl.level}`);
   if (buff.id) lines.push(`${BUFFS[buff.id].icon} ${BUFFS[buff.id].name} ${Math.ceil(buff.t)}s`);
   const h = Math.floor(day.t * 24), m = Math.floor((day.t * 24 - h) * 60);
   lines.push(`${day.night > .5 ? '🌙' : '☀️'} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
@@ -378,7 +386,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens;
-  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false;
+  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false; $('setcap').checked = !!settings.captions; $('setcalm').checked = !!settings.calm; $('setbig').checked = !!settings.bigText; $('setnpcvoice').checked = settings.npcVoice !== false;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }
 function renderDaily() {

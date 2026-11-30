@@ -3,6 +3,7 @@
 import { dailyFx } from '../meta/daily.js';
 import { statMax } from '../meta/stats.js';
 import { track } from '../meta/telemetry.js';
+import { isGuestBattle } from '../net/coop.js';
 // @imports-end
 import { Q } from '../config.js';
 import { S, stats, mods } from '../state.js';
@@ -59,7 +60,7 @@ function pickType() {
   return 'knight';
 }
 export function updateBattle(dt, now) {
-  if (!battle.on || battle.choosing) return;
+  if (!battle.on || battle.choosing || isGuestBattle()) return; // no cooperativo, quem gera as ondas é o servidor
   const alive = enemies.filter(e => e.alive).length;
   if (battle.toSpawn > 0 && alive < Q.enemies && (battle.spawnT -= dt) <= 0) {
     // chegam em grupos de 2 ou 3, como um esquadrão

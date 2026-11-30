@@ -59,6 +59,29 @@ await step('modo batalha e inimigos', async () => {
   await page.click('#battle');
   await page.waitForFunction(() => window.__reino.enemies.length > 0, null, { timeout: 30_000 });
 });
+await step('missões 1 a 6 começam sem erro', async () => {
+  for (let id = 1; id <= 6; id++) { await page.evaluate(i => { const r = window.__reino; r.clearEnemies?.(); r.S.mode = 'story'; r.startMission(i); }, id); await wait(700); }
+  await page.evaluate(() => { window.__reino.S.mode = 'free'; });
+});
+await step('runas, duas mãos e evoluções', async () => {
+  await page.evaluate(() => { const r = window.__reino; for (const n of ['circle', 'triangle', 'zigzag', 'square']) { r.rune.last = null; r.castRune?.(n); } r.castClap(); r.castTidal(); });
+  await wait(1200);
+});
+await step('masmorra entra e gera salas', async () => {
+  const rooms = await page.evaluate(() => { const r = window.__reino; r.enterDungeon(1); return r.dungeon.rooms.length; });
+  if (rooms < 4) throw new Error('poucas salas: ' + rooms);
+  await wait(800);
+});
+await step('cooperativo: marionetes e duelo (simulados)', async () => {
+  const res = await page.evaluate(() => {
+    const r = window.__reino; r.coop.on = true; r.coop.host = false; r.coop.mode = 'battle';
+    r.onData({ e: [[7, 'knight', r.player.x, 0, r.player.z - 10, 0, 1, 0]], w: 2, s: 10 });
+    const ok = r.enemies.some(e => e.netId === 7 && e.puppet);
+    r.coop.mode = 'duel'; r.S.duel = true; const hp = r.stats.hp; r.onData({ c: 'strike', t: [r.player.x, 0, r.player.z] });
+    const hurt = r.stats.hp < hp; r.coop.on = false; r.S.duel = false; return ok && hurt;
+  });
+  if (!res) throw new Error('marionete ou dano do duelo falhou');
+});
 await step('sem erros no console', async () => { if (errors.length) throw new Error(errors.join(' | ')); });
 
 await browser.close(); server.close();

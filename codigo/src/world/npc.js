@@ -8,6 +8,8 @@ import { $ } from '../core/util.js';
 import { S, player } from '../state.js';
 import { MISSIONS, mission } from '../meta/missions.js';
 import { meta } from '../meta/talents.js';
+import { settings } from '../core/settings.js';
+import { lang } from '../ui/i18n.js';
 // @imports-end
 const LORE = [
   'Há mil anos, o Reino Arcano era protegido pela Pedra das Marés. Quando ela rachou, a magia vazou para o mundo.',
@@ -39,17 +41,17 @@ function build() {
 const dlg = { lines: [], i: 0, shown: 0, choices: null, after: null };
 export const dialogOpen = () => !$('dialog').hidden;
 export function say(lines, choices = null, after = null) {
-  Object.assign(dlg, { lines: Array.isArray(lines) ? lines : [lines], i: 0, shown: 0, choices, after });
+  Object.assign(dlg, { lines: Array.isArray(lines) ? lines : [lines], i: 0, shown: 0, choices, after }); speak(dlg.lines[0]);
   $('dialog').hidden = false; $('dlgchoices').innerHTML = ''; S.paused = true;
 }
 const lineDone = () => dlg.shown >= (dlg.lines[dlg.i] || '').length;
 function next() {
   if (!lineDone()) { dlg.shown = 999; return; } // toque: mostra a frase toda
-  if (dlg.i < dlg.lines.length - 1) { dlg.i++; dlg.shown = 0; return; }
+  if (dlg.i < dlg.lines.length - 1) { dlg.i++; dlg.shown = 0; speak(dlg.lines[dlg.i]); return; }
   if (dlg.choices) return; // esperando um botão
   if (dlg.after) dlg.after(); else close();
 }
-function close() { $('dialog').hidden = true; S.paused = false; npc.cool = 4; }
+function close() { speechSynthesis?.cancel(); $('dialog').hidden = true; S.paused = false; npc.cool = 4; }
 function menu() {
   const nm = MISSIONS.find(m => m.id === meta.story + 1);
   say('O que você quer saber, jovem mago?', [
@@ -88,3 +90,13 @@ export function updateNpc(dt, now) {
   }
 }
 export function initDialog() { $('dialog').onclick = () => next(); }
+// voz do mestre: o próprio navegador fala (síntese de voz). Voz mais grave e devagar = velho sábio.
+function speak(text) {
+  if (!settings.npcVoice && settings.npcVoice !== undefined || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text), want = lang.cur === 'en' ? 'en' : 'pt';
+  const v = speechSynthesis.getVoices().filter(v => v.lang.startsWith(want));
+  u.voice = v.find(x => /male|homem|daniel|ricardo|felipe/i.test(x.name)) || v[0] || null;
+  u.lang = want === 'en' ? 'en-US' : 'pt-BR'; u.pitch = .7; u.rate = .95; u.volume = settings.sfx ?? 1;
+  speechSynthesis.speak(u);
+}

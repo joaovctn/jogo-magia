@@ -2,7 +2,7 @@
 // @imports-begin
 import { enemies, killEnemy, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
-import { castBlink, castClap, castMeteor, castQuake, castRoots, castTidal, castTornado, castWave, forced, roots, rune, slash, strike } from './magic/spells.js';
+import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, forced, roots, rune, slash, strike } from './magic/spells.js';
 import { things } from './world/things.js';
 import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
@@ -38,9 +38,12 @@ import { initDialog, updateNpc } from './world/npc.js';
 import { track } from './meta/telemetry.js';
 import { startSession } from './meta/leaderboard.js';
 import { initI18n } from './ui/i18n.js';
-import { coop, onData, updateCoop } from './net/coop.js';
+import { coop, duelPlace, onData, setCoopStarter, updateCoop, updateCoopNet } from './net/coop.js';
 import { setupPostFx, updatePostFx } from './core/postfx.js';
 import { grade, sunDir } from './core/engine.js';
+import { applyEvolutions } from './meta/progress.js';
+import { applyAccess, updateAccess, updateGamepad, wrapCaptions } from './ui/access.js';
+import { prefetchTracking } from './hand/tracking.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -92,10 +95,10 @@ async function ensureCamera() {
 let startedAt = 0;
 function prepare(mode) {
   if (mode !== 'free') toggleAR(false);
-  resetDaily(); S.daily = false; dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
+  resetDaily(); S.daily = false; S.duel = false; dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
   clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
-  applyTalents(); // talentos comprados valem em toda partida
+  applyTalents(); applyEvolutions(); // talentos e evoluções valem em toda partida
   startMusic(); if (settings.voice && !voice.on) setVoice(true);
   track('session_start', mode);
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
@@ -129,6 +132,12 @@ async function playDaily() {
 async function playMission(id) {
   await withTutorial(() => { prepare('story'); startMission(id); });
 }
+// cooperativo: livre, batalha em dupla (o servidor gera as ondas) ou duelo (sem inimigos)
+setCoopStarter(async mode => {
+  if (mode === 'duel') { await withTutorial(() => { prepare('free'); S.duel = true; duelPlace(); banner(`⚔️ Duelo contra ${coop.name}! Use suas magias`, 3); }); return; }
+  if (mode === 'battle') { await withTutorial(() => { prepare('battle'); if (coop.host) startBattle(); else { battle.on = true; banner(`👥 Batalha em dupla com ${coop.name}`, 3); } }); return; }
+  start('free');
+});
 function quit() { S.playing = false; battle.on = false; abortMission(); clearEnemies(); showMenu('Reino Arcano'); }
 const secs = () => Math.round((performance.now() - startedAt) / 1000);
 onGameOver(() => {
@@ -193,7 +202,7 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateCoop(real); updateAR(); updateNpc(real, now);
+  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateCoop(real); updateGamepad(real); updateAccess(real); updateCoopNet(real); updateAR(); updateNpc(real, now);
   { // música: quanto mais inimigos perto, mais intensa
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
@@ -219,14 +228,14 @@ async function boot() {
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog(); setupPostFx();
+  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

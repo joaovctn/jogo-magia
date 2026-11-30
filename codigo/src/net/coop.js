@@ -7,18 +7,20 @@ import { banner } from '../ui/hud.js';
 import { launchMeteorAt, rootBurst, strike } from '../magic/spells.js';
 import { groundY } from '../world/buildings.js';
 import { shockRing } from '../fx/spellfx.js';
-import { hurtArea } from '../enemies/enemies.js';
-import { mods, player } from '../state.js';
+import { damageEnemy, enemies, hurtArea, killEnemy, spawnEnemy } from '../enemies/enemies.js';
+import { S, mods, player, stats } from '../state.js';
 import { scene } from '../core/engine.js';
 import { glow } from '../fx/particles.js';
 import { rand, rv } from '../core/math.js';
+import { damagePlayer } from '../player.js';
+import { battle } from '../enemies/battle.js';
 // @imports-end
 // O PeerJS cuida da "apresentação" (sinalização) pelo servidor público dele; depois disso os
 // dados vão direto de um aparelho para o outro, sem servidor no meio.
 // O que é compartilhado: posição do amigo (ele aparece no seu mundo) e as magias dele, que
 // acontecem também no seu mundo e acertam os seus inimigos. Os inimigos ainda não são
 // sincronizados: cada um enfrenta os seus. Por isso o cooperativo é no modo livre.
-export const coop = { on: false, peer: null, conn: null, code: '', remote: null, avatar: null, sendT: 0, name: 'Amigo' };
+export const coop = { on: false, peer: null, conn: null, code: '', remote: null, avatar: null, sendT: 0, name: 'Amigo', host: false, mode: 'free', score: [0, 0] };
 const PREFIX = 'reino-arcano-';
 let replaying = false;
 const status = t => { $('coopstatus').textContent = t; };
@@ -33,7 +35,7 @@ export async function hostRoom() {
   coop.peer = new window.Peer(PREFIX + coop.code);
   status('Criando sala...');
   coop.peer.on('open', () => { $('coopcode').textContent = coop.code; status('Sala criada! Passe o código para o seu amigo.'); });
-  coop.peer.on('connection', c => setup(c));
+  coop.peer.on('connection', c => { coop.host = true; setup(c); });
   coop.peer.on('error', e => status('Erro: ' + (e.type || e.message)));
 }
 export async function joinRoom(code) {
@@ -41,12 +43,12 @@ export async function joinRoom(code) {
   try { await loadPeer(); } catch (e) { status('Erro: ' + e.message); return; }
   closeCoop();
   coop.peer = new window.Peer(); status('Conectando...');
-  coop.peer.on('open', () => setup(coop.peer.connect(PREFIX + code, { reliable: true })));
+  coop.peer.on('open', () => { coop.host = false; setup(coop.peer.connect(PREFIX + code, { reliable: true })); });
   coop.peer.on('error', e => status(e.type === 'peer-unavailable' ? 'Sala não encontrada' : 'Erro: ' + (e.type || e.message)));
 }
 function setup(c) {
   coop.conn = c;
-  c.on('open', () => { coop.on = true; status('Conectado! Toquem em "Jogar juntos".'); send({ hello: savedName() || 'Mago' }); });
+  c.on('open', () => { coop.on = true; status(coop.host ? 'Conectado! Escolha o modo abaixo.' : 'Conectado! Espere quem criou a sala escolher o modo.'); send({ hello: savedName() || 'Mago' }); });
   c.on('data', onData);
   c.on('close', () => { coop.on = false; removeAvatar(); banner('👥 Seu amigo saiu', 2); status('Desconectado'); });
 }
@@ -55,10 +57,16 @@ const send = o => { if (coop.conn?.open) try { coop.conn.send(o); } catch { /* o
 // toda magia "compartilhável" passa por aqui; ao repetir a magia do amigo, não reenvia (evita eco infinito)
 export function shareCast(kind, p) { if (coop.on && !replaying) send({ c: kind, t: [p.x, p.y, p.z] }); }
 export function onData(d) {
+  if (d.start && !coop.host) { coop.mode = d.start; $('coopov').hidden = true; startCoop?.(d.start); }
+  if (d.e && !coop.host) applySnapshot(d);
+  if (d.hit && coop.host) { const e = enemies.find(o => o.netId === d.hit[0] && o.alive); if (e) damageEnemy(e, d.hit[1], coop.avatar?.position || e.pos, d.hit[2] || 0, true); }
+  if (d.hurt) damagePlayer(d.hurt);
+  if (d.lost) duelRound(true);
   if (d.hello) { coop.name = String(d.hello).slice(0, 16); banner(`👥 ${coop.name} entrou no seu mundo!`, 3); }
   if (d.p) { coop.remote = { x: d.p[0], z: d.p[1], yaw: d.p[2], fly: d.p[3] || 0, t: performance.now() }; if (!coop.avatar) buildAvatar(); }
   if (d.c) {
     const t = V(d.t[0], d.t[1], d.t[2]); replaying = true;
+    if (coop.mode === 'duel') duelHit(d.c, t);
     try {
       if (d.c === 'meteor') launchMeteorAt(t);
       else if (d.c === 'strike') strike(t);
@@ -93,4 +101,59 @@ export function drawCoopName(g2d, toScreen) {
   const s = toScreen(coop.avatar.position.clone().add(V(0, 2.9, 0)));
   if (!s.front) return;
   g2d.font = 'bold 13px system-ui'; g2d.textAlign = 'center'; g2d.fillStyle = '#000a'; g2d.fillText(`👥 ${coop.name}`, s.x + 1, s.y + 1); g2d.fillStyle = '#fde68a'; g2d.fillText(`👥 ${coop.name}`, s.x, s.y);
+}
+
+// ======================= modos: livre, batalha em dupla e duelo =======================
+let startCoop = null;
+export function setCoopStarter(fn) { startCoop = fn; }
+export function chooseCoopMode(mode) { // só quem criou a sala escolhe
+  if (!coop.on) { status('Conecte primeiro'); return; }
+  coop.mode = mode; coop.score = [0, 0]; send({ start: mode }); $('coopov').hidden = true; startCoop?.(mode);
+}
+// Batalha em dupla: quem criou a sala é o "servidor". Os inimigos só existem de verdade lá;
+// o amigo recebe a posição e a vida deles 10x por segundo e mostra "marionetes".
+// Quando o amigo acerta uma marionete, ele avisa o servidor, que aplica o dano.
+let netSeq = 0;
+export function netIdFor(e) { if (!e.netId) e.netId = ++netSeq; return e.netId; }
+export const isGuestBattle = () => coop.on && !coop.host && coop.mode === 'battle';
+export const isHostBattle = () => coop.on && coop.host && coop.mode === 'battle';
+function snapshot() {
+  return { e: enemies.filter(e => e.alive).map(e => [netIdFor(e), e.type, +e.pos.x.toFixed(1), +e.pos.y.toFixed(1), +e.pos.z.toFixed(1), +(e.g.rotation.y).toFixed(2), +(e.hp / e.maxHp).toFixed(2), e.frozen > 0 ? 1 : 0]), w: battle.wave, s: S.score };
+}
+function applySnapshot(d) {
+  const seen = new Set();
+  for (const [id, type, x, y, z, ry, hp, fr] of d.e) {
+    seen.add(id);
+    let e = enemies.find(o => o.netId === id && o.alive);
+    if (!e) { e = spawnEnemy(type, { x, z }); if (!e) continue; e.netId = id; e.puppet = true; e.pos.set(x, y, z); }
+    e.net = { x, y, z, ry }; e.hp = hp * e.maxHp; e.frozen = fr ? .2 : 0;
+  }
+  for (const e of enemies) if (e.puppet && e.alive && !seen.has(e.netId)) killEnemy(e, e.pos, 4); // morreu no servidor
+  battle.wave = d.w; S.score = d.s;
+}
+export function puppetTick(e, dt) { // marionete anda suave até a posição que chegou pela rede
+  if (!e.net) return; const k = 1 - Math.pow(.0005, dt);
+  e.pos.x += (e.net.x - e.pos.x) * k; e.pos.y += (e.net.y - e.pos.y) * k; e.pos.z += (e.net.z - e.pos.z) * k; e.g.rotation.y = e.net.ry;
+}
+export function puppetHit(e, dmg, knock) { send({ hit: [e.netId, +dmg.toFixed(2), knock] }); e.flash = 1; }
+// alvo extra para a IA do servidor: o amigo (o dano chega lá pela rede)
+export const remoteTarget = { get x() { return coop.avatar?.position.x ?? 0; }, get z() { return coop.avatar?.position.z ?? 0; }, y: 0, radius: .6, get alive() { return isHostBattle() && !!coop.avatar; }, hit(d) { send({ hurt: d }); } };
+// Duelo: cada um calcula o dano que RECEBE das magias do outro (quem apanha decide = menos trapaça e menos atraso)
+const ARENA = [{ x: 210, z: 170, yaw: 0 }, { x: 210, z: 130, yaw: Math.PI }];
+export function duelPlace() { const a = ARENA[coop.host ? 0 : 1]; Object.assign(player, { x: a.x, z: a.z, yaw: a.yaw }); stats.hp = stats.maxHp; stats.mp = 100; }
+function duelHit(kind, t) {
+  const d = () => Math.hypot(player.x - t.x, player.z - t.z);
+  if (kind === 'meteor') setTimeout(() => { if (d() < 12) damagePlayer(28 * (1 - d() / 14)); }, 1450); // espera o meteoro cair
+  else if (kind === 'strike') { if (d() < 6) damagePlayer(10); }
+  else if (kind === 'roots') { if (d() < 10) { player.rooted = 2; banner('🌿 Você foi preso!', 1.2); } }
+  else if (kind === 'wave' || kind === 'nova') { const r = kind === 'nova' ? 18 : 25; if (d() < r) { damagePlayer(10); const dx = player.x - t.x, dz = player.z - t.z, l = Math.hypot(dx, dz) || 1; player.pushX = dx / l * 25; player.pushZ = dz / l * 25; } }
+}
+export function duelRound(iWon) {
+  coop.score[iWon ? 0 : 1]++;
+  banner(iWon ? `🏆 Você venceu a rodada! (${coop.score[0]} × ${coop.score[1]})` : `💀 ${coop.name} venceu a rodada (${coop.score[0]} × ${coop.score[1]})`, 3);
+  if (!iWon) send({ lost: 1 });
+  setTimeout(duelPlace, 2500);
+}
+export function updateCoopNet(dt) {
+  if (isHostBattle() && (coop.snapT = (coop.snapT || 0) - dt) <= 0) { coop.snapT = .1; send(snapshot()); }
 }

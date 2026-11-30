@@ -52,7 +52,7 @@ export function explode(p) {
   ring.position.copy(p).add(V(0, .5, 0)); scene.add(ring);
   waves.push({ ring, center: p.clone(), r: 1, prev: -100, max: 45, speed: 70, dome: null, hits: false });
   carve([{ x: p.x, z: p.z, r: 13, depth: 5, burn: 1 }]);
-  mark(p, 9, 16); igniteArea(p, 16, 10); // brasa na cratera e fogo na grama em volta
+  mark(p, 9, mods.craterBurn ? 40 : 16); igniteArea(p, 16, mods.craterBurn ? 22 : 10); // brasa na cratera e fogo na grama em volta
   for (const e of enemies) if (e.alive && distXZ(e.pos, p) < 14 + e.radius) react(e, 'fire', p);
   for (const t of near(p.x, p.z, 30)) {
     if (t.dead) continue;
@@ -102,7 +102,7 @@ export function strike(target) {
   sparks(target.clone().add(V(0, .5, 0)), 30, ELEC, 14); smoke(target, 3, 1, 3, 2.5, .2);
   carve([{ x: target.x, z: target.z, r: 2.8, depth: .7, burn: 1 }]);
   for (const e of enemies) if (e.alive && distXZ(e.pos, target) < 6 + e.radius) react(e, 'bolt', target);
-  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg * elemMul('bolt'), 8, true, true); scare(target, 40); chainLightning(target);
+  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg * mods.boltDmg * elemMul('bolt'), 8, true, true); scare(target, 40); chainLightning(target);
   sound.thunder(target);
   mark(target, 2.2, 4); if (Math.random() < .3) ignite(target.x, target.z); shareCast('strike', target);
   shockRing(target, [3, 4, 9], 1, 10, .35, .3); beam(target, [3, 4, 9], 60, 1.8, .22); punch(.004, .12);
@@ -216,7 +216,7 @@ export const ready = id => now0() >= (cd[id] || 0);
 export function cdFrac(id, now) { const s = SPELL[id]; return s.cd ? clamp(((cd[id] || 0) - now) / s.cd, 0, 1) : 0; }
 export const costOf = (id, amount) => (amount ?? SPELL[id].cost) * mods.cost;
 export function spend(id, amount) {
-  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon)) return true;
+  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon || S.duel)) return true;
   const c = costOf(id, amount);
   if (stats.mp < c) { if (now0() > (cd.nomana || 0)) { sound.nomana(); cd.nomana = now0() + 600; S.noMana = .35; } return false; }
   stats.mp -= c; return true;
@@ -427,7 +427,7 @@ export function updateSpells(dt, now) {
         if (t.kind === 'tree') topple(t, w.center);
         else if (d < 55 && (t.hp -= 2) <= 0) shatter(t, w.center, 1.2); else dust(t.pos.clone().setY(t.pos.y + 1), 3, 4, 3);
       }
-      for (const e of enemies) if (e.alive && !e.held && !e.flying) { const d = distXZ(e.pos, w.center); if (d >= w.prev && d < w.r) { damageEnemy(e, 2 * mods.dmg, w.center, e.huge ? 0 : 30, true); e.stun = Math.max(e.stun, .9); } }
+      for (const e of enemies) if (e.alive && !e.held && !e.flying) { const d = distXZ(e.pos, w.center); if (d >= w.prev && d < w.r) { damageEnemy(e, 2 * mods.dmg, w.center, e.huge ? 0 : 30, true); e.stun = Math.max(e.stun, .9); if (mods.waveChill) e.chill = Math.min(.95, (e.chill || 0) + .6); } }
       for (let i = 0; i < 8; i++) { const a = rand(0, 7), x = w.center.x + Math.cos(a) * w.r, z = w.center.z + Math.sin(a) * w.r; dust(V(x, heightAt(x, z), z), 1, 1, 3); }
     }
     if (w.r >= w.max) { scene.remove(w.ring); w.ring.geometry.dispose(); w.ring.material.dispose(); if (w.dome) { scene.remove(w.dome); w.dome.geometry.dispose(); w.dome.material.dispose(); } }
@@ -496,6 +496,7 @@ export function updateSpells(dt, now) {
     dangers.push({ x: t.pos.x, z: t.pos.z, r: 12, t: .2 });
     for (let i = 0; i < 6; i++) { const h = rand(0, 38), a = rand(0, 7), rr = 1.5 + h * .22; smk.add(t.pos.x + Math.cos(a) * rr, t.pos.y + h, t.pos.z + Math.sin(a) * rr, -Math.sin(a) * 14, 3, Math.cos(a) * 14, rand(1, 2), 2.5, 7, [.36, .31, .25], [.3, .27, .22], .5 * k, .5, 0); }
     for (let i = 0; i < 3; i++) { const a = now / 200 + i * 2.1, rr = rand(5, 9); dust(V(t.pos.x + Math.cos(a) * rr, t.pos.y, t.pos.z + Math.sin(a) * rr), 1, 1, 3); }
+    if (mods.tornadoBolt && Math.random() < dt * 1.2) { const e = enemies.find(o => o.alive && !o.cloak && distXZ(o.pos, t.pos) < 14); if (e) strike(e.pos.clone()); } // evolução: tornado elétrico
     if (Math.random() < dt * 1.5) { // raio dentro do funil
       const h0 = rand(8, 30), a0 = rand(0, 7), p0 = t.pos.clone().add(V(Math.cos(a0) * 3, h0, Math.sin(a0) * 3)), p1 = p0.clone().add(V(rv(6), -rand(5, 10), rv(6)));
       const mesh = new THREE.Mesh(tube(zigzag(p0, p1, 6, 2), .1), boltMat); scene.add(mesh); bolts.push({ mesh, life: .1 }); flashLight(p0, '#bcc8ff', 500, .15);
@@ -578,6 +579,7 @@ export function rootBurst(c, r, hold) {
   for (const e of enemies) {
     if (!e.alive || e.flying || distXZ(e.pos, c) > r + e.radius) continue;
     e.rootT = e.huge ? hold * .35 : hold; e.stun = Math.max(e.stun, e.rootT); damageEnemy(e, 3 * mods.dmg, c, 0);
+    if (mods.rootLeech) stats.hp = Math.min(stats.maxHp, stats.hp + 3); // evolução: raízes famintas
     for (let k = 0; k < 5; k++) { // raízes inclinadas para dentro, abraçando o inimigo
       const a = k / 5 * Math.PI * 2, x = e.pos.x + Math.cos(a) * e.radius * 1.1, z = e.pos.z + Math.sin(a) * e.radius * 1.1;
       spawnRoot(x, z, e.height * .42, .45, Math.atan2(e.pos.x - x, e.pos.z - z));
@@ -590,7 +592,7 @@ export function rootBurst(c, r, hold) {
 export function castRoots(target) {
   if (!ready('roots') || !spend('roots')) return;
   cd.roots = now0() + SPELL.roots.cd; notifyCast('roots');
-  rootBurst(target, 10, 4 * mods.freeze); shareCast('roots', target);
+  rootBurst(target, 10 * mods.rootSize, 4 * mods.freeze); shareCast('roots', target);
   dangers.push({ x: target.x, z: target.z, r: 12, t: 1 });
 }
 export function thornRing(c, r) {
