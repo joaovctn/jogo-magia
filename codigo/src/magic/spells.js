@@ -162,14 +162,17 @@ export const SPELLS = [
   { id: 'storm', icon: '⚡', name: 'Tempestade', how: 'Dois dedos (✌️) e aponte. Raios caem onde você mira.', cost: 5, key: '5' },
   { id: 'ice', icon: '❄️', name: 'Nevasca', how: 'Chifrinho (🤘, indicador e mindinho). Congela quem estiver no cone.', cost: 14, key: '6 (segure)', hold: true },
   { id: 'shield', icon: '🛡️', name: 'Escudo', how: 'Joinha (👍) segurado. Bloqueia dano e devolve flechas.', cost: 12, key: '7 (segure)', hold: true },
-  { id: 'blink', icon: '✨', name: 'Teleporte', how: 'Três dedos (indicador, médio e anelar). Teleporta para onde aponta.', cost: 20, cd: 3000, key: '8' }
+  { id: 'blink', icon: '✨', name: 'Teleporte', how: 'Três dedos (indicador, médio e anelar). Teleporta para onde aponta.', cost: 20, cd: 3000, key: '8' },
+  { id: 'roots', icon: '🌿', name: 'Raízes', how: 'Hang loose (🤙, polegar e mindinho). Raízes brotam onde você mira e prendem os inimigos.', cost: 25, cd: 4000, key: '9' }
 ];
 export const SPELL = Object.fromEntries(SPELLS.map(s => [s.id, s]));
 // combos: duas magias em sequência rápida viram uma terceira, mais forte
 export const COMBOS = [
-  { a: 'meteor', b: 'wave', icon: '🌠', name: 'Chuva de meteoros', how: 'Meteoro e, em até 2,5 s, a onda (empurrar). Caem 6 meteoros.' },
-  { a: 'ice', b: 'storm', icon: '🌨️', name: 'Tempestade glacial', how: 'Nevasca e, logo depois, a tempestade: os raios congelam.' },
-  { a: 'shield', b: 'blink', icon: '💫', name: 'Salto explosivo', how: 'Escudo e, logo depois, o teleporte: explode na saída e na chegada.' }
+  { id: 'rain', a: 'meteor', b: 'wave', icon: '🌠', name: 'Chuva de meteoros', how: 'Meteoro e, em até 2,5 s, a onda (empurrar). Caem 6 meteoros.' },
+  { id: 'glacial', a: 'ice', b: 'storm', icon: '🌨️', name: 'Tempestade glacial', how: 'Nevasca e, logo depois, a tempestade: os raios congelam.' },
+  { id: 'nova', a: 'shield', b: 'blink', icon: '💫', name: 'Salto explosivo', how: 'Escudo e, logo depois, o teleporte: explode na saída e na chegada.' },
+  { id: 'burn', a: 'roots', b: 'meteor', icon: '🔥', name: 'Raízes em chamas', how: 'Raízes e, logo depois, o meteoro: quem está preso pega fogo.' },
+  { id: 'thorns', a: 'roots', b: 'wave', icon: '🌵', name: 'Chuva de espinhos', how: 'Raízes e, logo depois, a onda: espinhos brotam em volta de você.' }
 ];
 let lastCast = { id: null, t: 0 };
 export const frost = { t: 0 };
@@ -178,8 +181,10 @@ export function notifyCast(id) {
   lastCast = combo ? { id: null, t: 0 } : { id, t: now };
   if (!combo) { spellPop(SPELL[id].icon, SPELL[id].name); return null; }
   spellPop(combo.icon, 'Combo: ' + combo.name, true); sound.perk(); S.score += 50;
-  if (combo.b === 'wave') { const base = aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }); for (let i = 0; i < 6; i++) setTimeout(() => launchMeteor(base.clone().add(V(rv(18), 0, rv(18)))), i * 220); }
-  if (combo.b === 'storm') frost.t = 5;
+  if (combo.id === 'rain') { const base = aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }); for (let i = 0; i < 6; i++) setTimeout(() => launchMeteor(base.clone().add(V(rv(18), 0, rv(18)))), i * 220); }
+  if (combo.id === 'glacial') frost.t = 5;
+  if (combo.id === 'burn') for (const e of enemies) if (e.alive && e.rootT > 0) { e.burnT = 6; e.burnTick = 0; }
+  if (combo.id === 'thorns') { const c = V(player.x, 0, player.z); [7, 13, 19].forEach((r, i) => setTimeout(() => thornRing(c, r), i * 180)); }
   return combo;
 }
 function nova(p) {
@@ -251,9 +256,9 @@ export function castBlink(pt) {
   if (!to || distXZ(to, player) > 30) { const f = flatForward(); to = V(player.x + f.x * 24, 0, player.z + f.z * 24); }
   to.x = clamp(to.x, -EDGE, EDGE); to.z = clamp(to.z, -EDGE, EDGE);
   for (let i = 0; i < 40; i++) { const p = from.clone().lerp(V(to.x, groundY(to.x, to.z) + 1, to.z), i / 40); glow.add(p.x + rv(.4), p.y + rv(.4), p.z + rv(.4), rv(1), rv(1), rv(1), rand(.4, .9), 1.2, .1, [3, 1.2, 5], [.5, .2, 1], 1, 1, 0); }
-  if (combo) nova(V(player.x, groundY(player.x, player.z), player.z));
+  if (combo?.id === 'nova') nova(V(player.x, groundY(player.x, player.z), player.z));
   player.x = to.x; player.z = to.z; pushOut(player, .5);
-  if (combo) nova(V(to.x, groundY(to.x, to.z), to.z));
+  if (combo?.id === 'nova') nova(V(to.x, groundY(to.x, to.z), to.z));
   player.invuln = .5; S.screenFlash = Math.max(S.screenFlash, .3); sound.blink();
 }
 
@@ -338,10 +343,12 @@ export function updateSpells(dt, now) {
   else if (hand?.motion === 'left' || hand?.motion === 'right') castTornado(hand.motion === 'right' ? 1 : -1);
   if (g === 'bolt') castStorm(assist(aimPoint(hand.pts[8])), .3);
   if (g === 'three' && S.lastGesture !== 'three') castBlink(hand.pts[8]);
+  if (g === 'shaka' && S.lastGesture !== 'shaka') castRoots(assist(aimPoint(hand.pts[9])));
   S.lastGesture = g;
   const aimPt = hand && (g === 'horns') ? hand.pts[8] : center();
   const iceOn = g === 'horns' || keys.Digit6 || forced.ice, shieldOn = g === 'thumb' || keys.Digit7 || forced.shield;
 
+  updateRoots(dt);
   // ---- telecinese: o objeto segue a mão com uma "mola" ----
   if (ptr.held) {
     const h = ptr.held, prev = h.pos.clone();
@@ -513,3 +520,61 @@ export function updateSpells(dt, now) {
 }
 // cancela tudo ao recomeçar uma partida
 export function resetSpells() { for (const k in cd) delete cd[k]; for (const t of tornados) { t.life = 0; scene.remove(t.mesh); } tornados.length = quakes.length = dangers.length = 0; ptr.active = false; ptr.held = null; S.held = null; storm.on = 0; }
+
+// ======================= raízes =======================
+// Cada raiz é um cone fino e torto que cresce do chão, segura um tempo e volta para a terra.
+export const roots = [];
+export const rootGeo = (() => {
+  const g = new THREE.ConeGeometry(.32, 3.2, 5, 6).translate(0, 1.6, 0), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + Math.sin(y * 1.4) * .3 * y / 3.2); }
+  g.computeVertexNormals(); return g;
+})();
+export const rootMat = std({ color: '#5b3f26', map: TEX.wood, roughness: .95 });
+export function spawnRoot(x, z, s, lean = 0, dir = rand(0, 7)) {
+  const m = new THREE.Mesh(rootGeo, rootMat);
+  m.position.set(x, heightAt(x, z) - .3, z); m.rotation.order = 'YXZ'; m.rotation.set(lean, dir, 0);
+  m.scale.set(s, .01, s); scene.add(m); roots.push({ m, s, t: 0, life: rand(3.6, 4.4) });
+}
+// prende quem estiver no círculo: "stun" é o mesmo estado de atordoado que a IA já respeita
+export function rootBurst(c, r, hold) {
+  for (let i = 0; i < 16; i++) { const a = rand(0, 7), d = Math.sqrt(Math.random()) * r; spawnRoot(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, rand(.6, 1.3), rand(-.3, .3)); }
+  for (const e of enemies) {
+    if (!e.alive || e.flying || distXZ(e.pos, c) > r + e.radius) continue;
+    e.rootT = e.huge ? hold * .35 : hold; e.stun = Math.max(e.stun, e.rootT); damageEnemy(e, 3 * mods.dmg, c, 0);
+    for (let k = 0; k < 5; k++) { // raízes inclinadas para dentro, abraçando o inimigo
+      const a = k / 5 * Math.PI * 2, x = e.pos.x + Math.cos(a) * e.radius * 1.1, z = e.pos.z + Math.sin(a) * e.radius * 1.1;
+      spawnRoot(x, z, e.height * .42, .45, Math.atan2(e.pos.x - x, e.pos.z - z));
+    }
+  }
+  dust(c, 14, r * .6, 3); sound.crumble(c); S.shake = Math.max(S.shake, .6);
+}
+export function castRoots(target) {
+  if (!ready('roots') || !spend('roots')) return;
+  cd.roots = now0() + SPELL.roots.cd; notifyCast('roots');
+  rootBurst(target, 10, 4 * mods.freeze);
+  dangers.push({ x: target.x, z: target.z, r: 12, t: 1 });
+}
+export function thornRing(c, r) {
+  const n = Math.round(r * 1.6);
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + rv(.1), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r; spawnRoot(x, z, rand(.8, 1.4), -.35, Math.atan2(x - c.x, z - c.z)); }
+  for (const e of enemies) if (e.alive && !e.flying) { const d = distXZ(e.pos, c); if (Math.abs(d - r) < 3.5 + e.radius) damageEnemy(e, 7 * mods.dmg, c, e.huge ? 0 : 14, true); }
+  dust(V(c.x, heightAt(c.x, c.z), c.z), 10, r, 3); sound.crumble(V(c.x, heightAt(c.x, c.z), c.z)); S.shake = Math.max(S.shake, .5);
+}
+export function updateRoots(dt) {
+  for (const o of roots) {
+    o.t += dt;
+    const grow = Math.min(1, o.t / .22), shrink = Math.min(1, (o.life - o.t) / .5);
+    o.m.scale.y = o.s * Math.max(.01, (1 - Math.pow(1 - grow, 3)) * shrink);
+    if (o.t >= o.life) { scene.remove(o.m); o.done = true; }
+  }
+  prune(roots, o => !o.done);
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    if (e.rootT > 0) e.rootT -= dt;
+    if (e.burnT > 0) { // combo Raízes em chamas: dano contínuo
+      e.burnT -= dt; e.burnTick -= dt;
+      if (Math.random() < .5) fire(e.pos.clone().add(V(rv(.5), e.height * .5, rv(.5))), 2, .6, 2, 1.5, .5);
+      if (e.burnTick <= 0) { e.burnTick = .5; damageEnemy(e, 2 * mods.dmg, e.pos, 0); }
+    }
+  }
+}

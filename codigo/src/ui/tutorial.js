@@ -16,6 +16,7 @@ const STEPS = [
   { g: 'three', icon: '🖖', text: 'Três dedos: indicador, médio e anelar' },
   { g: 'horns', icon: '🤘', text: 'Chifrinho: indicador e mindinho' },
   { g: 'thumb', icon: '👍', text: 'Joinha: punho fechado com o polegar para cima' },
+  { g: 'shaka', icon: '🤙', text: 'Hang loose: só o polegar e o mindinho abertos' },
   { m: 'push', icon: '💥', text: 'Mão aberta: empurre rápido em direção à câmera' },
   { m: 'down', icon: '🌋', text: 'Mão aberta: bata rápido para baixo' },
   { m: 'side', icon: '🌪️', text: 'Mão aberta: varra rápido para o lado' }
@@ -57,7 +58,7 @@ export function updateTutorial(dt) {
   T.t += dt;
   $('tutskip').hidden = T.t < 6; // depois de 6 s aparece o "pular"
   if (!h) { $('tutfeedback').textContent = 'Não estou vendo sua mão — afaste um pouco e ilumine o rosto/mão'; T.hold = Math.max(0, T.hold - dt); return; }
-  const seen = { open: '✋', fist: '✊', pinch: '🤏', point: '☝️', bolt: '✌️', three: '🖖', horns: '🤘', thumb: '👍', none: '❔' }[h.gesture] || '❔';
+  const seen = { open: '✋', fist: '✊', pinch: '🤏', point: '☝️', bolt: '✌️', three: '🖖', horns: '🤘', thumb: '👍', shaka: '🤙', none: '❔' }[h.gesture] || '❔';
   $('tutfeedback').textContent = `Estou vendo: ${seen}`;
   if (h.gesture === 'open') { T.openGap.push(h.gap); if (T.openGap.length > 60) T.openGap.shift(); }
   if (s.g) {

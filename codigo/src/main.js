@@ -2,7 +2,7 @@
 // @imports-begin
 import { enemies, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
-import { castBlink, castMeteor, castQuake, castTornado, castWave, forced, slash, strike } from './magic/spells.js';
+import { castBlink, castMeteor, castQuake, castRoots, castTornado, castWave, forced, roots, slash, strike } from './magic/spells.js';
 import { things } from './world/things.js';
 import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, storyDone } from './meta/talents.js';
@@ -134,7 +134,10 @@ function frame(now) {
   const real = Math.min((now - last) / 1000, .05); last = now;
   // "hit stop": um instante em câmera lenta nos golpes fortes
   S.hitStop = Math.max(0, S.hitStop - real);
-  const dt = S.paused ? 0 : real * (S.hitStop > 0 ? .25 : 1);
+  S.slowmo = Math.max(0, (S.slowmo || 0) - real);
+  // câmera lenta: 20% da velocidade e, nos últimos 0,3 s, volta suave ao normal
+  const slow = S.slowmo > .3 ? .2 : S.slowmo > 0 ? .2 + .8 * (1 - S.slowmo / .3) : 1;
+  const dt = S.paused ? 0 : real * (S.hitStop > 0 ? .25 : 1) * slow;
   try { updateHandInput(now); } catch (err) { S.hand = null; if (!handErr) { handErr = true; console.warn(err); } }
   updatePlayer(dt);
   if (S.playing && !S.paused) {
@@ -168,7 +171,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

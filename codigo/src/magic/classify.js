@@ -20,6 +20,8 @@ export function classify(p, stroking = false, C = DEFAULT_CALIB) {
     return thumbUp ? 'thumb' : 'fist';
   }
   if (i && k && !m && !r) return 'horns';
+  // 🤙 só o mindinho em pé e o polegar bem aberto (longe da base do mindinho)
+  if (k && n === 1 && d2(p[4], p[17]) > size * .95) return 'shaka';
   if (i && m && r && !k) return 'three';
   if (i && m && !r && !k) return 'bolt';
   if (i && n === 1) return 'point';

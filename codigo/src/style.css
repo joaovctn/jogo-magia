@@ -17,13 +17,13 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 #bossbar{position:fixed;top:44px;left:50%;transform:translateX(-50%);width:min(70vw,460px);text-align:center;font-weight:800;color:#fdba74;text-shadow:0 2px 4px #000;pointer-events:none}
 #bossbar .bar{height:12px}
 #bossbar .bar i{background:linear-gradient(90deg,#7c2d12,#f97316)}
-#spells{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(10,44px);gap:6px}
+#spells{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(11,44px);gap:6px}
 .sp{position:relative;width:44px;height:44px;border-radius:12px;background:#0009;box-shadow:0 0 0 1px #fff4;display:grid;place-items:center;font-size:21px;overflow:hidden;cursor:pointer;touch-action:none}
 .sp b{position:absolute;left:0;right:0;bottom:0;background:#000b}
 .sp small{position:absolute;bottom:1px;right:4px;font-size:10px;color:#93c5fd}
 .sp.off{filter:grayscale(1) brightness(.6)}
 .sp.on{box-shadow:0 0 0 2px #facc15,0 0 14px #facc15}
-@media (max-width:560px){#spells{grid-template-columns:repeat(5,40px);gap:5px}.sp{width:40px;height:40px;font-size:19px}#bars{bottom:112px}}
+@media (max-width:560px){#spells{grid-template-columns:repeat(6,40px);gap:5px}.sp{width:40px;height:40px;font-size:19px}#bars{bottom:112px}}
 #map{position:fixed;top:10px;right:10px;left:auto;bottom:auto;width:120px;height:120px;border-radius:50%;pointer-events:none}
 #pausebtn{position:fixed;top:138px;right:12px;width:40px;height:40px;padding:0;border-radius:50%;background:#0008;font-size:18px}
 #banner{position:fixed;top:26%;left:0;right:0;text-align:center;font-size:32px;font-weight:800;color:#ffd36b;text-shadow:0 0 20px #ff9d2e99,0 2px 6px #000;pointer-events:none;opacity:0;transition:opacity .4s;padding:0 12px}

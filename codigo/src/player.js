@@ -1,4 +1,8 @@
 // Jogador: controles (teclado, mouse, toque), movimento, dano e mana.
+// @imports-begin
+import { castRoots } from './magic/spells.js';
+import { D } from './config.js';
+// @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
 import { camera } from './core/engine.js';
@@ -26,6 +30,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit3') castQuake();
   if (e.code === 'Digit4') castTornado(Math.random() < .5 ? 1 : -1);
   if (e.code === 'Digit8') castBlink(c);
+  if (e.code === 'Digit9') castRoots(assist(aimPoint(c)));
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -94,6 +99,7 @@ export function damagePlayer(n, src) {
   if (stats.shield) { // o escudo absorve, gastando um pouco de mana
     stats.mp = Math.max(0, stats.mp - n * .4); stats.blockT = .3; sound.block(); return;
   }
+  n *= D().dmg;
   stats.hp -= n; stats.hurtT = .6; stats.lastHurt = performance.now(); S.shake = Math.max(S.shake, .6); sound.hurt();
   if (src?.pos) S.hurtFrom = Math.atan2(src.pos.x - player.x, src.pos.z - player.z);
   if (stats.hp <= 0) gameOver();

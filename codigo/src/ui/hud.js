@@ -1,6 +1,8 @@
 // Interface: menus, grimório, cartas de melhoria, barra de magias, minimapa e desenhos sobre a tela.
 // @imports-begin
 import { tracking } from '../hand/tracking.js';
+import { D, cycleDifficulty } from '../config.js';
+import { castRoots } from '../magic/spells.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -23,7 +25,7 @@ import { COMBOS } from '../magic/spells.js';
 import { vibrationOn, setVibration } from './feedback.js';
 
 const fx = $('fx'), g2d = fx.getContext('2d');
-const NAMES = { pinch: '🤏 Pinça', fist: '✊ Meteoro', open: '✋ Pronto (empurre, bata ou varra)', bolt: '✌️ Tempestade', point: '☝️ Andando', thumb: '👍 Escudo', horns: '🤘 Nevasca', three: '✨ Teleporte', none: '✨' };
+const NAMES = { pinch: '🤏 Pinça', fist: '✊ Meteoro', open: '✋ Pronto (empurre, bata ou varra)', bolt: '✌️ Tempestade', point: '☝️ Andando', thumb: '👍 Escudo', horns: '🤘 Nevasca', three: '✨ Teleporte', shaka: '🤙 Raízes', none: '✨' };
 let bannerT = 0;
 const nums = []; // números de dano flutuando
 
@@ -50,6 +52,8 @@ export function initMenus(actions) {
   const cb = () => $('cambtn').textContent = S.camPref ? '📷 Câmera visível' : '📷 Câmera escondida';
   cb(); $('cambtn').onclick = () => { S.camPref = !S.camPref; cb(); };
   $('recal').onclick = () => { togglePause(); actions.tutorial(); };
+  const showDif = () => { const d = D(); $('difbtn').textContent = `${d.icon} ${d.name}`; };
+  showDif(); $('difbtn').onclick = () => { cycleDifficulty(); showDif(); };
   $('endmenu').onclick = () => { $('endov').hidden = true; showMenu('Reino Arcano'); };
   updateCrystals();
   $('closebook').onclick = () => $('grimoire').hidden = true;
@@ -72,6 +76,7 @@ export function initMenus(actions) {
       else if (s.id === 'quake') castQuake();
       else if (s.id === 'tornado') castTornado(Math.random() < .5 ? 1 : -1);
       else if (s.id === 'blink') castBlink(c);
+      else if (s.id === 'roots') castRoots(assist(aimPoint(c)));
       else banner(s.id === 'slash' ? 'Corte: arraste com a pinça (ou botão direito)' : 'Telecinese: pinça parada sobre o alvo', 2.5);
     };
     el.onpointerup = el.onpointerleave = () => { forced[s.id] = false; };
@@ -221,7 +226,7 @@ export function updateHud(dt, now) {
   $('bossbar').classList.toggle('hide', !boss); if (boss) $('bosshp').style.width = Math.max(0, boss.hp / boss.maxHp) * 100 + '%';
   $('combo').textContent = S.combo >= 2 && S.comboT > 0 ? `Combo x${S.combo}` : '';
   S.comboT = Math.max(0, S.comboT - dt); if (S.comboT <= 0) S.combo = 0;
-  const g = S.hand?.gesture, act = { pinch: S.held ? 'grab' : 'slash', fist: 'meteor', bolt: 'storm', horns: 'ice', thumb: 'shield', three: 'blink' }[g];
+  const g = S.hand?.gesture, act = { pinch: S.held ? 'grab' : 'slash', fist: 'meteor', bolt: 'storm', horns: 'ice', thumb: 'shield', three: 'blink', shaka: 'roots' }[g];
   for (const s of SPELLS) {
     const el = $('sp-' + s.id); if (!el) continue;
     el.querySelector('b').style.height = cdFrac(s.id, now) * 100 + '%';
@@ -256,15 +261,24 @@ function drawOverlay(dt) {
     g2d.fillStyle = '#ffffff55'; g2d.beginPath(); g2d.arc(move.x0 + clamp(move.x - move.x0, -58, 58), move.y0 + clamp(move.y - move.y0, -58, 58), 24, 0, 7); g2d.fill();
   }
   // barras de vida dos inimigos e setas para quem está fora da tela
+  g2d.textAlign = 'center';
   for (const e of enemies) {
-    if (!e.alive || e.type === 'boss') continue;
+    if (!e.alive) continue;
     const s = toScreen(e.pos.clone().setY(e.pos.y + e.height + .4));
     if (s.front && s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight) {
-      if (e.hp < e.maxHp) { g2d.fillStyle = '#000a'; g2d.fillRect(s.x - 20, s.y, 40, 5); g2d.fillStyle = e.frozen > 0 ? '#7dd3fc' : '#ef4444'; g2d.fillRect(s.x - 20, s.y, 40 * Math.max(0, e.hp) / e.maxHp, 5); }
-    } else if (distXZ(e.pos, player) < 45) {
-      const a = player.yaw + Math.PI - Math.atan2(e.pos.x - player.x, e.pos.z - player.z), r = Math.min(innerWidth, innerHeight) * .38;
-      g2d.save(); g2d.translate(innerWidth / 2 + Math.sin(a) * r, innerHeight / 2 - Math.cos(a) * r); g2d.rotate(a);
-      g2d.fillStyle = e.role === 'ranged' ? '#facc15cc' : '#ef4444cc'; g2d.beginPath(); g2d.moveTo(0, -14); g2d.lineTo(10, 6); g2d.lineTo(-10, 6); g2d.fill(); g2d.restore();
+      if (!e.huge && e.hp < e.maxHp) { g2d.fillStyle = '#000a'; g2d.fillRect(s.x - 20, s.y, 40, 5); g2d.fillStyle = e.frozen > 0 ? '#7dd3fc' : '#ef4444'; g2d.fillRect(s.x - 20, s.y, 40 * Math.max(0, e.hp) / e.maxHp, 5); }
+    } else {
+      // fora da tela: seta na borda. Mais forte quando perto; pisca quando vai atacar você
+      const dist = distXZ(e.pos, player); if (dist > 90) continue;
+      const a = player.yaw + Math.PI - Math.atan2(e.pos.x - player.x, e.pos.z - player.z), rx = innerWidth * .42, ry = innerHeight * .34; // elipse: não cobre a barra de magias
+      const danger = dist < (e.reach || 2) + 5 || (e.role === 'ranged' && e.cdT < .7 && dist < 60) || e.breath > 0;
+      g2d.save(); g2d.translate(innerWidth / 2 + Math.sin(a) * rx, innerHeight * .46 - Math.cos(a) * ry);
+      g2d.globalAlpha = danger ? .65 + .35 * Math.sin(performance.now() / 70) : Math.max(.3, 1 - dist / 90);
+      g2d.save(); g2d.rotate(a); const k = e.huge ? 1.8 : danger ? 1.3 : 1; g2d.scale(k, k);
+      g2d.fillStyle = danger ? '#ff2a2a' : e.role === 'ranged' ? '#facc15' : '#ef4444';
+      g2d.beginPath(); g2d.moveTo(0, -14); g2d.lineTo(10, 6); g2d.lineTo(-10, 6); g2d.fill(); g2d.restore();
+      g2d.font = 'bold 11px system-ui'; g2d.fillStyle = '#fff'; g2d.fillText(e.huge ? `⚠ ${Math.round(dist)} m` : `${Math.round(dist)} m`, 0, 24);
+      g2d.restore(); g2d.globalAlpha = 1;
     }
   }
   // direção de onde veio o último golpe

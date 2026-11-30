@@ -1,6 +1,7 @@
 // Inimigos: modelos, inteligência (máquina de estados), projéteis e orbes.
 // @imports-begin
 import { windU } from '../core/materials.js';
+import { D } from '../config.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -127,6 +128,7 @@ export function spawnEnemy(type, at) {
       think: rand(0, .12), slot: rand(0, Math.PI * 2), strafe: Math.random() < .5 ? 1 : -1, fear: 0, special: rand(3, 6), summon: 12, enraged: false };
     if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
+    e.hp = e.maxHp = Math.round(e.maxHp * D().hp);
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
     scene.add(e.g); enemies.push(e);
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
@@ -161,6 +163,8 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (e.type === 'boss') { S.hitStop = .6; S.screenFlash = .8; for (let i = 0; i < 6; i++) dropOrb(e.pos.clone().add(V(rv(4), 2, rv(4))), i % 2 ? 'hp' : 'mp'); }
   else if (Math.random() < .55) dropOrb(e.pos.clone().add(V(0, 1, 0)), Math.random() < .3 ? 'hp' : 'mp');
   if (combo >= 3) S.hitStop = Math.max(S.hitStop, .08);
+  // golpe final: chefe ou último inimigo da onda → câmera lenta por um instante
+  if (S.mode !== 'free' && (e.huge || (battle.on && battle.toSpawn <= 0 && !enemies.some(o => o.alive)))) { S.slowmo = 1.3; S.screenFlash = Math.max(S.screenFlash, .4); sound.boom?.(e.pos); }
   // os vizinhos ficam com medo
   for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
   if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }

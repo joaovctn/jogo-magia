@@ -6,7 +6,7 @@ import { classify, motionOf, measure, DEFAULT_CALIB } from '../src/magic/classif
 
 // Monta uma mão em pixels: pulso em (0,0), dedos apontando para cima (y negativo).
 // fingers = [indicador, médio, anelar, mínimo] esticado (true) ou dobrado (false).
-// thumb = 'out' (aberto de lado), 'in' (dobrado na palma), 'up' (joinha) ou 'pinch' (encostado no indicador).
+// thumb = 'out' (aberto de lado), 'shaka' (bem aberto), 'in' (dobrado na palma), 'up' (joinha) ou 'pinch' (encostado no indicador).
 function hand(fingers, thumb = 'in') {
   const p = Array.from({ length: 21 }, () => ({ x: 0, y: 0 }));
   const bases = [[5, -30, -100], [9, -10, -100], [13, 10, -98], [17, 30, -90]];
@@ -19,6 +19,7 @@ function hand(fingers, thumb = 'in') {
     out: [[-25, -25], [-45, -45], [-60, -60], [-75, -75]],
     in: [[-25, -25], [-35, -45], [-30, -60], [-20, -70]],
     up: [[-25, -25], [-40, -70], [-45, -150], [-50, -200]],
+    shaka: [[-25, -25], [-50, -45], [-75, -60], [-100, -70]],
     pinch: [[-25, -25], [-45, -70], [-40, -140], [-32, -178]],
   }[thumb];
   T.forEach(([x, y], k) => { p[1 + k] = { x, y }; });
@@ -40,6 +41,8 @@ const cases = [
   ['three', [true, true, true, false], 'in'],
   ['horns', [true, false, false, true], 'in'],
   ['pinch', [true, false, false, false], 'pinch'],
+  ['shaka', [false, false, false, true], 'shaka'],
+  ['none', [false, false, false, true], 'in'], // só o mindinho, polegar dobrado: não é nada
 ];
 for (const [want, fingers, thumb] of cases) {
   test(`reconhece "${want}"`, () => assert.equal(classify(hand(fingers, thumb)), want));
