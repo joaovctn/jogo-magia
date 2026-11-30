@@ -497,6 +497,7 @@ const wingGeo = (() => {
   for (let i = 1; i < P.length - 1; i++) pos.push(...P[0], ...P[i], ...P[i + 1]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 })();
+const dragonEye = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.2, .3) }); // olhos âmbar brilhando
 export function dragonModel(own) {
   const g = new THREE.Group(), scales = own(new THREE.MeshStandardMaterial({ color: '#5c1c14', roughness: .55, metalness: .25, emissive: new THREE.Color(.25, .03, 0) }));
   const belly = own(new THREE.MeshStandardMaterial({ color: '#b07a3a', roughness: .7 }));
@@ -508,9 +509,15 @@ export function dragonModel(own) {
   for (let i = 0; i < 5; i++) neck.push(add(sphereG, scales, 0, .5 + i * .55, 3.2 + i * .9));
   neck.forEach((m, i) => m.scale.setScalar(1 - i * .12));
   const head = new THREE.Group(); head.position.set(0, 3.4, 7.6); g.add(head);
-  add(new THREE.BoxGeometry(1.1, .8, 2.2), scales, 0, 0, .5, head);
+  add(sphereG, scales, 0, .12, -.1, head).scale.set(.62, .5, .75); // crânio
+  add(new THREE.CylinderGeometry(.26, .5, 1.7, 8).rotateX(Math.PI / 2), scales, 0, -.02, 1.05, head); // focinho
+  for (const x of [-1, 1]) {
+    add(new THREE.ConeGeometry(.16, .5, 5), scales, x * .36, .45, .45, head).rotation.set(.6, 0, x * -.3); // sobrancelha
+    for (let k = 0; k < 4; k++) add(new THREE.ConeGeometry(.04, .18, 4), M.bone || belly, x * (.24 - k * .03), -.3, .6 + k * .35, head).rotation.x = Math.PI; // dentes
+    add(sphereG, new THREE.MeshBasicMaterial({ color: new THREE.Color(.05, .02, 0) }), x * .12, .1, 1.88, head).scale.setScalar(.05); // narinas
+  }
   const jaw = add(new THREE.BoxGeometry(.9, .3, 1.8), belly, 0, -.5, .5, head);
-  for (const x of [-1, 1]) { add(new THREE.ConeGeometry(.15, 1.2, 6), belly, x * .4, .6, -.4, head).rotation.x = -.9; add(sphereG, M.eye, x * .42, .2, 1.1, head).scale.setScalar(.12); }
+  for (const x of [-1, 1]) { add(new THREE.ConeGeometry(.15, 1.2, 6), belly, x * .4, .6, -.4, head).rotation.x = -.9; add(sphereG, dragonEye, x * .4, .2, .55, head).scale.set(.1, .13, .1); }
   const mouth = new THREE.Object3D(); mouth.position.set(0, -.2, 1.7); head.add(mouth);
   for (let i = 0; i < 8; i++) tail.push(add(sphereG, scales, 0, 0, -3.4 - i * 1.1));
   tail.forEach((m, i) => m.scale.setScalar(1.1 - i * .12));

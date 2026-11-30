@@ -25,6 +25,11 @@ const skin = new THREE.MeshPhysicalMaterial({
   vertexColors: true, roughness: .5, sheen: .6, sheenRoughness: .5, sheenColor: new THREE.Color('#ff8f70'),
   clearcoat: .04, normalMap: TEX.skinN, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: .65
 });
+// "subsurface" barato: nas bordas (onde a normal fica de lado para a câmera) a pele ganha um
+// brilho quente, como a luz que atravessa a orelha ou a ponta dos dedos contra o sol
+skin.onBeforeCompile = sh => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);\n  totalEmissiveRadiance += vec3(.9, .32, .18) * rim * .22;');
+};
 const geo = new THREE.BufferGeometry();
 const pos = new Float32Array(NV * 3), uv = new Float32Array(NV * 2), col = new Float32Array(NV * 3), idx = [];
 geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));

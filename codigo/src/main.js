@@ -39,6 +39,8 @@ import { track } from './meta/telemetry.js';
 import { startSession } from './meta/leaderboard.js';
 import { initI18n } from './ui/i18n.js';
 import { coop, onData, updateCoop } from './net/coop.js';
+import { setupPostFx, updatePostFx } from './core/postfx.js';
+import { grade, sunDir } from './core/engine.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -197,7 +199,7 @@ function frame(now) {
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
   } updateAmbient(dt, now);
   updateDestruction(dt); updateFx(dt);
-  updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight(); arAfterLight();
+  updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight(); arAfterLight(); updatePostFx(); grade.uniforms.time.value = now % 1000;
   updateHand(real, now);
   rebuildBatches();
   render();
@@ -217,14 +219,14 @@ async function boot() {
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog();
+  initChunks(); buildWorld(); buildExtras(); buildMapBase(); applyCosmetics(); initDialog(); setupPostFx();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));
