@@ -89,3 +89,13 @@ button.alt{background:#334155}
 .overlay{justify-content:flex-start}
 .overlay>:first-child{margin-top:auto}.overlay>:last-child{margin-bottom:auto}
 .overlay:not(#menu){background:radial-gradient(#1c1645f7,#07061afc);z-index:40}
+
+#diag{position:fixed;top:60px;left:10px;width:260px;max-height:calc(100vh - 80px);overflow:auto;background:#0b0a1aee;border-radius:14px;padding:10px;z-index:35;font-size:12px;box-shadow:0 0 0 1px #a78bfa66}
+#diag canvas{position:static;inset:auto;width:100%;height:auto;border-radius:8px;display:block;z-index:auto;pointer-events:none}#diag p{margin:6px 0}
+#diag .row{gap:6px}#diag button{font-size:12px;padding:6px 10px}
+.dbar{display:grid;grid-template-columns:96px 1fr 34px;align-items:center;gap:6px;margin:3px 0}
+.dbar i{height:8px;border-radius:4px;background:linear-gradient(90deg,#64748b var(--v),#ffffff14 var(--v));position:relative}
+.dbar i.ok{background:linear-gradient(90deg,#22c55e var(--v),#ffffff14 var(--v))}
+.dbar i::after{content:'';position:absolute;left:var(--l);top:-3px;width:2px;height:14px;background:#facc15}
+.dbar b{text-align:right}
+.card.rune{background:#f59e0b1f;box-shadow:0 0 0 1px #f59e0b66}.card.two{background:#67e8f91a;box-shadow:0 0 0 1px #67e8f966}

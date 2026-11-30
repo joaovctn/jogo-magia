@@ -19,10 +19,11 @@ import { groundY } from '../world/buildings.js';
 import { aimPoint, assist, groundHit, rayAt, reticle, screenPick, segDist2D, toScreen } from '../aim.js';
 import { EDGE } from '../world/mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { spellPop } from '../ui/feedback.js';
+import { spellPop, vibrate } from '../ui/feedback.js';
 import { ignite, igniteArea, mark } from '../world/extras.js';
 import { stat } from '../meta/stats.js';
 import { beam, embers, frostMark, implode, punch, shockRing, spike } from '../fx/spellfx.js';
+import { closedness, recognize } from './runes.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -360,11 +361,13 @@ export function updateSpells(dt, now) {
   if (g === 'bolt') castStorm(assist(aimPoint(hand.pts[8])), .3);
   if (g === 'three' && S.lastGesture !== 'three') castBlink(hand.pts[8]);
   if (g === 'shaka' && S.lastGesture !== 'shaka') castRoots(assist(aimPoint(hand.pts[9])));
+  updateRuneStroke(g, hand, now);
+  updateTwoHands(now);
   S.lastGesture = g;
   const aimPt = hand && (g === 'horns') ? hand.pts[8] : center();
   const iceOn = g === 'horns' || keys.Digit6 || forced.ice, shieldOn = g === 'thumb' || keys.Digit7 || forced.shield;
 
-  updateRoots(dt);
+  updateRoots(dt); updateTides(dt, now);
   // ---- telecinese: o objeto segue a mão com uma "mola" ----
   if (ptr.held) {
     const h = ptr.held, prev = h.pos.clone();
@@ -603,4 +606,127 @@ export function updateRoots(dt) {
       if (e.burnTick <= 0) { e.burnTick = .5; damageEnemy(e, 2 * mods.dmg, e.pos, 0); }
     }
   }
+}
+
+// ======================= runas desenhadas com o indicador =======================
+// Com o gesto "apontar" (☝️) o jogo grava o caminho da ponta do dedo. Ao baixar o dedo,
+// o reconhecedor $1 compara o desenho com os modelos; se parecer o bastante, lança a runa.
+export const RUNES = {
+  circle: { icon: '⭕', name: 'Anel de cura', how: 'Desenhe um círculo com o indicador: cura 35 de vida.', cost: 30 },
+  triangle: { icon: '🔺', name: 'Pilares de fogo', how: 'Desenhe um triângulo: colunas de fogo explodem onde você mira.', cost: 35 },
+  zigzag: { icon: '⚡', name: 'Fúria do trovão', how: 'Desenhe um Z: raios caem nos 8 inimigos mais perto.', cost: 40 },
+  square: { icon: '🧱', name: 'Muralha de pedra', how: 'Desenhe um quadrado: uma muralha de espinhos sobe na sua frente.', cost: 35 }
+};
+export const rune = { pts: [], t: 0, last: null };
+function updateRuneStroke(g, hand, now) {
+  if (g === 'point') {
+    const p = hand.pts[8], last = rune.pts[rune.pts.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 3) rune.pts.push({ x: p.x, y: p.y, t: now });
+    while (rune.pts.length && now - rune.pts[0].t > 2500) rune.pts.shift(); // só os últimos 2,5 s
+    return;
+  }
+  if (rune.pts.length >= 12) {
+    const pts = rune.pts; let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    if (len > innerHeight * .35) {
+      const r = recognize(pts), closed = closedness(pts) < .18;
+      const ok = r.name && r.score > .74 && (r.name === 'zigzag' ? !closed : closed);
+      if (ok) castRune(r.name, centroidOf(pts)); else if (len > innerHeight * .6) spellPop('❔', 'Runa não reconhecida', false);
+    }
+  }
+  rune.pts.length = 0;
+}
+const centroidOf = pts => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
+export function castRune(name, screenPt) {
+  const R = RUNES[name];
+  if (!ready('rune') || !spend('rune', R.cost)) return;
+  cd.rune = now0() + 5000; rune.last = { name, t: .8 };
+  spellPop(R.icon, R.name, false); stat('casts', 1); stat('runes', 1); vibrate(50);
+  const target = assist(aimPoint(screenPt || center())), g = V(player.x, groundY(player.x, player.z), player.z);
+  if (name === 'circle') {
+    stats.hp = Math.min(stats.maxHp, stats.hp + 35); shockRing(g, [1, 4, 1.4], 1, 14, .8, .3); sound.heal(g);
+    for (let i = 0; i < 60; i++) glow.add(g.x + rv(4), g.y + rand(0, 1), g.z + rv(4), rv(1), rand(2, 6), rv(1), rand(1, 1.8), .35, .1, [1.2, 5, 1.6], [.2, 1, .3], 1, .5, -1);
+  } else if (name === 'triangle') {
+    for (let i = 0; i < 5; i++) setTimeout(() => {
+      const a = i / 5 * Math.PI * 2, p = V(target.x + Math.cos(a) * 5, 0, target.z + Math.sin(a) * 5); p.y = heightAt(p.x, p.z);
+      beam(p, [6, 2, .5], 35, 2.2, .9); fire(p, 20, 2, 4, 4, .9); embers(p, 15, 2); igniteArea(p, 3, 3);
+      hurtArea(p, 4.5, 6 * mods.dmg, 10); shockRing(p, [5, 1.5, .4], 1, 7, .5, .3); flashLight(p.clone().add(V(0, 4, 0)), '#ff8a3a', 900, .4);
+      sound.boom?.(p); S.shake = Math.max(S.shake, .8);
+    }, i * 140);
+    punch(.012, .6);
+  } else if (name === 'zigzag') {
+    const list = enemies.filter(e => e.alive && !e.cloak && distXZ(e.pos, player) < 55).sort((a, b) => distXZ(a.pos, player) - distXZ(b.pos, player)).slice(0, 8);
+    if (!list.length) strike(target);
+    list.forEach((e, i) => setTimeout(() => { if (e.alive) strike(e.pos.clone()); }, i * 120));
+    punch(.01, .4);
+  } else if (name === 'square') {
+    const f = flatForward(), side = V(-f.z, 0, f.x), c = V(player.x, 0, player.z).addScaledVector(f, 9);
+    for (let i = -7; i <= 7; i++) { const x = c.x + side.x * i * 1.4, z = c.z + side.z * i * 1.4; spike(x, z, rand(1.1, 1.6), .1, 7); }
+    for (const e of enemies) {
+      if (!e.alive || e.flying) continue;
+      const rel = V(e.pos.x - c.x, 0, e.pos.z - c.z), along = rel.dot(side), across = rel.dot(f);
+      if (Math.abs(along) < 11 && Math.abs(across) < 3) { damageEnemy(e, 6 * mods.dmg, c, e.huge ? 0 : 18, true); e.stun = Math.max(e.stun, 1.5); }
+    }
+    dust(c, 20, 10, 3); sound.crumble(c); S.shake = Math.max(S.shake, 1); punch(.008, .5);
+  }
+}
+// ======================= magias de duas mãos =======================
+const two = { prevDist: 0, closeT: 0, pushA: 0, pushB: 0 };
+function updateTwoHands(now) {
+  const a = S.hand, b = S.hand2;
+  if (!a || !b) { two.closeT = 0; return; }
+  // palmas: as duas palmas se aproximam rápido até quase encostar
+  const d = Math.hypot(a.pts[9].x - b.pts[9].x, a.pts[9].y - b.pts[9].y) / innerHeight;
+  if (d > .32) two.closeT = now;
+  if (d < .14 && now - two.closeT < 450 && a.gesture === 'open' && b.gesture === 'open') { two.closeT = 0; castClap(); }
+  // empurrão duplo: as duas mãos abertas avançando para a câmera quase juntas
+  if (a.motion === 'push') two.pushA = now;
+  if (b.push) two.pushB = now;
+  if (two.pushA && two.pushB && Math.abs(two.pushA - two.pushB) < 300) { two.pushA = two.pushB = 0; castTidal(); }
+}
+export function castClap() {
+  if (!ready('clap') || !spend('clap', 45)) return;
+  cd.clap = now0() + 8000; spellPop('👏', 'Explosão arcana', true); stat('casts', 1); stat('twohands', 1); vibrate([40, 30, 80]);
+  const g = V(player.x, groundY(player.x, player.z), player.z);
+  hurtArea(g, 18, 10 * mods.dmg, 28, true, true);
+  shockRing(g, [4, 2.4, 6.5], 3, 45, .7, .4); shockRing(g, [2, 1, 4], 3, 25, 1.1, .2);
+  for (let i = 0; i < 70; i++) { const a = rand(0, 7), d = V(Math.cos(a), 0, Math.sin(a)); glow.add(g.x + d.x * 3, g.y + rand(.5, 2.5), g.z + d.z * 3, d.x * rand(15, 30), rand(0, 6), d.z * rand(15, 30), rand(.5, 1), .35, .08, [4, 2, 7], [1, .3, 2], 1, .4, 0); }
+  flashLight(g.clone().add(V(0, 3, 0)), '#c4a0ff', 1500, .5); S.screenFlash = .35; S.shake = 2; punch(.025, 1.3); sound.wave(); scare(g, 60);
+}
+export const tides = [];
+const tideMat = new THREE.ShaderMaterial({
+  uniforms: { time: { value: 0 }, opacity: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; uniform float time; void main(){ vUv = uv; vec3 p = position; p.y += sin(p.x * .5 + time * 4.0) * .4 * uv.y; p.z += uv.y * uv.y * 2.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }',
+  fragmentShader: `uniform float time; uniform float opacity; varying vec2 vUv;
+    void main(){ float foam = smoothstep(.75, 1.0, vUv.y) + .25 * sin(vUv.x * 60.0 + time * 6.0) * smoothstep(.5, 1.0, vUv.y);
+      vec3 col = mix(vec3(.05, .25, .45), vec3(.9, .97, 1.0), clamp(foam, 0., 1.));
+      gl_FragColor = vec4(col, (.55 + foam * .4) * opacity * smoothstep(0., .08, vUv.x) * smoothstep(1., .92, vUv.x));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  transparent: true, depthWrite: false, side: THREE.DoubleSide
+});
+const tideGeo = new THREE.PlaneGeometry(34, 7, 40, 8).translate(0, 3.5, 0);
+export function castTidal() {
+  if (!ready('tidal') || !spend('tidal', 50)) return;
+  cd.tidal = now0() + 10000; spellPop('🌊', 'Maremoto', true); stat('casts', 1); stat('twohands', 1); vibrate([60, 40, 60]);
+  const f = flatForward(), m = new THREE.Mesh(tideGeo, tideMat.clone());
+  const pos = V(player.x, 0, player.z).addScaledVector(f, 4);
+  m.rotation.y = Math.atan2(f.x, f.z); scene.add(m);
+  tides.push({ m, pos, f, life: 2.2, hit: new Set() }); S.shake = 1.4; punch(.015, .9); sound.wave();
+}
+export function updateTides(dt, now) {
+  for (const t of tides) {
+    t.life -= dt; t.pos.addScaledVector(t.f, 30 * dt); t.pos.y = groundY(t.pos.x, t.pos.z) - .3;
+    t.m.position.copy(t.pos); t.m.material.uniforms.time.value = now / 1000; t.m.material.uniforms.opacity.value = Math.min(1, t.life * 2);
+    const side = V(-t.f.z, 0, t.f.x);
+    for (let i = 0; i < 8; i++) { const s = rv(16), p = t.pos.clone().addScaledVector(side, s); glow.add(p.x, p.y + rand(5, 7), p.z, t.f.x * 30 + rv(3), rand(1, 4), t.f.z * 30 + rv(3), rand(.4, .8), .5, .2, [2.4, 2.6, 2.8], [1, 1.1, 1.2], .8, .3, 10); }
+    for (const e of enemies) {
+      if (!e.alive || t.hit.has(e) || e.flying) continue;
+      const rel = V(e.pos.x - t.pos.x, 0, e.pos.z - t.pos.z);
+      if (Math.abs(rel.dot(side)) < 17 && Math.abs(rel.dot(t.f)) < 3) { t.hit.add(e); damageEnemy(e, 7 * mods.dmg, t.pos, e.huge ? 0 : 30, true); e.wet = 6; }
+    }
+    for (const o of near(t.pos.x, t.pos.z, 14)) if (!o.dead && o.kind !== 'building' && Math.abs(V(o.pos.x - t.pos.x, 0, o.pos.z - t.pos.z).dot(t.f)) < 3) { if (o.kind === 'tree') topple(o, t.pos); }
+    if (t.life <= 0) { scene.remove(t.m); t.m.material.dispose(); }
+  }
+  prune(tides, t => t.life > 0);
 }

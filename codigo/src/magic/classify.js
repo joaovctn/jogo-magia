@@ -35,3 +35,9 @@ export function motionOf(vx, vy, growth, C = DEFAULT_CALIB) {
   if (Math.abs(vx) > C.side && Math.abs(vx) > Math.abs(vy) * 1.3) return vx > 0 ? 'right' : 'left';
   return null;
 }
+// Números que o classificador usa, para a tela de diagnóstico mostrar ao vivo.
+export function explain(p, C = DEFAULT_CALIB) {
+  const w = p[0], { size, gap } = measure(p);
+  const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([a, b]) => d2(p[a], w) / (d2(p[b], w) || 1));
+  return { size, gap, ext, extLimit: C.ext, thumbFar: d2(p[4], p[9]) / size, thumbLift: (p[5].y - p[4].y) / size, shaka: d2(p[4], p[17]) / size };
+}

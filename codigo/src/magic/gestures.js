@@ -12,6 +12,7 @@ import { calib } from './calib.js';
 export function updateHandInput(now) {
   const f = readLandmarks(now);
   if (!f) return;
+  updateSecondHand(f, now);
   if (!f.lm) { if (S.hand && now - S.hand.seen > 250) S.hand = null; return; } // tolera falhas curtas
   const lm = f.lm, raw = lm.map(p => ({ x: p.x * f.w, y: p.y * f.h }));
   // espelha (efeito espelho) e amplia 1,5x: não precisa levar a mão até a borda da câmera
@@ -33,7 +34,19 @@ export function updateHandInput(now) {
     growth = lerp(prev.growth, (size - prev.size) / prev.size / dt, .5);
     if (gesture === 'open' && prev.gesture === 'open') motion = motionOf(vel.x / innerHeight, vel.y / innerHeight, growth, sensCalib());
   }
-  S.hand = { pts, depth: lm.map(p => p.z || 0), gesture, cand: g0, candN, seen: now, vel, size, growth, motion, gap: measure(raw).gap };
+  S.hand = { pts, raw, depth: lm.map(p => p.z || 0), gesture, cand: g0, candN, seen: now, vel, size, growth, motion, gap: measure(raw).gap };
 }
 // sensibilidade > 1 baixa os limites: movimentos menores já disparam a magia
 function sensCalib() { const k = settings.sens || 1; return { ...calib, push: calib.push / k, down: calib.down / k, side: calib.side / k }; }
+
+// Segunda mão: só o necessário para as magias de duas mãos (posição, gesto e se está avançando).
+function toScreen(lm) { return lm.map(p => ({ x: innerWidth * (.5 + (.5 - p.x) * 1.5), y: innerHeight * (.5 + (p.y - .5) * 1.5) })); }
+function updateSecondHand(f, now) {
+  if (!f.lm2) { if (S.hand2 && now - S.hand2.seen > 250) S.hand2 = null; return; }
+  const raw = f.lm2.map(p => ({ x: p.x * f.w, y: p.y * f.h })), pts = toScreen(f.lm2), prev = S.hand2;
+  const g0 = classify(raw, false, calib), cand = prev?.cand === g0 ? prev.candN + 1 : 1;
+  const gesture = cand >= 2 ? g0 : prev?.gesture || 'none', size = d2(raw[0], raw[9]) / f.h;
+  let growth = 0;
+  if (prev) { const dt = Math.max(.016, (now - prev.seen) / 1000); growth = lerp(prev.growth, (size - prev.size) / prev.size / dt, .5); }
+  S.hand2 = { pts, gesture, cand: g0, candN: cand, seen: now, size, growth, push: gesture === 'open' && growth > sensCalib().push };
+}

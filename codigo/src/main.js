@@ -2,7 +2,7 @@
 // @imports-begin
 import { enemies, killEnemy, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
-import { castBlink, castMeteor, castQuake, castRoots, castTornado, castWave, forced, roots, slash, strike } from './magic/spells.js';
+import { castBlink, castClap, castMeteor, castQuake, castRoots, castTidal, castTornado, castWave, forced, roots, rune, slash, strike } from './magic/spells.js';
 import { things } from './world/things.js';
 import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
@@ -21,6 +21,9 @@ import { photo, takePhotoNow } from './ui/photo.js';
 import { stat, statMax, stats2 } from './meta/stats.js';
 import { toast } from './meta/achievements.js';
 import { updateSpellFx } from './fx/spellfx.js';
+import { settings } from './core/settings.js';
+import { setVoice, voice } from './magic/voice.js';
+import { toggleDiag, updateDiag } from './ui/diag.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -75,7 +78,7 @@ function prepare(mode) {
   clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); // talentos comprados valem em toda partida
-  startMusic();
+  startMusic(); if (settings.voice && !voice.on) setVoice(true);
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
   battle.on = false; startedAt = performance.now();
   hideMenu(mode);
@@ -170,7 +173,7 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now);
+  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateDiag(real); voice.heardT -= real;
   { // música: quanto mais inimigos perto, mais intensa
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
@@ -201,7 +204,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

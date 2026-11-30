@@ -36,6 +36,11 @@
 <div id="banner"></div>
 <div id="spellpop"></div>
 <div id="toast"></div>
+<div id="diag" hidden>
+  <canvas id="diagcam" width="240" height="180"></canvas>
+  <div id="diaginfo"></div>
+  <div class="row"><button id="diagcopy" class="alt">📋 Copiar dados</button><button id="diagclose" class="alt">Fechar</button></div>
+</div>
 <div id="tutorial" hidden>
   <small id="tutstep"></small>
   <div id="tuticon"></div>
@@ -124,6 +129,8 @@
     <label>✋ Sensibilidade dos movimentos <b id="vsens"></b><input type="range" id="setsens" min="0.6" max="1.6" step="0.05"></label>
     <label class="chk"><input type="checkbox" id="setleft"> 🫲 Modo canhoto (braço do lado esquerdo)</label>
     <label class="chk"><input type="checkbox" id="setfps"> 📈 Mostrar FPS</label>
+    <label class="chk" id="setvoicerow"><input type="checkbox" id="setvoice"> 🎤 Comandos de voz (fale o nome da magia)</label>
+    <button id="setdiag" class="alt">🔬 Diagnóstico dos gestos</button>
   </div>
   <button data-close>Voltar</button>
 </div>

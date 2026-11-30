@@ -2,12 +2,14 @@
 // @imports-begin
 import { tracking } from '../hand/tracking.js';
 import { D, cycleDifficulty } from '../config.js';
-import { castRoots } from '../magic/spells.js';
+import { RUNES, castRoots, rune } from '../magic/spells.js';
 import { BUFFS, buff } from '../world/extras.js';
 import { requestPhoto } from './photo.js';
 import { renderAchievements } from '../meta/achievements.js';
 import { saveSettings, settings } from '../core/settings.js';
 import { dailyMods, dailyRecord } from '../meta/daily.js';
+import { VOICE_HELP, setVoice, voice } from '../magic/voice.js';
+import { copyDiag, toggleDiag } from './diag.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -70,10 +72,19 @@ export function initMenus(actions) {
   $('setbtn').onclick = () => { syncSettings(); $('setov').hidden = false; };
   for (const [id, key] of [['setmusic', 'music'], ['setsfx', 'sfx'], ['setsens', 'sens']]) $(id).oninput = e => { settings[key] = +e.target.value; saveSettings(); setSound(SFX.on); syncSettings(); };
   for (const [id, key] of [['setleft', 'left'], ['setfps', 'fps']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); };
+  $('setvoice').onchange = e => { settings.voice = e.target.checked && setVoice(true); if (!e.target.checked) setVoice(false); saveSettings(); };
+  $('setvoicerow').hidden = !voice.supported;
+  $('setdiag').onclick = () => { $('setov').hidden = true; toggleDiag(true); };
+  $('diagclose').onclick = () => toggleDiag(false);
+  $('diagcopy').onclick = copyDiag;
+  addEventListener('keydown', e => { if (e.code === 'F2') toggleDiag(); });
   $('resume').onclick = togglePause;
   $('quit').onclick = () => { if (S.paused) togglePause(); actions.quit(); };
   // grimório: lista de magias com o gesto de cada uma
-  $('spelllist').innerHTML = COMBOS.map(c => `<div class="card combo"><b>${c.icon} Combo: ${c.name}</b><span>${c.how}</span></div>`).join('') + SPELLS.map(s => `<div class="card"><b>${s.icon} ${s.name}</b><span>${s.how}</span><small>Mana ${s.cost}${s.hold ? '/s' : ''} · teclado: ${s.key}</small></div>`).join('') +
+  $('spelllist').innerHTML = Object.values(RUNES).map(r => `<div class="card rune"><b>${r.icon} Runa: ${r.name}</b><span>${r.how}</span><small>Mana ${r.cost}</small></div>`).join('') +
+    `<div class="card two"><b>👏 Duas mãos: Explosão arcana</b><span>Bata palmas com as duas mãos abertas: explosão em volta de você.</span><small>Mana 45</small></div><div class="card two"><b>🌊 Duas mãos: Maremoto</b><span>Empurre as duas mãos abertas para a câmera ao mesmo tempo: uma onda gigante varre tudo à frente.</span><small>Mana 50</small></div>` +
+    (voice.supported ? `<div class="card"><b>🎤 Comandos de voz</b><span>${VOICE_HELP}</span><small>Ligue em Configurações</small></div>` : '') +
+    COMBOS.map(c => `<div class="card combo"><b>${c.icon} Combo: ${c.name}</b><span>${c.how}</span></div>`).join('') + SPELLS.map(s => `<div class="card"><b>${s.icon} ${s.name}</b><span>${s.how}</span><small>Mana ${s.cost}${s.hold ? '/s' : ''} · teclado: ${s.key}</small></div>`).join('') +
     '<div class="card"><b>☝️ Andar</b><span>Só o indicador levantado anda para frente; mova a mão para os lados para virar.</span><small>teclado: WASD</small></div>';
   // barra de magias: no celular sem câmera, tocar no ícone lança a magia
   $('spells').innerHTML = SPELLS.map(s => `<div class="sp" id="sp-${s.id}" title="${s.name}">${s.icon}<b></b><small></small></div>`).join('');
@@ -225,6 +236,7 @@ export function updateHud(dt, now) {
   const h = Math.floor(day.t * 24), m = Math.floor((day.t * 24 - h) * 60);
   lines.push(`${day.night > .5 ? '🌙' : '☀️'} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
+  if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
   $('hud').textContent = lines.join('\n');
   $('hp').style.width = stats.hp / stats.maxHp * 100 + '%'; $('mp').style.width = stats.mp + '%';
@@ -275,6 +287,18 @@ function drawOverlay(dt) {
     g2d.fillStyle = '#ffffff55'; g2d.beginPath(); g2d.arc(move.x0 + clamp(move.x - move.x0, -58, 58), move.y0 + clamp(move.y - move.y0, -58, 58), 24, 0, 7); g2d.fill();
   }
   // barras de vida dos inimigos e setas para quem está fora da tela
+  // rastro dourado da runa sendo desenhada com o indicador
+  if (rune.pts.length > 1) {
+    g2d.save(); g2d.lineCap = 'round'; g2d.lineJoin = 'round'; g2d.shadowColor = '#fbbf24'; g2d.shadowBlur = 18;
+    for (const [w, c] of [[10, '#f59e0b88'], [4, '#fef3c7']]) { g2d.lineWidth = w; g2d.strokeStyle = c; g2d.beginPath(); rune.pts.forEach((p, i) => i ? g2d.lineTo(p.x, p.y) : g2d.moveTo(p.x, p.y)); g2d.stroke(); }
+    g2d.restore();
+  }
+  // segunda mão: um brilho na palma e nas pontas dos dedos
+  if (S.hand2) {
+    const h = S.hand2; g2d.save(); g2d.shadowColor = '#67e8f9'; g2d.shadowBlur = 14; g2d.fillStyle = '#67e8f9aa';
+    for (const i of [4, 8, 12, 16, 20]) { g2d.beginPath(); g2d.arc(h.pts[i].x, h.pts[i].y, 5, 0, 7); g2d.fill(); }
+    g2d.beginPath(); g2d.arc(h.pts[9].x, h.pts[9].y, 14, 0, 7); g2d.fill(); g2d.restore();
+  }
   g2d.textAlign = 'center';
   for (const e of enemies) {
     if (!e.alive || e.cloak) continue; // assassino invisível não aparece nem na seta
@@ -315,7 +339,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens;
-  $('setleft').checked = settings.left; $('setfps').checked = settings.fps;
+  $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }
 function renderDaily() {

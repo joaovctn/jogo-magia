@@ -41,10 +41,10 @@ export function beam(p, color, h, r, life) {
 }
 // espinhos de pedra que furam o chão e voltam
 const spikeGeo = (() => { const g = new THREE.ConeGeometry(.7, 4, 6, 3).translate(0, 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { p.setX(i, p.getX(i) * (1 + Math.sin(i * 12.9) * .15)); p.setZ(i, p.getZ(i) * (1 + Math.cos(i * 7.3) * .15)); } g.computeVertexNormals(); return g; })();
-export function spike(x, z, s, lean = .25) {
+export function spike(x, z, s, lean = .25, life = 0) {
   const m = new THREE.Mesh(spikeGeo, M.rock); m.position.set(x, heightAt(x, z) - .4, z);
   m.rotation.set(rv(lean), rand(0, 7), rv(lean)); m.scale.set(s, .01, s); m.castShadow = !!Q.shadow; scene.add(m);
-  live.push({ m, life: rand(1.6, 2.4), max: 2, kind: 'spike', s, t: 0 });
+  live.push({ m, life: life || rand(1.6, 2.4), max: 2, kind: 'spike', s, t: 0 });
 }
 // implosão: partículas vêm de uma esfera e caem no centro
 export function implode(p, color, n, r, life = .35, size = .5) {
