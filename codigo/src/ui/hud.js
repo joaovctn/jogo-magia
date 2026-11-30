@@ -16,6 +16,11 @@ import { battle } from '../enemies/battle.js';
 import { colors, G, G1, heights } from '../world/terrain.js';
 import { HALF, SIZE, LAKE, RIVERS, ROAD_SEGS } from '../world/mapdata.js';
 import { touch } from '../player.js';
+import { TALENTS, meta, buy, nextCost, level as tLevel } from '../meta/talents.js';
+import { MISSIONS, mission } from '../meta/missions.js';
+import { topScores, submitScore, savedName } from '../meta/leaderboard.js';
+import { COMBOS } from '../magic/spells.js';
+import { vibrationOn, setVibration } from './feedback.js';
 
 const fx = $('fx'), g2d = fx.getContext('2d');
 const NAMES = { pinch: '🤏 Pinça', fist: '✊ Meteoro', open: '✋ Pronto (empurre, bata ou varra)', bolt: '✌️ Tempestade', point: '☝️ Andando', thumb: '👍 Escudo', horns: '🤘 Nevasca', three: '✨ Teleporte', none: '✨' };
@@ -35,12 +40,24 @@ export function initMenus(actions) {
   $('battle').onclick = () => actions.start('battle');
   $('free').onclick = () => actions.start('free');
   $('book').onclick = () => $('grimoire').hidden = false;
+  $('story').onclick = () => { renderStory(actions); $('storyov').hidden = false; };
+  $('talents').onclick = () => { renderTalents(); $('talentsov').hidden = false; };
+  $('board').onclick = () => { renderBoard('boardlist'); $('boardov').hidden = false; };
+  $('tutbtn').onclick = () => actions.tutorial();
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { b.closest('.overlay').hidden = true; });
+  const vb = () => $('vibbtn').textContent = vibrationOn() ? '📳 Vibração: sim' : '📴 Vibração: não';
+  vb(); $('vibbtn').onclick = () => { setVibration(!vibrationOn()); vb(); };
+  const cb = () => $('cambtn').textContent = S.camPref ? '📷 Câmera visível' : '📷 Câmera escondida';
+  cb(); $('cambtn').onclick = () => { S.camPref = !S.camPref; cb(); };
+  $('recal').onclick = () => { togglePause(); actions.tutorial(); };
+  $('endmenu').onclick = () => { $('endov').hidden = true; showMenu('Reino Arcano'); };
+  updateCrystals();
   $('closebook').onclick = () => $('grimoire').hidden = true;
   $('pausebtn').onclick = togglePause;
   $('resume').onclick = togglePause;
-  $('quit').onclick = () => { togglePause(); actions.quit(); };
+  $('quit').onclick = () => { if (S.paused) togglePause(); actions.quit(); };
   // grimório: lista de magias com o gesto de cada uma
-  $('spelllist').innerHTML = SPELLS.map(s => `<div class="card"><b>${s.icon} ${s.name}</b><span>${s.how}</span><small>Mana ${s.cost}${s.hold ? '/s' : ''} · teclado: ${s.key}</small></div>`).join('') +
+  $('spelllist').innerHTML = COMBOS.map(c => `<div class="card combo"><b>${c.icon} Combo: ${c.name}</b><span>${c.how}</span></div>`).join('') + SPELLS.map(s => `<div class="card"><b>${s.icon} ${s.name}</b><span>${s.how}</span><small>Mana ${s.cost}${s.hold ? '/s' : ''} · teclado: ${s.key}</small></div>`).join('') +
     '<div class="card"><b>☝️ Andar</b><span>Só o indicador levantado anda para frente; mova a mão para os lados para virar.</span><small>teclado: WASD</small></div>';
   // barra de magias: no celular sem câmera, tocar no ícone lança a magia
   $('spells').innerHTML = SPELLS.map(s => `<div class="sp" id="sp-${s.id}" title="${s.name}">${s.icon}<b></b><small></small></div>`).join('');
@@ -59,6 +76,48 @@ export function initMenus(actions) {
     };
     el.onpointerup = el.onpointerleave = () => { forced[s.id] = false; };
   }
+}
+export function updateCrystals() { $('talents').textContent = `🌳 Talentos (💎 ${meta.crystals})`; }
+// ---------- telas: história, talentos, placar, fim de partida ----------
+function renderStory(actions) {
+  $('storylist').innerHTML = MISSIONS.map(m => {
+    const locked = m.id > meta.story + 1, done = m.id <= meta.story;
+    return `<button class="perk mission${locked ? ' locked' : ''}" data-id="${m.id}" ${locked ? 'disabled' : ''}><i>${done ? '✅' : locked ? '🔒' : '▶'}</i><b>${m.icon} ${m.id}. ${m.name}</b><span>${m.desc}</span><small>Prêmio: 💎 ${m.reward}</small></button>`;
+  }).join('');
+  [...$('storylist').children].forEach(b => b.onclick = () => { $('storyov').hidden = true; actions.mission(+b.dataset.id); });
+}
+function renderTalents() {
+  $('crystals').textContent = `💎 ${meta.crystals} cristais · ganhe jogando (1 a cada 120 pontos) e completando missões`;
+  $('talentlist').innerHTML = TALENTS.map(t => {
+    const l = tLevel(t.id), c = nextCost(t), max = l >= t.cost.length;
+    return `<div class="card talent"><b>${t.icon} ${t.name} <small>${'●'.repeat(l)}${'○'.repeat(t.cost.length - l)}</small></b><span>${t.desc}</span>
+      <button class="alt" data-id="${t.id}" ${max || meta.crystals < c ? 'disabled' : ''}>${max ? 'Máximo' : `Comprar · 💎 ${c}`}</button></div>`;
+  }).join('');
+  $('talentlist').querySelectorAll('button').forEach(b => b.onclick = () => { if (buy(b.dataset.id)) { renderTalents(); updateCrystals(); } });
+}
+async function renderBoard(el) {
+  $(el).innerHTML = '<p class="small">Carregando...</p>';
+  const { online, list } = await topScores('battle');
+  $(el).innerHTML = `<p class="small">${online ? '🌐 Placar online' : '📱 Placar deste aparelho'}</p>` + (list.length
+    ? `<ol class="board">${list.map(e => `<li><b>${e.name}</b><span>${e.score} pts · onda ${e.wave}</span></li>`).join('')}</ol>` : '<p class="small">Ainda sem recordes. Jogue o modo batalha!</p>');
+}
+export function showEnd({ title, text, score, wave, mode, duration, crystals, canSave }) {
+  $('endtitle').textContent = title; $('endtext').textContent = text;
+  $('endcrystals').textContent = crystals ? `+ 💎 ${crystals} cristais` : '';
+  $('endsave').classList.toggle('hide', !canSave);
+  $('endname').value = savedName();
+  $('endsavebtn').disabled = false;
+  $('endsavebtn').onclick = async () => {
+    $('endsavebtn').disabled = true;
+    const r = await submitScore({ name: $('endname').value, score, wave, mode, duration });
+    $('endsavebtn').textContent = r.online ? `Salvo online! (posição ${r.rank ?? '?'})` : 'Salvo neste aparelho';
+    renderBoard('endboard');
+  };
+  $('endsavebtn').textContent = 'Salvar no placar';
+  $('endboard').innerHTML = '';
+  if (canSave) renderBoard('endboard');
+  $('endov').hidden = false; $('hudwrap').classList.add('hide');
+  updateCrystals();
 }
 export function showMenu(title, result) {
   $('title').textContent = title; $('result').textContent = result || '';
@@ -128,6 +187,11 @@ function drawMap(dt) {
     g.fillStyle = e.type === 'boss' ? '#f97316' : e.role === 'ranged' || e.role === 'support' ? '#facc15' : '#ef4444';
     g.beginPath(); g.arc(W / 2 + (e.pos.x - player.x) * k, W / 2 + (e.pos.z - player.z) * k, e.type === 'boss' ? 8 : e.type === 'golem' ? 6 : 4, 0, 7); g.fill();
   }
+  if (mission.marker) { // alvo da missão no minimapa (preso na borda se estiver longe)
+    let mx = (mission.marker.x - player.x) * k, mz = (mission.marker.z - player.z) * k; const l = Math.hypot(mx, mz), R = W / 2 - 10;
+    if (l > R) { mx *= R / l; mz *= R / l; }
+    g.fillStyle = '#22d3ee'; g.font = 'bold 20px system-ui'; g.textAlign = 'center'; g.fillText('★', W / 2 + mx, W / 2 + mz + 7);
+  }
   g.translate(W / 2, W / 2); g.rotate(-player.yaw); g.fillStyle = '#facc15';
   g.beginPath(); g.moveTo(0, -11); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.fill();
   g.restore(); g.strokeStyle = '#ffffff66'; g.lineWidth = 3; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.stroke();
@@ -147,7 +211,13 @@ export function updateHud(dt, now) {
   $('hp').style.width = stats.hp / stats.maxHp * 100 + '%'; $('mp').style.width = stats.mp + '%';
   $('mpbar').classList.toggle('flash', (S.noMana = Math.max(0, (S.noMana || 0) - dt)) > 0);
   $('hurt').style.opacity = Math.max(stats.hurtT * 1.2, S.mode === 'battle' && stats.hp < stats.maxHp * .3 ? .25 + Math.sin(now / 200) * .1 : 0);
+  // missão: objetivo, barra do alvo protegido
+  $('objective').textContent = mission.text ? `🎯 ${mission.text}` : '';
+  $('objbar').classList.toggle('hide', !mission.bar);
+  if (mission.bar) { $('objlabel').textContent = mission.bar.label; $('objfill').style.width = Math.max(0, mission.bar.frac) * 100 + '%'; }
+  $('cam').classList.toggle('show', !!(S.showCam || S.camPref));
   const boss = battle.boss;
+  if (boss) $('bossname').textContent = boss.type === 'dragon' ? 'O Dragão' : 'O Colosso';
   $('bossbar').classList.toggle('hide', !boss); if (boss) $('bosshp').style.width = Math.max(0, boss.hp / boss.maxHp) * 100 + '%';
   $('combo').textContent = S.combo >= 2 && S.comboT > 0 ? `Combo x${S.combo}` : '';
   S.comboT = Math.max(0, S.comboT - dt); if (S.comboT <= 0) S.combo = 0;

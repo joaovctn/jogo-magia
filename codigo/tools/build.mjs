@@ -16,3 +16,6 @@ let html = fs.readFileSync('src/index.html', 'utf8')
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
 console.log(`dist/index.html: ${(html.length / 1024).toFixed(0)} KB`);
+// arquivos do PWA vão do jeito que estão (o service worker precisa ser um arquivo próprio)
+for (const f of fs.readdirSync('public')) fs.copyFileSync(`public/${f}`, `dist/${f}`);
+console.log('public/ copiado:', fs.readdirSync('public').join(', '));

@@ -49,3 +49,24 @@ button.alt{background:#334155}
 .perk i{position:absolute;top:8px;right:12px;font-style:normal;opacity:.5}
 .perk b{font-size:17px}.perk span{font-size:14px;opacity:.85}
 #err{position:fixed;left:8px;right:8px;bottom:8px;max-height:40vh;overflow:auto;margin:0;padding:10px;background:#7f1d1dee;color:#fff;font:12px/1.4 monospace;white-space:pre-wrap;border-radius:10px;z-index:99}
+
+#objective{position:fixed;top:60px;left:50%;transform:translateX(-50%);max-width:70vw;text-align:center;font-weight:700;font-size:15px;text-shadow:0 1px 4px #000;pointer-events:none}
+#objbar{position:fixed;top:84px;left:50%;transform:translateX(-50%);width:min(60vw,320px);text-align:center;font-size:13px;font-weight:700;text-shadow:0 1px 3px #000;pointer-events:none}
+#objbar .bar i{background:linear-gradient(90deg,#0e7490,#67e8f9)}
+#spellpop{position:fixed;top:40%;left:50%;transform:translate(-50%,-50%) scale(.6);display:flex;flex-direction:column;align-items:center;gap:4px;opacity:0;pointer-events:none;text-shadow:0 0 18px #a78bfa,0 2px 6px #000}
+#spellpop span{font-size:64px}#spellpop b{font-size:20px;color:#fde68a}
+#spellpop.combo b{color:#67e8f9;font-size:24px}
+#spellpop.go{animation:pop .9s ease-out}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}70%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-62%) scale(1)}}
+#cam.show{width:140px;height:105px;opacity:1;left:10px;top:auto;bottom:130px;border-radius:12px;transform:scaleX(-1);box-shadow:0 0 0 2px #fff6;object-fit:cover}
+#tutorial{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(92vw,420px);background:#120e2ee6;border-radius:18px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:8px;box-shadow:0 0 0 1px #fff3;z-index:20}
+#tuticon{font-size:56px}#tuttext{font-size:18px}#tutfeedback{font-size:14px;opacity:.8}
+#tutorial .bar{height:10px}#tutorial .bar i{width:0;background:linear-gradient(90deg,#22c55e,#86efac);transition:width .1s}
+.cards{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;max-width:900px}
+.mission{width:260px;min-height:150px}.mission small{opacity:.7}.mission.locked{opacity:.45}
+#talentlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;max-width:960px;width:100%}
+.talent b small{color:#facc15;letter-spacing:2px}.talent button{margin-top:6px;font-size:14px;padding:8px 14px}
+.card.combo{background:#0e749033;box-shadow:0 0 0 1px #67e8f966}
+.board{text-align:left;margin:0;padding-left:28px;min-width:260px}.board li{margin:4px 0}.board li span{opacity:.75;margin-left:8px;font-size:14px}
+.gold{color:#facc15;font-weight:700}
+#endname{font-size:16px;padding:10px 14px;border-radius:20px;border:0;background:#ffffff1a;color:#fff;width:180px}

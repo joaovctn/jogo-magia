@@ -1,0 +1,27 @@
+// Talentos: progressão permanente. Cada partida rende cristais, que compram melhorias
+// salvas no aparelho (localStorage) e aplicadas no começo de toda partida.
+import { stats, mods } from '../state.js';
+export const TALENTS = [
+  { id: 'vida', icon: '❤️', name: 'Vigor', desc: '+15 de vida máxima por nível', cost: [5, 10, 20], apply: l => { stats.maxHp += 15 * l; stats.hp = stats.maxHp; } },
+  { id: 'mana', icon: '💧', name: 'Fonte arcana', desc: '+12% de regeneração de mana por nível', cost: [5, 10, 20], apply: l => mods.manaRegen *= 1 + .12 * l },
+  { id: 'dano', icon: '🔥', name: 'Poder bruto', desc: '+8% de dano por nível', cost: [8, 15, 25], apply: l => mods.dmg *= 1 + .08 * l },
+  { id: 'custo', icon: '📜', name: 'Economia', desc: '-6% no custo das magias por nível', cost: [6, 12, 22], apply: l => mods.cost *= 1 - .06 * l },
+  { id: 'gelo', icon: '❄️', name: 'Inverno', desc: 'Congela 20% mais rápido por nível', cost: [8, 16], apply: l => mods.freeze *= 1 + .2 * l },
+  { id: 'vamp', icon: '🩸', name: 'Sede', desc: 'Cada inimigo derrotado cura 2 por nível', cost: [10, 20], apply: l => mods.vamp += 2 * l },
+  { id: 'raio', icon: '⚡', name: 'Condutor', desc: 'Raios saltam para +1 inimigo por nível', cost: [12, 24], apply: l => mods.chain += l },
+  { id: 'bencao', icon: '🎁', name: 'Bênção', desc: 'A batalha já começa com uma melhoria aleatória', cost: [25], apply: () => {} }
+];
+export const meta = { crystals: 0, levels: {}, story: 0, best: 0 };
+try { Object.assign(meta, JSON.parse(localStorage.getItem('reino-meta') || '{}')); } catch { /* primeira vez */ }
+const save = () => { try { localStorage.setItem('reino-meta', JSON.stringify(meta)); } catch { /* ignora */ } };
+export const level = id => meta.levels[id] || 0;
+export const nextCost = t => t.cost[level(t.id)];
+export function buy(id) {
+  const t = TALENTS.find(x => x.id === id), c = nextCost(t);
+  if (c === undefined || meta.crystals < c) return false;
+  meta.crystals -= c; meta.levels[id] = level(id) + 1; save(); return true;
+}
+export function applyTalents() { for (const t of TALENTS) if (level(t.id)) t.apply(level(t.id)); }
+// cristais: 1 a cada 120 pontos, mais o prêmio da missão
+export function earn(score, bonus = 0) { const n = Math.floor(score / 120) + bonus; meta.crystals += n; meta.best = Math.max(meta.best, score); save(); return n; }
+export function storyDone(id) { meta.story = Math.max(meta.story, id); save(); }

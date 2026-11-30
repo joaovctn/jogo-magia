@@ -38,7 +38,7 @@ export function screenPick(s, things, enemies, maxDist = 70) {
     const d = Math.hypot(q.x - s.x, q.y - s.y) - bonus;
     if (d < bd) { bd = d; best = obj; }
   };
-  for (const e of enemies) if (e.alive && !e.held) test({ enemy: e }, e.pos.clone().setY(e.pos.y + e.height * .5), 25);
+  for (const e of enemies) if (e.alive && !e.held && !e.huge) test({ enemy: e }, e.pos.clone().setY(e.pos.y + e.height * .5), 25);
   for (const t of things) if (!t.dead && t.kind !== 'building') test({ thing: t }, t.pos.clone().setY(t.pos.y + Math.min(t.height, 6) * .5), 0);
   return best;
 }

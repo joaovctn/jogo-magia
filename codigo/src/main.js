@@ -4,6 +4,13 @@ import { enemies, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
 import { castBlink, castMeteor, castQuake, castTornado, castWave, forced, slash, strike } from './magic/spells.js';
 import { things } from './world/things.js';
+import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
+import { applyTalents, earn, storyDone } from './meta/talents.js';
+import { hasCalib } from './magic/calib.js';
+import { startTutorial, updateTutorial } from './ui/tutorial.js';
+import { showEnd } from './ui/hud.js';
+import { setWeather, updateWeather, weather } from './core/weather.js';
+import { updateWater } from './world/water.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -44,24 +51,54 @@ onResize(r => { resizeParticles(r, camera, handCam, handFx); resizeOverlay(); })
 onCarve(() => updateGrass(true));
 
 // ---------- partidas ----------
-async function start(mode) {
-  audioInit();
-  if (!S.landmarker && !S.noCamera) {
-    for (const id of ['battle', 'free']) $(id).disabled = true;
-    setProgress(1, 'Abrindo a câmera e carregando a magia...');
-    try { await setupTracking(); setProgress(1, ''); }
-    catch (err) { S.noCamera = true; setProgress(1, 'Câmera indisponível (' + err.message + '). Use o teclado ou toque nos ícones.'); }
-    for (const id of ['battle', 'free']) $(id).disabled = false;
-  }
-  clearEnemies(); resetSpells(); resetMods();
-  Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
-  Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
-  battle.on = false;
-  hideMenu(mode);
-  if (mode === 'battle') startBattle(); else banner('Modo livre');
+async function ensureCamera() {
+  if (S.landmarker || S.noCamera) return;
+  for (const id of ['battle', 'free', 'story']) $(id).disabled = true;
+  setProgress(1, 'Abrindo a câmera e carregando a magia...');
+  try { await setupTracking(); setProgress(1, ''); }
+  catch (err) { S.noCamera = true; setProgress(1, 'Câmera indisponível (' + err.message + '). Use o teclado ou toque nos ícones.'); }
+  for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
 }
-function quit() { S.playing = false; battle.on = false; clearEnemies(); showMenu('Reino Arcano'); }
-onGameOver(() => { battle.on = false; showMenu('Você caiu!', `Onda ${battle.wave} · ${battle.kills} inimigos · ${S.score} pontos`); });
+let startedAt = 0;
+function prepare(mode) {
+  clearEnemies(); resetSpells(); resetMods(); abortMission();
+  Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
+  applyTalents(); // talentos comprados valem em toda partida
+  Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
+  battle.on = false; startedAt = performance.now();
+  hideMenu(mode);
+}
+// na primeira vez, o tutorial roda antes de começar
+async function withTutorial(go) {
+  audioInit(); await ensureCamera();
+  if (!hasCalib() && !S.noCamera) { runTutorial(go); return; }
+  go();
+}
+function runTutorial(after) {
+  prepare('free'); $('hudwrap').classList.add('hide');
+  startTutorial(aborted => { banner(aborted ? 'Tutorial interrompido' : 'Calibração salva! ✨', 2.5); if (after) after(); else hideMenu('free'); });
+}
+async function start(mode) {
+  await withTutorial(() => { prepare(mode); if (mode === 'battle') startBattle(); else banner('Modo livre'); });
+}
+async function playMission(id) {
+  await withTutorial(() => { prepare('story'); startMission(id); });
+}
+function quit() { S.playing = false; battle.on = false; abortMission(); clearEnemies(); showMenu('Reino Arcano'); }
+const secs = () => Math.round((performance.now() - startedAt) / 1000);
+onGameOver(() => {
+  battle.on = false;
+  const story = S.mode === 'story', m = mission.cur; abortMission();
+  const crystals = earn(S.score);
+  showEnd({ title: 'Você caiu!', text: story ? `Missão "${m?.name}" falhou · ${S.score} pontos` : `Onda ${battle.wave} · ${battle.kills} inimigos · ${S.score} pontos`,
+    score: S.score, wave: battle.wave, mode: S.mode, duration: secs(), crystals, canSave: S.mode === 'battle' });
+});
+onMissionEnd((m, win) => {
+  S.playing = false; clearEnemies();
+  if (win) storyDone(m.id);
+  const crystals = earn(S.score, win ? m.reward : 0);
+  showEnd({ title: win ? `Missão cumprida! ${m.icon}` : 'Missão falhou', text: `${m.name} · ${S.score} pontos`, score: S.score, wave: 0, mode: 'story', duration: secs(), crystals, canSave: false });
+});
 
 // ---------- desempenho: a resolução desce e volta a subir conforme o aparelho aguenta ----------
 let frames = 0, fpsClock = 0, good = 0;
@@ -100,11 +137,14 @@ function frame(now) {
   const dt = S.paused ? 0 : real * (S.hitStop > 0 ? .25 : 1);
   try { updateHandInput(now); } catch (err) { S.hand = null; if (!handErr) { handErr = true; console.warn(err); } }
   updatePlayer(dt);
-  if (S.playing && !S.paused) { updateSpells(dt, now); updateEnemies(dt, now); updateBattle(dt, now); }
+  if (S.playing && !S.paused) {
+    if (S.tutorial) updateTutorial(dt); else updateSpells(dt, now);
+    updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt);
+  }
   updateTerrain(); updateTrees(); updateGrass();
   updateLife(dt, now); updateAmbient(dt, now);
   updateDestruction(dt); updateFx(dt);
-  updateDayNight(dt);
+  updateDayNight(dt); updateWeather(dt); updateWater(dt);
   updateHand(real, now);
   rebuildBatches();
   render();
@@ -114,7 +154,7 @@ function frame(now) {
 
 // ---------- inicialização ----------
 async function boot() {
-  initMenus({ start, quit });
+  initMenus({ start, quit, mission: playMission, tutorial: async () => { audioInit(); await ensureCamera(); $('menu').hidden = true; runTutorial(null); } });
   setProgress(.02, 'Gerando o reino...');
   resize();
   const t0 = performance.now();
@@ -126,9 +166,14 @@ async function boot() {
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
-  for (const id of ['battle', 'free']) $(id).disabled = false;
+  for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));
+
+// PWA: só registra em https (o GitHub Pages é https; no arquivo local não existe service worker)
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW:', err)));
+}

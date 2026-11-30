@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Reino Arcano</title>
+<meta name="theme-color" content="#1c1645">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">
 { "imports": {
@@ -20,13 +24,24 @@
 <div id="hudwrap" class="hide">
   <div id="hud"></div>
   <div id="combo"></div>
-  <div id="bossbar" class="hide">O Colosso<div class="bar"><i id="bosshp"></i></div></div>
+  <div id="objective"></div>
+  <div id="objbar" class="hide"><span id="objlabel"></span><div class="bar"><i id="objfill"></i></div></div>
+  <div id="bossbar" class="hide"><span id="bossname">O Colosso</span><div class="bar"><i id="bosshp"></i></div></div>
   <div id="bars" class="hide"><div class="bar"><i id="hp"></i></div><div class="bar mana" id="mpbar"><i id="mp"></i></div></div>
   <div id="spells"></div>
   <canvas id="map" width="240" height="240"></canvas>
   <button id="pausebtn" title="Pausar (Esc)">⏸</button>
 </div>
 <div id="banner"></div>
+<div id="spellpop"></div>
+<div id="tutorial" hidden>
+  <small id="tutstep"></small>
+  <div id="tuticon"></div>
+  <b id="tuttext"></b>
+  <div class="bar"><i id="tutfill"></i></div>
+  <span id="tutfeedback"></span>
+  <div class="row"><button id="tutskip" class="alt" hidden>Pular este</button><button id="tutexit" class="alt">Sair</button></div>
+</div>
 <div id="menu" class="overlay">
   <h1 id="title">Reino Arcano</h1>
   <p id="result" class="small"></p>
@@ -34,8 +49,14 @@
   <p class="small only-touch">Dedo na metade esquerda: andar · direita: olhar · ícones: lançar magia</p>
   <p class="small only-pc">WASD: andar · Shift: correr · Espaço: pular · arraste o mouse: olhar · Esc: pausar</p>
   <div class="row">
-    <button id="battle" disabled>⚔️ Modo batalha</button>
-    <button id="free" disabled>🌿 Modo livre</button>
+    <button id="story" disabled>📜 História</button>
+    <button id="battle" disabled>⚔️ Batalha</button>
+    <button id="free" disabled>🌿 Livre</button>
+  </div>
+  <div class="row">
+    <button id="tutbtn" class="alt">🎓 Tutorial</button>
+    <button id="talents" class="alt">🌳 Talentos</button>
+    <button id="board" class="alt">🏆 Placar</button>
   </div>
   <div class="row">
     <button id="book" class="alt">📖 Grimório</button>
@@ -58,6 +79,31 @@
 <div id="pause" class="overlay" hidden>
   <h2>Pausado</h2>
   <div class="row"><button id="resume">Continuar</button><button id="quit" class="alt">Sair para o menu</button></div>
+  <div class="row"><button id="cambtn" class="alt"></button><button id="vibbtn" class="alt"></button><button id="recal" class="alt">🎓 Recalibrar gestos</button></div>
+</div>
+<div id="storyov" class="overlay" hidden>
+  <h2>📜 Modo história</h2>
+  <div id="storylist" class="cards"></div>
+  <button data-close>Voltar</button>
+</div>
+<div id="talentsov" class="overlay" hidden>
+  <h2>🌳 Talentos</h2>
+  <p id="crystals" class="small"></p>
+  <div id="talentlist"></div>
+  <button data-close>Voltar</button>
+</div>
+<div id="boardov" class="overlay" hidden>
+  <h2>🏆 Placar do modo batalha</h2>
+  <div id="boardlist"></div>
+  <button data-close>Voltar</button>
+</div>
+<div id="endov" class="overlay" hidden>
+  <h2 id="endtitle"></h2>
+  <p id="endtext"></p>
+  <p id="endcrystals" class="gold"></p>
+  <div id="endsave" class="row"><input id="endname" maxlength="16" placeholder="Seu nome de mago"><button id="endsavebtn">Salvar no placar</button></div>
+  <div id="endboard"></div>
+  <button id="endmenu" class="alt">Voltar ao menu</button>
 </div>
 <pre id="err" hidden></pre>
 <div id="loading"><div id="loadbar"></div></div>

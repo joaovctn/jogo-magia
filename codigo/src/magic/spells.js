@@ -19,6 +19,7 @@ import { groundY } from '../world/buildings.js';
 import { aimPoint, assist, groundHit, rayAt, reticle, screenPick, segDist2D, toScreen } from '../aim.js';
 import { EDGE } from '../world/mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { spellPop } from '../ui/feedback.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -86,7 +87,7 @@ export function strike(target) {
   flashLight(target.clone().add(V(0, 6, 0)), '#bcc8ff', 1200, .3); S.screenFlash = Math.max(S.screenFlash, .18); S.shake = Math.max(S.shake, .5);
   sparks(target.clone().add(V(0, .5, 0)), 30, ELEC, 14); smoke(target, 3, 1, 3, 2.5, .2);
   carve([{ x: target.x, z: target.z, r: 2.8, depth: .7, burn: 1 }]);
-  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg, 8, true); scare(target, 40); chainLightning(target);
+  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg, 8, true, true); scare(target, 40); chainLightning(target);
   sound.thunder(target);
 }
 export function slash(a, b) {
@@ -110,6 +111,7 @@ export function slash(a, b) {
     if (hits(t.pos, r, t.height, cols)) { const g = claim(t); if (g) cutGroup(g, t.pos.clone().setY(t.pos.y + t.height / 2), t.pos.y + t.height * .12, plane, effR(t), t.height); }
   }
   for (const e of enemies) if (e.alive && e.pos.distanceTo(camera.position) < 170 && hits(e.pos, e.radius, e.height, [V()])) {
+    if (e.huge) { damageEnemy(e, 25 * mods.dmg, camera.position, 0); continue; } // chefões não partem ao meio
     killEnemy(e, camera.position, 0, true);
     cutGroup(e.g, e.pos.clone().setY(e.pos.y + e.height / 2), e.pos.y, plane, e.radius, e.height);
   }
@@ -163,6 +165,27 @@ export const SPELLS = [
   { id: 'blink', icon: '✨', name: 'Teleporte', how: 'Três dedos (indicador, médio e anelar). Teleporta para onde aponta.', cost: 20, cd: 3000, key: '8' }
 ];
 export const SPELL = Object.fromEntries(SPELLS.map(s => [s.id, s]));
+// combos: duas magias em sequência rápida viram uma terceira, mais forte
+export const COMBOS = [
+  { a: 'meteor', b: 'wave', icon: '🌠', name: 'Chuva de meteoros', how: 'Meteoro e, em até 2,5 s, a onda (empurrar). Caem 6 meteoros.' },
+  { a: 'ice', b: 'storm', icon: '🌨️', name: 'Tempestade glacial', how: 'Nevasca e, logo depois, a tempestade: os raios congelam.' },
+  { a: 'shield', b: 'blink', icon: '💫', name: 'Salto explosivo', how: 'Escudo e, logo depois, o teleporte: explode na saída e na chegada.' }
+];
+let lastCast = { id: null, t: 0 };
+export const frost = { t: 0 };
+export function notifyCast(id) {
+  const now = performance.now(), combo = COMBOS.find(c => c.b === id && lastCast.id === c.a && now - lastCast.t < 2500);
+  lastCast = combo ? { id: null, t: 0 } : { id, t: now };
+  if (!combo) { spellPop(SPELL[id].icon, SPELL[id].name); return null; }
+  spellPop(combo.icon, 'Combo: ' + combo.name, true); sound.perk(); S.score += 50;
+  if (combo.b === 'wave') { const base = aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }); for (let i = 0; i < 6; i++) setTimeout(() => launchMeteor(base.clone().add(V(rv(18), 0, rv(18)))), i * 220); }
+  if (combo.b === 'storm') frost.t = 5;
+  return combo;
+}
+function nova(p) {
+  hurtArea(p, 9, 5 * mods.dmg, 22); fire(p, 40, 3, 10, 2.5, 1); sparks(p.clone().add(V(0, 1, 0)), 30, [3, 1.2, 5], 12);
+  dust(p, 10, 4, 3); sound.boom(p);
+}
 export const cd = {}, forced = {}, dangers = [], quakes = [], tornados = [], thrown = [];
 export const now0 = () => performance.now();
 export const ready = id => now0() >= (cd[id] || 0);
@@ -182,18 +205,18 @@ export const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 export function castMeteor(target) {
   if (!ready('meteor') || !spend('meteor')) return;
   cd.meteor = now0() + SPELL.meteor.cd;
-  launchMeteor(target);
+  notifyCast('meteor'); launchMeteor(target);
   dangers.push({ x: target.x, z: target.z, r: 20, t: 1.5 });
   if (mods.meteors > 1) setTimeout(() => launchMeteor(target.clone().add(V(rv(10), 0, rv(10)))), 350);
 }
 export function castWave() {
   if (!ready('wave') || !spend('wave')) return;
-  cd.wave = now0() + SPELL.wave.cd; shockwave();
+  cd.wave = now0() + SPELL.wave.cd; notifyCast('wave'); shockwave();
   if (mods.echo) setTimeout(shockwave, 600);
 }
 export function castQuake() {
   if (!ready('quake') || !spend('quake')) return;
-  cd.quake = now0() + SPELL.quake.cd;
+  cd.quake = now0() + SPELL.quake.cd; notifyCast('quake');
   quakes.push({ o: V(player.x, 0, player.z), dir: flatForward(), d: 3, hit: new Set() });
   S.shake = Math.max(S.shake, 1.5); sound.quake();
 }
@@ -212,22 +235,25 @@ export const tornadoMat = new THREE.ShaderMaterial({
 export const tornadoGeo = new THREE.CylinderGeometry(10, 1.4, 42, 28, 10, true).translate(0, 21, 0);
 export function castTornado(sign) {
   if (!ready('tornado') || !spend('tornado')) return;
-  cd.tornado = now0() + SPELL.tornado.cd;
+  cd.tornado = now0() + SPELL.tornado.cd; notifyCast('tornado');
   const f = flatForward(), r = camRight(), pos = V(player.x, 0, player.z).addScaledVector(f, 16);
   const mesh = new THREE.Mesh(tornadoGeo, tornadoMat.clone()); scene.add(mesh);
   tornados.push({ pos, vel: r.multiplyScalar(sign * 7).addScaledVector(f, 4), life: mods.tornado, max: mods.tornado, mesh, orbit: [], dmgT: 0 });
   sound.tornado();
 }
-export function castStorm(target, dur = .3) { storm.on = Math.max(storm.on, dur); storm.center.lerp(target, storm.on > dur ? .15 : 1); }
+export function castStorm(target, dur = .3) { if (storm.on <= 0) notifyCast('storm'); storm.on = Math.max(storm.on, dur); storm.center.lerp(target, storm.on > dur ? .15 : 1); }
 export function castBlink(pt) {
   if (!ready('blink') || !spend('blink')) return;
   cd.blink = now0() + SPELL.blink.cd;
+  const combo = notifyCast('blink');
   let to = groundHit(rayAt(pt.x, pt.y), 32);
   const from = V(player.x, camera.position.y - 1, player.z);
   if (!to || distXZ(to, player) > 30) { const f = flatForward(); to = V(player.x + f.x * 24, 0, player.z + f.z * 24); }
   to.x = clamp(to.x, -EDGE, EDGE); to.z = clamp(to.z, -EDGE, EDGE);
   for (let i = 0; i < 40; i++) { const p = from.clone().lerp(V(to.x, groundY(to.x, to.z) + 1, to.z), i / 40); glow.add(p.x + rv(.4), p.y + rv(.4), p.z + rv(.4), rv(1), rv(1), rv(1), rand(.4, .9), 1.2, .1, [3, 1.2, 5], [.5, .2, 1], 1, 1, 0); }
+  if (combo) nova(V(player.x, groundY(player.x, player.z), player.z));
   player.x = to.x; player.z = to.z; pushOut(player, .5);
+  if (combo) nova(V(to.x, groundY(to.x, to.z), to.z));
   player.invuln = .5; S.screenFlash = Math.max(S.screenFlash, .3); sound.blink();
 }
 
@@ -256,7 +282,7 @@ export function strokeUp() {
   if (!ptr.active) return;
   if (ptr.held) throwHeld();
   else if (!ptr.still && ptr.pts.length > 1 && d2(ptr.pts[0], ptr.pts[ptr.pts.length - 1]) > 70 && ready('slash') && spend('slash')) {
-    slash(ptr.pts[0], ptr.pts[ptr.pts.length - 1]); cd.slash = now0() + SPELL.slash.cd;
+    notifyCast('slash'); slash(ptr.pts[0], ptr.pts[ptr.pts.length - 1]); cd.slash = now0() + SPELL.slash.cd;
   }
   ptr.active = false; S.stroke = null; S.held = null;
 }
@@ -266,7 +292,7 @@ export function grab(target, p) {
   else { const t = target.thing, g = claim(t); if (!g) return; h.thing = t; h.g = g; h.pos.copy(t.pos); }
   h.dist = clamp(h.pos.distanceTo(camera.position), 6, 40);
   h.want.copy(h.pos); ptr.held = h; S.held = h;
-  holdTarget(p); sound.grab();
+  holdTarget(p); sound.grab(); notifyCast('grab');
   sparks(h.pos.clone().add(V(0, 1, 0)), 20, [2, .8, 4], 5);
 }
 export function holdTarget(p) {
@@ -294,6 +320,7 @@ export function freezeEnemy(e) {
   sound.freeze(e.pos);
 }
 export let iceHiss = 0;
+const holding = { ice: false, shield: false };
 export function updateSpells(dt, now) {
   const hand = S.hand, g = hand ? hand.gesture : 'none';
   // ---- entrada pela mão ----
@@ -364,7 +391,7 @@ export function updateSpells(dt, now) {
         if (t.kind === 'tree') topple(t, w.center);
         else if (d < 55 && (t.hp -= 2) <= 0) shatter(t, w.center, 1.2); else dust(t.pos.clone().setY(t.pos.y + 1), 3, 4, 3);
       }
-      for (const e of enemies) if (e.alive && !e.held) { const d = distXZ(e.pos, w.center); if (d >= w.prev && d < w.r) { damageEnemy(e, 2 * mods.dmg, w.center, 30, true); e.stun = Math.max(e.stun, .9); } }
+      for (const e of enemies) if (e.alive && !e.held && !e.flying) { const d = distXZ(e.pos, w.center); if (d >= w.prev && d < w.r) { damageEnemy(e, 2 * mods.dmg, w.center, e.huge ? 0 : 30, true); e.stun = Math.max(e.stun, .9); } }
       for (let i = 0; i < 8; i++) { const a = rand(0, 7), x = w.center.x + Math.cos(a) * w.r, z = w.center.z + Math.sin(a) * w.r; dust(V(x, heightAt(x, z), z), 1, 1, 3); }
     }
     if (w.r >= w.max) { scene.remove(w.ring); w.ring.geometry.dispose(); w.ring.material.dispose(); if (w.dome) { scene.remove(w.dome); w.dome.geometry.dispose(); w.dome.material.dispose(); } }
@@ -381,7 +408,10 @@ export function updateSpells(dt, now) {
     for (let i = 0; i < 3; i++) { const a = rand(0, 7), d = rand(5, 35), k = rand(.04, .08); smk.add(c.x + Math.cos(a) * d, c.y + 55 + rv(4), c.z + Math.sin(a) * d, -Math.sin(a) * 6, 0, Math.cos(a) * 6, rand(2, 3.5), 14, 28, [k, k, k * 1.3], [k, k, k * 1.3], .75, .3, 0); }
     if (now > storm.next) {
       storm.next = now + rand(170, 300);
-      if (spend('storm')) { const x = c.x + rv(12), z = c.z + rv(12); strike(V(x, groundY(x, z), z)); } else storm.on = 0;
+      if (spend('storm')) {
+        const x = c.x + rv(12), z = c.z + rv(12), at = V(x, groundY(x, z), z); strike(at);
+        if (frost.t > 0) for (const e of enemies) if (e.alive && !e.frozen && distXZ(e.pos, at) < 7 + e.radius) freezeEnemy(e); // combo glacial
+      } else storm.on = 0;
     }
   }
   for (const b of bolts) { b.life -= dt; if (b.life <= 0) { scene.remove(b.mesh); b.mesh.geometry.dispose(); } }
@@ -405,9 +435,9 @@ export function updateSpells(dt, now) {
       list.push({ x: p.x + rv(.8), z: p.z + rv(.8), r: 2.4, depth: 2.2, burn: .35 });
       throwDebris({ pos: p, height: 1.5, kind: 'prop', mats: [M.rock, M.stone] }, p.clone().sub(V(rv(1), 3, rv(1))), .9, 2);
       dust(p, 3, 2, 3);
-      for (const e of enemies) if (e.alive && !e.held && !q.hit.has(e) && distXZ(e.pos, p) < 5 + e.radius) {
+      for (const e of enemies) if (e.alive && !e.held && !e.flying && !q.hit.has(e) && distXZ(e.pos, p) < 5 + e.radius) {
         q.hit.add(e); damageEnemy(e, 5 * mods.dmg, p, 0, true);
-        if (e.alive && e.type !== 'boss') { e.air = true; e.vel.set(rv(3), e.type === 'golem' ? 7 : 12, rv(3)); }
+        if (e.alive && !e.huge) { e.air = true; e.vel.set(rv(3), e.type === 'golem' ? 7 : 12, rv(3)); }
       }
       for (const t of near(p.x, p.z, 4)) if (!t.dead && distXZ(t.pos, p) - effR(t) < 3.5) { if (t.kind === 'tree') topple(t, q.o); else if ((t.hp -= 3) <= 0) shatter(t, p, 1.2); }
       scare(p, 30);
@@ -431,7 +461,8 @@ export function updateSpells(dt, now) {
     for (const e of enemies) {
       if (!e.alive || e.held) continue;
       const dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
-      if (d < 6 && e.type !== 'boss') { e.air = true; e.vel.set(-dz / d * 9 + dx / d * 2, e.type === 'golem' ? 4 : 9, dx / d * 9 + dz / d * 2); if (t.dmgT <= 0) damageEnemy(e, 1.5 * mods.dmg, t.pos, 0, true); }
+      if (e.huge) continue;
+      if (d < 6) { e.air = true; e.vel.set(-dz / d * 9 + dx / d * 2, e.type === 'golem' ? 4 : 9, dx / d * 9 + dz / d * 2); if (t.dmgT <= 0) damageEnemy(e, 1.5 * mods.dmg, t.pos, 0, true); }
       else if (d < 20) e.knock.addScaledVector(V(dx / d, 0, dz / d), 14 * dt);
     }
     if (t.dmgT <= 0) t.dmgT = .5;
@@ -450,7 +481,11 @@ export function updateSpells(dt, now) {
   prune(tornados, t => t.life > 0);
 
   // ---- nevasca: cone congelante ----
-  if (iceOn && spend('ice', SPELL.ice.cost * dt)) {
+  frost.t = Math.max(0, frost.t - dt);
+  const iceActive = iceOn && spend('ice', SPELL.ice.cost * dt);
+  if (iceActive && !holding.ice) notifyCast('ice');
+  holding.ice = iceActive;
+  if (iceActive) {
     const r = rayAt(aimPt.x, aimPt.y), dir = r.direction, o = camera.position.clone().addScaledVector(dir, 2.5).addScaledVector(camRight(), .4).add(V(0, -.6, 0));
     for (let i = 0; i < 7; i++) { const v = dir.clone().multiplyScalar(rand(22, 34)).add(V(rv(4), rv(4), rv(4))); glow.add(o.x, o.y, o.z, v.x, v.y, v.z, rand(.6, 1), .25, 1.8, ICE.map(c => c * .5), [.3, .6, 1], .35, .6, 2); }
     for (const e of enemies) {
@@ -463,7 +498,10 @@ export function updateSpells(dt, now) {
   }
   // ---- escudo ----
   stats.shield = false;
-  if (shieldOn && spend('shield', SPELL.shield.cost * dt)) {
+  const shieldActive = shieldOn && spend('shield', SPELL.shield.cost * dt);
+  if (shieldActive && !holding.shield) notifyCast('shield');
+  holding.shield = shieldActive;
+  if (shieldActive) {
     stats.shield = true; bubble.visible = true;
     bubble.position.set(player.x, camera.position.y - 1, player.z);
     shieldMat.uniforms.opacity.value = .6 + Math.sin(now / 120) * .15 + (stats.blockT || 0) * 2;

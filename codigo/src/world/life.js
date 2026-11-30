@@ -19,7 +19,7 @@ export function buildLife() {
   for (let i = 0; i < Q.clouds; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.cloud, color: '#ffffff', fog: false, depthWrite: false, transparent: true, opacity: rand(.55, .9) }));
     s.position.set(rv(1700), rand(320, 460), rv(1700)); const w = rand(260, 520); s.scale.set(w, w * rand(.35, .5), 1);
-    scene.add(s); clouds.push(s);
+    s.userData.op = s.material.opacity; scene.add(s); clouds.push(s);
   }
   const bg = new THREE.BufferGeometry();
   bg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .35, -.9, 1, -.1, 0, 0, -.25, 0, 0, .35, 0, 0, -.25, .9, 1, -.1], 3));

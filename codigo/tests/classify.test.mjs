@@ -1,0 +1,69 @@
+// Testes do classificador de gestos com mãos "sintéticas" (21 pontos montados à mão).
+// Rodam no Node puro, sem câmera e sem navegador: node --test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { classify, motionOf, measure, DEFAULT_CALIB } from '../src/magic/classify.js';
+
+// Monta uma mão em pixels: pulso em (0,0), dedos apontando para cima (y negativo).
+// fingers = [indicador, médio, anelar, mínimo] esticado (true) ou dobrado (false).
+// thumb = 'out' (aberto de lado), 'in' (dobrado na palma), 'up' (joinha) ou 'pinch' (encostado no indicador).
+function hand(fingers, thumb = 'in') {
+  const p = Array.from({ length: 21 }, () => ({ x: 0, y: 0 }));
+  const bases = [[5, -30, -100], [9, -10, -100], [13, 10, -98], [17, 30, -90]];
+  bases.forEach(([i, x, y], f) => {
+    p[i] = { x, y };
+    if (fingers[f]) { p[i + 1] = { x, y: y - 40 }; p[i + 2] = { x, y: y - 65 }; p[i + 3] = { x, y: y - 85 }; }
+    else { p[i + 1] = { x, y: y - 30 }; p[i + 2] = { x, y: y - 15 }; p[i + 3] = { x, y: y + 30 }; }
+  });
+  const T = {
+    out: [[-25, -25], [-45, -45], [-60, -60], [-75, -75]],
+    in: [[-25, -25], [-35, -45], [-30, -60], [-20, -70]],
+    up: [[-25, -25], [-40, -70], [-45, -150], [-50, -200]],
+    pinch: [[-25, -25], [-45, -70], [-40, -140], [-32, -178]],
+  }[thumb];
+  T.forEach(([x, y], k) => { p[1 + k] = { x, y }; });
+  return p;
+}
+
+test('mede a palma e a pinça', () => {
+  const m = measure(hand([true, true, true, true], 'out'));
+  assert.equal(Math.round(m.size), 100);
+  assert.ok(m.gap > 1);
+});
+
+const cases = [
+  ['open', [true, true, true, true], 'out'],
+  ['fist', [false, false, false, false], 'in'],
+  ['thumb', [false, false, false, false], 'up'],
+  ['point', [true, false, false, false], 'in'],
+  ['bolt', [true, true, false, false], 'in'],
+  ['three', [true, true, true, false], 'in'],
+  ['horns', [true, false, false, true], 'in'],
+  ['pinch', [true, false, false, false], 'pinch'],
+];
+for (const [want, fingers, thumb] of cases) {
+  test(`reconhece "${want}"`, () => assert.equal(classify(hand(fingers, thumb)), want));
+}
+
+test('a pinça tem histerese: durante o corte aceita uma abertura maior', () => {
+  const p = hand([true, false, false, false], 'pinch');
+  p[4] = { x: -30, y: -185 + 50 }; // separa o polegar: gap = 0,5
+  assert.notEqual(classify(p, false), 'pinch'); // para começar, precisa < 0,35
+  assert.equal(classify(p, true), 'pinch');      // para soltar, precisa > 0,6
+});
+
+test('a calibração muda o limite da pinça', () => {
+  const p = hand([true, false, false, false], 'pinch');
+  p[4] = { x: -30, y: -185 + 45 }; // gap = 0,45
+  assert.notEqual(classify(p), 'pinch');
+  assert.equal(classify(p, false, { ...DEFAULT_CALIB, pinchIn: .5 }), 'pinch');
+});
+
+test('movimentos da mão aberta', () => {
+  assert.equal(motionOf(0, 0, 2), 'push');
+  assert.equal(motionOf(.2, 3, 0), 'down');
+  assert.equal(motionOf(3, .1, 0), 'right');
+  assert.equal(motionOf(-3, .1, 0), 'left');
+  assert.equal(motionOf(1, 1, .5), null);
+  assert.equal(motionOf(2.5, 2.4, 0), null); // diagonal ambígua não dispara nada
+});

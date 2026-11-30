@@ -11,3 +11,7 @@ export const Q = [
   { ratio: 1.5, shadow: 2048, bloom: true, fxaa: false, cells: 80, lodK: 5, hiDist: 250, trees: 4200, treeNear: 150, cards: 64, grassR: 95, grassN: 3, parts: 2600, debris: 200, enemies: 14, clouds: 36, envEvery: 8 }
 ][level];
 export function cycleQuality() { try { localStorage.setItem('reino-q2', (level + 1) % 3); } catch { /* ignora */ } location.reload(); }
+
+// Endereço da API do placar online (ASP.NET Core). Vazio = só placar local no aparelho.
+// Depois de publicar a API, coloque aqui, por exemplo: 'https://reino-arcano-api.onrender.com'
+export const API_URL = '';

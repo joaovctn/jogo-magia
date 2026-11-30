@@ -69,3 +69,13 @@ Object.assign(sound, {
   roar: p => { tn(1.2, { type: 'sawtooth', f0: 90, f1: 50, gain: .35 * vol(p) }); nz(1.2, { f0: 600, f1: 150, gain: .3 * vol(p) }); },
   perk: () => { tn(.3, { type: 'triangle', f0: 523, gain: .18 }); tn(.3, { type: 'triangle', f0: 659, gain: .18, delay: .1 }); tn(.5, { type: 'triangle', f0: 784, gain: .18, delay: .2 }); }
 });
+let rainGain = null;
+export function rainLevel(k) {
+  const c = SFX.ctx; if (!c) return;
+  if (!rainGain) {
+    const src = c.createBufferSource(), f = c.createBiquadFilter(); rainGain = c.createGain();
+    src.buffer = SFX.noise; src.loop = true; f.type = 'highpass'; f.frequency.value = 1200; rainGain.gain.value = 0;
+    src.connect(f); f.connect(rainGain); rainGain.connect(SFX.out); src.start();
+  }
+  rainGain.gain.value = k * .16;
+}

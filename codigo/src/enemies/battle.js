@@ -5,6 +5,7 @@ import { rand, pick } from '../core/util.js';
 import { sound } from '../core/audio.js';
 import { enemies, spawnEnemy } from './enemies.js';
 import { banner, showPerks } from '../ui/hud.js';
+import { level } from '../meta/talents.js';
 
 export const battle = { on: false, wave: 0, toSpawn: 0, spawnT: 0, breakT: 0, kills: 0, boss: null, choosing: false };
 export const tokens = new Set(); // quem pode atacar corpo a corpo agora
@@ -26,8 +27,9 @@ export const PERKS = [
 ];
 const taken = new Set();
 
-export function startBattle() {
-  Object.assign(battle, { on: true, wave: 0, toSpawn: 0, spawnT: 1, breakT: 0, kills: 0, boss: null, choosing: false });
+export function startBattle(limit = 0, onDone = null) {
+  Object.assign(battle, { on: true, wave: 0, toSpawn: 0, spawnT: 1, breakT: 0, kills: 0, boss: null, choosing: false, limit, onDone });
+  if (level('bencao')) { const p = PERKS[Math.random() * PERKS.length | 0]; p.apply(); taken.add(p.id); banner(`🎁 Bênção: ${p.name}`, 3); }
   taken.clear(); tokens.clear();
   nextWave();
 }
@@ -35,7 +37,7 @@ function nextWave() {
   battle.wave++; battle.breakT = 0;
   const bossWave = battle.wave % 5 === 0;
   battle.toSpawn = bossWave ? 4 + battle.wave : 3 + battle.wave * 2;
-  if (bossWave) { battle.boss = spawnEnemy('boss'); banner('O Colosso despertou!', 3.5); sound.roar(); }
+  if (bossWave) { const dragon = battle.wave % 10 === 0; battle.boss = spawnEnemy(dragon ? 'dragon' : 'boss'); banner(dragon ? 'Um dragão surge no céu!' : 'O Colosso despertou!', 3.5); sound.roar(); }
   else banner(`Onda ${battle.wave}`);
 }
 function pickType() {
@@ -59,7 +61,9 @@ export function updateBattle(dt, now) {
   if (battle.toSpawn <= 0 && alive === 0) {
     if (battle.breakT === 0) {
       battle.breakT = 1.5; banner('Onda concluída!'); stats.hp = Math.min(stats.maxHp, stats.hp + 25);
-    } else if ((battle.breakT -= dt) <= 0) {
+    } else if ((battle.breakT -= dt) <= 0 && battle.limit && battle.wave >= battle.limit) {
+      battle.on = false; battle.onDone?.();
+    } else if (battle.breakT <= 0) {
       // escolha de melhoria: o jogo pausa até o jogador decidir
       const pool = PERKS.filter(p => !(p.once && taken.has(p.id))), cards = [];
       while (cards.length < 3 && pool.length) cards.push(pool.splice(Math.random() * pool.length | 0, 1)[0]);

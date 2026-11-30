@@ -68,3 +68,4 @@ for (const f of files) {
   fs.writeFileSync(f, code.slice(0, at) + block + code.slice(at));
 }
 console.log(unresolved ? `${unresolved} problema(s)` : 'imports ok');
+process.exitCode = unresolved ? 1 : 0;

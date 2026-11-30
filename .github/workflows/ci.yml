@@ -1,0 +1,46 @@
+# Roda a cada push e pull request: testes do jogo, teste no navegador e testes da API.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  jogo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: codigo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: codigo/package-lock.json
+      - run: npm ci
+      - name: Imports e lint (no-undef)
+        run: node tools/fiximports.mjs && git diff --exit-code -- src
+      - name: Testes do classificador de gestos
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: O index.html publicado está igual ao build?
+        run: cmp dist/index.html ../index.html || (echo "Rode npm run build e copie dist/index.html para a raiz" && exit 1)
+      - name: Instala o Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Teste de fumaça no navegador
+        run: npm run smoke
+
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: codigo/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test --configuration Release
