@@ -3,7 +3,9 @@
 import { windU } from '../core/materials.js';
 import { D } from '../config.js';
 import { smoke } from '../fx/particles.js';
-import { ignite, stat, statMax } from '../world/extras.js';
+import { ignite } from '../world/extras.js';
+import { dailyFx } from '../meta/daily.js';
+import { stat, statMax } from '../meta/stats.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -167,7 +169,7 @@ export function spawnEnemy(type, at) {
       think: rand(0, .12), slot: rand(0, Math.PI * 2), strafe: Math.random() < .5 ? 1 : -1, fear: 0, special: rand(3, 6), summon: 12, enraged: false };
     if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
-    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * 10) / 10;
+    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * 10) / 10; e.speed *= dailyFx.speed;
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
     scene.add(e.g); enemies.push(e);
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
@@ -195,7 +197,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
   const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge) stat('bosses', 1); statMax('combo', combo);
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge) stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }

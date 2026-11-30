@@ -1,4 +1,7 @@
 // Gestos: lê a forma da mão (quais dedos estão esticados) e o movimento dela
+// @imports-begin
+import { settings } from '../core/settings.js';
+// @imports-end
 // (empurrar para a câmera, bater para baixo, varrer para o lado).
 import { S } from '../state.js';
 import { d2, lerp } from '../core/util.js';
@@ -28,7 +31,9 @@ export function updateHandInput(now) {
     const dt = Math.max(.016, (now - prev.seen) / 1000);
     vel = { x: lerp(prev.vel.x, (pts[9].x - prev.pts[9].x) / dt, .5), y: lerp(prev.vel.y, (pts[9].y - prev.pts[9].y) / dt, .5) };
     growth = lerp(prev.growth, (size - prev.size) / prev.size / dt, .5);
-    if (gesture === 'open' && prev.gesture === 'open') motion = motionOf(vel.x / innerHeight, vel.y / innerHeight, growth, calib);
+    if (gesture === 'open' && prev.gesture === 'open') motion = motionOf(vel.x / innerHeight, vel.y / innerHeight, growth, sensCalib());
   }
   S.hand = { pts, depth: lm.map(p => p.z || 0), gesture, cand: g0, candN, seen: now, vel, size, growth, motion, gap: measure(raw).gap };
 }
+// sensibilidade > 1 baixa os limites: movimentos menores já disparam a magia
+function sensCalib() { const k = settings.sens || 1; return { ...calib, push: calib.push / k, down: calib.down / k, side: calib.side / k }; }

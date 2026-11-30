@@ -20,7 +20,8 @@ import { aimPoint, assist, groundHit, rayAt, reticle, screenPick, segDist2D, toS
 import { EDGE } from '../world/mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spellPop } from '../ui/feedback.js';
-import { ignite, igniteArea, mark, stat } from '../world/extras.js';
+import { ignite, igniteArea, mark } from '../world/extras.js';
+import { stat } from '../meta/stats.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);

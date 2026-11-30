@@ -2,6 +2,7 @@
 // @imports-begin
 import { clamp, rand } from './math.js';
 import { camera } from './engine.js';
+import { settings } from './settings.js';
 // @imports-end
 // @exported
 export const SFX = { ctx: null, out: null, noise: null, on: true };
@@ -10,7 +11,7 @@ export function audioInit() {
   if (SFX.ctx) { SFX.ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const ctx = SFX.ctx = new AC(), comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
-  SFX.out = ctx.createGain(); SFX.out.gain.value = SFX.on ? .7 : 0; SFX.out.connect(comp);
+  SFX.out = ctx.createGain(); SFX.out.gain.value = SFX.on ? .7 * settings.sfx : 0; SFX.out.connect(comp);
   const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   SFX.noise = buf;
@@ -53,7 +54,7 @@ export const sound = {
   baa: p => tn(.5, { type: 'sawtooth', f0: 420, f1: 360, gain: .05 * vol(p) }),
   bird: () => { for (let i = 0; i < 3; i++) tn(.07, { f0: 2600 + rand(0, 800), f1: 3600, gain: .025, delay: i * .11 }); }
 };
-export function setSound(on) { SFX.on = on; try { localStorage.setItem('reino-som', on ? '1' : '0'); } catch { /* ignora */ } if (SFX.out) SFX.out.gain.value = on ? .7 : 0; }
+export function setSound(on) { SFX.on = on; try { localStorage.setItem('reino-som', on ? '1' : '0'); } catch { /* ignora */ } if (SFX.out) SFX.out.gain.value = on ? .7 * settings.sfx : 0; }
 // sons das magias e inimigos novos
 Object.assign(sound, {
   quake: () => { tn(1.6, { f0: 70, f1: 25, gain: .9 }); nz(1.8, { f0: 400, f1: 60, gain: .7, attack: .05 }); },

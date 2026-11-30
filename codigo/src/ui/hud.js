@@ -4,6 +4,10 @@ import { tracking } from '../hand/tracking.js';
 import { D, cycleDifficulty } from '../config.js';
 import { castRoots } from '../magic/spells.js';
 import { BUFFS, buff } from '../world/extras.js';
+import { requestPhoto } from './photo.js';
+import { renderAchievements } from '../meta/achievements.js';
+import { saveSettings, settings } from '../core/settings.js';
+import { dailyMods, dailyRecord } from '../meta/daily.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -59,6 +63,13 @@ export function initMenus(actions) {
   updateCrystals();
   $('closebook').onclick = () => $('grimoire').hidden = true;
   $('pausebtn').onclick = togglePause;
+  $('photobtn').onclick = e => { e.stopPropagation(); requestPhoto(); };
+  $('dailybtn').onclick = () => { renderDaily(); $('dailyov').hidden = false; };
+  $('dailyplay').onclick = () => { $('dailyov').hidden = true; actions.daily(); };
+  $('achbtn').onclick = () => { renderAchievements(); $('achov').hidden = false; };
+  $('setbtn').onclick = () => { syncSettings(); $('setov').hidden = false; };
+  for (const [id, key] of [['setmusic', 'music'], ['setsfx', 'sfx'], ['setsens', 'sens']]) $(id).oninput = e => { settings[key] = +e.target.value; saveSettings(); setSound(SFX.on); syncSettings(); };
+  for (const [id, key] of [['setleft', 'left'], ['setfps', 'fps']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); };
   $('resume').onclick = togglePause;
   $('quit').onclick = () => { if (S.paused) togglePause(); actions.quit(); };
   // grimório: lista de magias com o gesto de cada uma
@@ -213,6 +224,7 @@ export function updateHud(dt, now) {
   if (buff.id) lines.push(`${BUFFS[buff.id].icon} ${BUFFS[buff.id].name} ${Math.ceil(buff.t)}s`);
   const h = Math.floor(day.t * 24), m = Math.floor((day.t * 24 - h) * 60);
   lines.push(`${day.night > .5 ? '🌙' : '☀️'} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+  if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
   $('hud').textContent = lines.join('\n');
   $('hp').style.width = stats.hp / stats.maxHp * 100 + '%'; $('mp').style.width = stats.mp + '%';
@@ -299,4 +311,17 @@ function drawOverlay(dt) {
   for (let i = nums.length - 1; i >= 0; i--) if (nums[i].t <= 0) nums.splice(i, 1);
   if (!MOBILE && !S.hand && S.playing) { g2d.fillStyle = '#ffffffaa'; g2d.fillRect(innerWidth / 2 - 1, innerHeight / 2 - 1, 3, 3); }
   void camera;
+}
+
+function syncSettings() {
+  $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens;
+  $('setleft').checked = settings.left; $('setfps').checked = settings.fps;
+  $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
+}
+function renderDaily() {
+  const r = dailyRecord(), d = new Date();
+  $('dailyinfo').innerHTML = `<p>${d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>` +
+    dailyMods().map(m => `<div class="card"><b>${m.icon} ${m.name}</b><span>${m.desc}</span></div>`).join('') +
+    `<p class="small">Meta: sobreviver a 5 ondas. Primeira vitória do dia: <b class="gold">+10 💎</b></p>` +
+    `<p class="small">Seu recorde hoje: <b>${r.best}</b> ${r.done ? '· ✅ vencido' : ''}</p>`;
 }

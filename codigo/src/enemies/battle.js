@@ -1,6 +1,7 @@
 // Modo batalha: ondas de inimigos, chefão a cada 5 ondas e melhorias (cartas) entre as ondas.
 // @imports-begin
-import { statMax } from '../world/extras.js';
+import { dailyFx } from '../meta/daily.js';
+import { statMax } from '../meta/stats.js';
 // @imports-end
 import { Q } from '../config.js';
 import { S, stats, mods } from '../state.js';
@@ -39,7 +40,7 @@ export function startBattle(limit = 0, onDone = null) {
 function nextWave() {
   battle.wave++; battle.breakT = 0; statMax('waves', battle.wave);
   const bossWave = battle.wave % 5 === 0;
-  battle.toSpawn = bossWave ? 4 + battle.wave : 3 + battle.wave * 2;
+  battle.toSpawn = Math.round((bossWave ? 4 + battle.wave : 3 + battle.wave * 2) * dailyFx.horde);
   if (bossWave) { const dragon = battle.wave % 10 === 0; battle.boss = spawnEnemy(dragon ? 'dragon' : 'boss'); banner(dragon ? 'Um dragão surge no céu!' : 'O Colosso despertou!', 3.5); sound.roar(); }
   else banner(`Onda ${battle.wave}`);
 }
@@ -65,7 +66,7 @@ export function updateBattle(dt, now) {
   if (battle.boss && !battle.boss.alive) battle.boss = null;
   if (battle.toSpawn <= 0 && alive === 0) {
     if (battle.breakT === 0) {
-      battle.breakT = 1.5; banner('Onda concluída!'); stats.hp = Math.min(stats.maxHp, stats.hp + 25);
+      battle.breakT = 1.5; banner('Onda concluída!'); if (!dailyFx.noHeal) stats.hp = Math.min(stats.maxHp, stats.hp + 25);
     } else if ((battle.breakT -= dt) <= 0 && battle.limit && battle.wave >= battle.limit) {
       battle.on = false; battle.onDone?.();
     } else if (battle.breakT <= 0) {

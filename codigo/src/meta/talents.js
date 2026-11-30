@@ -1,6 +1,7 @@
 // Talentos: progressão permanente. Cada partida rende cristais, que compram melhorias
 // @imports-begin
 import { D } from '../config.js';
+import { statMax } from './stats.js';
 // @imports-end
 // salvas no aparelho (localStorage) e aplicadas no começo de toda partida.
 import { stats, mods } from '../state.js';
@@ -28,4 +29,4 @@ export function buy(id) {
 export function applyTalents() { for (const t of TALENTS) if (level(t.id)) t.apply(level(t.id)); }
 // cristais: 1 a cada 120 pontos, mais o prêmio da missão
 export function earn(score, bonus = 0) { const n = Math.round((Math.floor(score / 120) + bonus) * D().reward); meta.crystals += n; meta.best = Math.max(meta.best, score); save(); return n; }
-export function storyDone(id) { meta.story = Math.max(meta.story, id); save(); }
+export function storyDone(id) { meta.story = Math.max(meta.story, id); save(); statMax('story', meta.story); }

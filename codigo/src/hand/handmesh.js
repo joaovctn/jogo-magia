@@ -1,4 +1,7 @@
 // Mão do mago em malha contínua: dedos são tubos que seguem curvas suaves pelas
+// @imports-begin
+import { settings } from '../core/settings.js';
+// @imports-end
 // articulações, e a palma é uma forma "costurada" entre o pulso e os nós dos dedos.
 import * as THREE from 'three';
 import { S } from '../state.js';
@@ -151,7 +154,7 @@ export function updateHand(dt, now) {
   geo.computeVertexNormals();
   nails.instanceMatrix.needsUpdate = true;
   // ---------- braço ----------
-  const elbow = V(tan * handCam.aspect * 10, -tan * 19, -10), arm = elbow.clone().sub(Sx[0]).normalize();
+  const elbow = V(tan * handCam.aspect * 10 * (settings.left ? -1 : 1), -tan * 19, -10), arm = elbow.clone().sub(Sx[0]).normalize();
   const w0 = Sx[0].clone().addScaledVector(arm, r * .6), w1 = Sx[0].clone().addScaledVector(arm, r * 7.5);
   stretch(bracer, w0, w1, r * 2.3); stretch(sleeve, w1.clone().addScaledVector(arm, -r * .4), elbow, r * 2.9);
   orient(rings[0], w0.clone().addScaledVector(arm, r * .3), arm, r * 2.45);

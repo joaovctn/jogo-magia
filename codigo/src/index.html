@@ -31,9 +31,11 @@
   <div id="spells"></div>
   <canvas id="map" width="240" height="240"></canvas>
   <button id="pausebtn" title="Pausar (Esc)">⏸</button>
+  <button id="photobtn" title="Tirar foto">📸</button>
 </div>
 <div id="banner"></div>
 <div id="spellpop"></div>
+<div id="toast"></div>
 <div id="tutorial" hidden>
   <small id="tutstep"></small>
   <div id="tuticon"></div>
@@ -58,6 +60,11 @@
     <button id="talents" class="alt">🌳 Talentos</button>
     <button id="board" class="alt">🏆 Placar</button>
     <button id="difbtn" class="alt"></button>
+  </div>
+  <div class="row">
+    <button id="dailybtn" class="alt">📅 Desafio diário</button>
+    <button id="achbtn" class="alt">🎖️ Conquistas</button>
+    <button id="setbtn" class="alt">⚙️ Configurações</button>
   </div>
   <div class="row">
     <button id="book" class="alt">📖 Grimório</button>
@@ -96,6 +103,28 @@
 <div id="boardov" class="overlay" hidden>
   <h2>🏆 Placar do modo batalha</h2>
   <div id="boardlist"></div>
+  <button data-close>Voltar</button>
+</div>
+<div id="dailyov" class="overlay" hidden>
+  <h2>📅 Desafio diário</h2>
+  <div id="dailyinfo" class="cards col"></div>
+  <div class="row"><button id="dailyplay">Jogar</button><button data-close class="alt">Voltar</button></div>
+</div>
+<div id="achov" class="overlay" hidden>
+  <h2>🎖️ Conquistas e estatísticas</h2>
+  <div id="statgrid"></div>
+  <div id="achlist"></div>
+  <button data-close>Voltar</button>
+</div>
+<div id="setov" class="overlay" hidden>
+  <h2>⚙️ Configurações</h2>
+  <div class="settings">
+    <label>🎵 Música <b id="vmusic"></b><input type="range" id="setmusic" min="0" max="1" step="0.05"></label>
+    <label>🔊 Efeitos <b id="vsfx"></b><input type="range" id="setsfx" min="0" max="1" step="0.05"></label>
+    <label>✋ Sensibilidade dos movimentos <b id="vsens"></b><input type="range" id="setsens" min="0.6" max="1.6" step="0.05"></label>
+    <label class="chk"><input type="checkbox" id="setleft"> 🫲 Modo canhoto (braço do lado esquerdo)</label>
+    <label class="chk"><input type="checkbox" id="setfps"> 📈 Mostrar FPS</label>
+  </div>
   <button data-close>Voltar</button>
 </div>
 <div id="endov" class="overlay" hidden>

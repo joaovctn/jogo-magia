@@ -70,3 +70,22 @@ button.alt{background:#334155}
 .board{text-align:left;margin:0;padding-left:28px;min-width:260px}.board li{margin:4px 0}.board li span{opacity:.75;margin-left:8px;font-size:14px}
 .gold{color:#facc15;font-weight:700}
 #endname{font-size:16px;padding:10px 14px;border-radius:20px;border:0;background:#ffffff1a;color:#fff;width:180px}
+
+#photobtn{position:fixed;top:186px;right:12px;width:40px;height:40px;padding:0;border-radius:50%;background:#0008;font-size:18px}
+#toast{position:fixed;top:14px;left:14px;max-width:260px;background:#1c1645ee;border-radius:14px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;box-shadow:0 0 0 1px #facc1566,0 6px 20px #0008;transform:translateX(-130%);pointer-events:none;z-index:30}
+#toast b{color:#fde68a}#toast span{font-size:13px;opacity:.85}
+#toast.go{animation:toast 3.1s ease}
+@keyframes toast{0%{transform:translateX(-130%)}10%,85%{transform:translateX(0)}100%{transform:translateX(-130%)}}
+.cards.col{flex-direction:column;align-items:stretch;max-width:520px;width:100%}
+#statgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-width:900px;width:100%}
+.stat{background:#ffffff12;border-radius:12px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:2px}.stat span{font-size:22px}.stat b{font-size:18px}.stat small{opacity:.7;font-size:11px;text-align:center}
+#achlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;max-width:960px;width:100%}
+.ach{opacity:.6}.ach.ok{opacity:1;box-shadow:0 0 0 1px #facc15aa;background:#facc1514}.ach small{color:#facc15}.ach .bar{height:6px;margin-top:6px}.ach .bar i{background:linear-gradient(90deg,#ca8a04,#fde68a)}
+.settings{display:flex;flex-direction:column;gap:14px;width:min(92vw,420px);text-align:left}
+.settings label{display:flex;flex-direction:column;gap:6px;font-weight:600}.settings label b{float:right;color:#c4b5fd}
+.settings label.chk{flex-direction:row;align-items:center;gap:10px}.settings input[type=range]{width:100%;accent-color:#8b5cf6}
+.settings input[type=checkbox]{width:22px;height:22px;accent-color:#8b5cf6}
+/* telas por cima do menu: fundo quase opaco e rolagem que não corta o título */
+.overlay{justify-content:flex-start}
+.overlay>:first-child{margin-top:auto}.overlay>:last-child{margin-bottom:auto}
+.overlay:not(#menu){background:radial-gradient(#1c1645f7,#07061afc);z-index:40}

@@ -22,6 +22,7 @@ import { topple } from '../fx/destruction.js';
 import { MOBILE } from '../config.js';
 import { TEX } from '../core/textures.js';
 import { day } from '../core/daynight.js';
+import { flushStats, stat, stats2 } from '../meta/stats.js';
 // @imports-end
 // marcas no chão (queimado e brasa) e vaga-lumes e estrelas cadentes à noite.
 import { level as tLevel } from '../meta/talents.js';
@@ -199,7 +200,7 @@ export function ignite(x, z) {
   if (fires.length >= MAXF || (burnt.get(k) || 0) > now) return;
   const cx = i * CELL, cz = j * CELL;
   if (flagAt(cx, cz) & (F_WATER | F_ROAD | F_BUILD) || cx < -EDGE || cx > EDGE || cz < -EDGE || cz > EDGE) return;
-  burnt.set(k, now + 60000);
+  burnt.set(k, now + 60000); stat('burned', 1);
   fires.push({ x: cx, z: cz, life: rand(5, 7), spread: rand(.6, 1.2), hurt: 0 });
 }
 export function igniteArea(p, r, n) { for (let i = 0; i < n; i++) { const a = rand(0, 7), d = Math.sqrt(Math.random()) * r; ignite(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d); } }
@@ -273,20 +274,12 @@ function updateNight(dt, now) {
   if (shoot.visible) { star.t -= dt; shoot.position.addScaledVector(star.v, dt); shoot.material.opacity = Math.sin(Math.max(0, star.t) / .9 * Math.PI); if (star.t <= 0) shoot.visible = false; }
 }
 
-// ======================= estatísticas (usadas pelas conquistas) =======================
-export const stats2 = load('reino-stats', { kills: 0, casts: 0, chests: 0, shrines: 0, games: 0, waves: 0, bosses: 0, combos: 0, time: 0, best: 0, slashes: 0, burned: 0 });
-let statDirty = 0;
-export function stat(k, n) { stats2[k] = (stats2[k] || 0) + n; statDirty = 1; onStat(k); }
-export function statMax(k, v) { if (v > (stats2[k] || 0)) { stats2[k] = v; statDirty = 1; onStat(k); } }
-export const statHooks = [];
-function onStat(k) { for (const h of statHooks) h(k); }
-let saveT = 0;
-
 // ======================= ligar tudo =======================
 export function buildExtras() { buildChests(); buildShrines(); buildPeople(); }
+let saveT = 0;
 export function updateExtras(dt, now) {
   updateChests(dt); updateShrines(dt, now); updatePeople(dt); updateFires(dt); updateDecals(dt); updateNight(dt, now);
   if (S.playing && !S.paused) stats2.time += dt;
-  if ((saveT -= dt) <= 0) { saveT = 5; if (statDirty || S.playing) { save('reino-stats', stats2); statDirty = 0; } }
+  if ((saveT -= dt) <= 0) { saveT = 5; flushStats(S.playing); }
 }
 void tLevel;

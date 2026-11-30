@@ -12,8 +12,14 @@ import { showEnd } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
 import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
-import { buff, buildExtras, chests, clearBuff, clearFires, igniteArea, shrines, stat, stats2, updateExtras } from './world/extras.js';
+import { buff, buildExtras, chests, clearBuff, clearFires, igniteArea, shrines, updateExtras } from './world/extras.js';
 import { day } from './core/daynight.js';
+import { applyDaily, resetDaily, saveDaily } from './meta/daily.js';
+import { startMusic, updateMusic } from './core/music.js';
+import { distXZ } from './core/util.js';
+import { photo, takePhotoNow } from './ui/photo.js';
+import { stat, statMax, stats2 } from './meta/stats.js';
+import { toast } from './meta/achievements.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -64,9 +70,11 @@ async function ensureCamera() {
 }
 let startedAt = 0;
 function prepare(mode) {
+  resetDaily(); S.daily = false;
   clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); // talentos comprados valem em toda partida
+  startMusic();
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
   battle.on = false; startedAt = performance.now();
   hideMenu(mode);
@@ -84,6 +92,17 @@ function runTutorial(after) {
 async function start(mode) {
   await withTutorial(() => { prepare(mode); if (mode === 'battle') startBattle(); else banner('Modo livre'); });
 }
+async function playDaily() {
+  await withTutorial(() => {
+    prepare('battle'); S.daily = true; applyDaily();
+    banner('📅 Desafio diário: sobreviva a 5 ondas', 3.5);
+    startBattle(5, () => {
+      S.playing = false; clearEnemies();
+      const first = saveDaily(S.score, true), crystals = earn(S.score, first ? 10 : 0);
+      showEnd({ title: 'Desafio do dia vencido! 📅', text: `${S.score} pontos${first ? ' · prêmio do dia: +10 💎' : ''}`, score: S.score, wave: 5, mode: 'daily', duration: secs(), crystals, canSave: false });
+    });
+  });
+}
 async function playMission(id) {
   await withTutorial(() => { prepare('story'); startMission(id); });
 }
@@ -92,9 +111,11 @@ const secs = () => Math.round((performance.now() - startedAt) / 1000);
 onGameOver(() => {
   battle.on = false;
   const story = S.mode === 'story', m = mission.cur; abortMission();
+  if (S.daily) saveDaily(S.score, false);
+  statMax('best', S.score);
   const crystals = earn(S.score);
   showEnd({ title: 'Você caiu!', text: story ? `Missão "${m?.name}" falhou · ${S.score} pontos` : `Onda ${battle.wave} · ${battle.kills} inimigos · ${S.score} pontos`,
-    score: S.score, wave: battle.wave, mode: S.mode, duration: secs(), crystals, canSave: S.mode === 'battle' });
+    score: S.score, wave: battle.wave, mode: S.mode, duration: secs(), crystals, canSave: S.mode === 'battle' && !S.daily });
 });
 onMissionEnd((m, win) => {
   S.playing = false; clearEnemies();
@@ -109,7 +130,7 @@ export const perf = { fps: 60 };
 function adapt(dt) {
   frames++; fpsClock += dt;
   if (fpsClock < 2) return;
-  perf.fps = frames / fpsClock; frames = 0; fpsClock = 0;
+  perf.fps = S.fps = frames / fpsClock; frames = 0; fpsClock = 0;
   const r = getRatio(), max = Math.min(devicePixelRatio, Q.ratio);
   if (perf.fps < 28 && r > .55) { setRatio(Math.max(.55, r - .15)); good = 0; }
   else if (perf.fps > 55 && r < max && ++good >= 2) { setRatio(Math.min(max, r + .1)); good = 0; }
@@ -148,19 +169,24 @@ function frame(now) {
     updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateAmbient(dt, now);
+  updateLife(dt, now); updateExtras(dt, now);
+  { // música: quanto mais inimigos perto, mais intensa
+    let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
+    updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
+  } updateAmbient(dt, now);
   updateDestruction(dt); updateFx(dt);
   updateDayNight(dt); updateWeather(dt); updateWater(dt);
   updateHand(real, now);
   rebuildBatches();
   render();
+  if (photo.want) takePhotoNow(renderer.domElement);
   updateHud(real, now);
   adapt(real);
 }
 
 // ---------- inicialização ----------
 async function boot() {
-  initMenus({ start, quit, mission: playMission, tutorial: async () => { audioInit(); await ensureCamera(); $('menu').hidden = true; runTutorial(null); } });
+  initMenus({ start, quit, daily: playDaily, mission: playMission, tutorial: async () => { audioInit(); await ensureCamera(); $('menu').hidden = true; runTutorial(null); } });
   setProgress(.02, 'Gerando o reino...');
   resize();
   const t0 = performance.now();
@@ -174,7 +200,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));
