@@ -41,7 +41,10 @@ function nextWave() {
   battle.wave++; battle.breakT = 0; statMax('waves', battle.wave);
   const bossWave = battle.wave % 5 === 0;
   battle.toSpawn = Math.round((bossWave ? 4 + battle.wave : 3 + battle.wave * 2) * dailyFx.horde);
-  if (bossWave) { const dragon = battle.wave % 10 === 0; battle.boss = spawnEnemy(dragon ? 'dragon' : 'boss'); banner(dragon ? 'Um dragão surge no céu!' : 'O Colosso despertou!', 3.5); sound.roar(); }
+  if (bossWave) {
+    const type = battle.wave % 15 === 0 ? 'lich' : battle.wave % 10 === 0 ? 'dragon' : 'boss';
+    battle.boss = spawnEnemy(type); banner({ lich: 'O Lich se ergue dos mortos!', dragon: 'Um dragão surge no céu!', boss: 'O Colosso despertou!' }[type], 3.5); sound.roar();
+  }
   else banner(`Onda ${battle.wave}`);
 }
 function pickType() {

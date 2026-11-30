@@ -6,6 +6,9 @@ import { smoke } from '../fx/particles.js';
 import { ignite } from '../world/extras.js';
 import { dailyFx } from '../meta/daily.js';
 import { stat, statMax } from '../meta/stats.js';
+import { BOSS_TYPES, bossImmune, bossModel, clearBossFx, updateBoss } from './bosses.js';
+import { WATER } from '../world/mapdata.js';
+import { weather } from '../core/weather.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -41,7 +44,7 @@ function chooseTarget(e) {
   return player;
 }
 function hitTarget(e, dmg) { const t = e.tg || player; if (t === player) damagePlayer(dmg, e); else t.hit(dmg, e); }
-const sphereG = new THREE.SphereGeometry(1, 20, 14);
+export const sphereG = new THREE.SphereGeometry(1, 20, 14);
 const bone = new THREE.MeshStandardMaterial({ color: '#d9d2bf', roughness: .7 });
 const robe = new THREE.MeshStandardMaterial({ color: '#2f5a3a', roughness: .9 });
 const necroRobe = new THREE.MeshStandardMaterial({ color: '#2a1838', roughness: .85 });
@@ -148,7 +151,7 @@ function model(type) {
     part(boxGeo(.3, .1, .26), own(M.tabard), 0, 1.66, .01);
     for (const x of [-1, 1]) part(boxGeo(.06, .02, .02), M.eye, x * .06, 1.88, .19);
     for (const A of arms) { part(boxGeo(.11, .6, .12), c, 0, -.3, 0, A); part(boxGeo(.03, .012, .45), M.steel, 0, -.6, .2, A); }
-  } else if (type === 'dragon') { return dragonModel(own); } else { // espectro
+  } else if (type === 'dragon') { return dragonModel(own); } else if (BOSS_TYPES[type]) { const b = bossModel(type, own); mats.push(...b.mats); return { ...b, mats }; } else { // espectro
     const cloak = own(M.cloak);
     part(new THREE.ConeGeometry(.7, 2, 12, 1, true), cloak, 0, 0, 0).rotation.x = Math.PI;
     part(sphereG, cloak, 0, 1.05, 0).scale.setScalar(.38);
@@ -163,7 +166,7 @@ export function spawnEnemy(type, at) {
     const a = rand(0, 7), d = type === 'boss' ? 90 : rand(110, 170);
     const x = at ? at.x : clamp(player.x + Math.cos(a) * d, -EDGE, EDGE), z = at ? at.z : clamp(player.z + Math.sin(a) * d, -EDGE, EDGE);
     if (!at && flagAt(x, z) & (F_WATER | F_BUILD)) continue;
-    const T = TYPES[type];
+    const T = TYPES[type] || BOSS_TYPES[type]; // chefes com fases ficam em bosses.js
     const e = { type, ...T, ...model(type), alive: true, maxHp: T.hp, vel: V(), knock: V(), mv: V(), goal: V(x, 0, z), state: 'approach',
       stun: 0, frozen: 0, chill: 0, air: false, held: false, phase: rand(0, 7), cdT: rand(.5, 1.5), swing: 0, hit: false, flash: 0,
       think: rand(0, .12), slot: rand(0, Math.PI * 2), strafe: Math.random() < .5 ? 1 : -1, fear: 0, special: rand(3, 6), summon: 12, enraged: false };
@@ -179,6 +182,7 @@ export function spawnEnemy(type, at) {
 
 export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (!e.alive) return;
+  if (bossImmune(e)) { if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#c4b5fd'); sparks(from?.clone?.() || e.pos.clone(), 6, [2, 1, 4], 4); return; }
   // cavaleiro com escudo: bloqueia parte do dano que vem de frente (menos de área)
   if (e.type === 'knight' && !area && e.swing <= 0) {
     const toSrc = Math.atan2(from.x - e.pos.x, from.z - e.pos.z), diff = Math.abs(((toSrc - e.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -197,7 +201,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
   const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3;
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge) stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); statMax('combo', combo);
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }
@@ -211,6 +215,10 @@ export function killEnemy(e, from, force, silentBody = false) {
   for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
   if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }
   if (silentBody) { e.gone = true; return; }
+  if (e.type === 'tentacle' || e.type === 'kraken') { // afunda no lago, espirrando água
+    for (let i = 0; i < 30; i++) glow.add(e.pos.x + rv(3), WATER + .3, e.pos.z + rv(3), rv(4), rand(4, 10), rv(4), 1, .7, .2, [1.8, 2, 2.2], [.6, .7, .8], .8, .3, 12);
+    corpses.push({ e, v: V(0, -4, 0), spin: V(rv(.4), 0, rv(.4)), life: 3, noGround: true }); return;
+  }
   const dir = V(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
   corpses.push({ e, v: dir.multiplyScalar(force * (e.type === 'golem' ? .3 : e.type === 'boss' ? .05 : 1)).add(V(0, force * .5, 0)), spin: V(rv(4), rv(2), rv(4)), life: 4 });
   if (e.fly) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, 0, 0, 0, .5, 4, 8, [3, 1.2, 6], [.5, .2, 1], 1, 0, 0);
@@ -240,6 +248,7 @@ function shoot(e, kind) {
   // mira com previsão: calcula onde o jogador vai estar quando o tiro chegar
   const tg = e.tg || player, isP = tg === player, to = isP ? V(player.x, camera.position.y - .5, player.z) : V(tg.x, (tg.y || 0) + 1.2, tg.z), t = from.distanceTo(to) / speed;
   if (kind !== 'fire' && isP) { to.x += player.vx * t * .8; to.z += player.vz * t * .8; }
+  if (weather.k.fog > .3) to.add(V(rv(1), rv(.5), rv(1)).multiplyScalar(weather.k.fog * 7)); // na neblina erram mais
   const vel = to.sub(from).normalize().multiplyScalar(speed);
   if (kind !== 'fire') vel.y += 9.8 * t * .5 * (kind === 'rock' ? 1.6 : .35); // compensa a gravidade
   const mesh = new THREE.Mesh(kind === 'arrow' ? arrowGeo : kind === 'rock' ? rockGeo : fireGeo, kind === 'arrow' ? M.wood : kind === 'rock' ? M.golem : fireMat);
@@ -251,10 +260,10 @@ function shoot(e, kind) {
 function updateShots(dt) {
   for (const s of shots) {
     s.life -= dt;
-    if (s.kind === 'fire' && !s.friendly) { // bola de fogo persegue um pouco
+    if ((s.kind === 'fire' || s.kind === 'soul') && !s.friendly) { // bola de fogo e alma perseguem um pouco
       const want = V(player.x, camera.position.y - .5, player.z).sub(s.mesh.position).normalize().multiplyScalar(s.vel.length());
       s.vel.lerp(want, dt * .8);
-      fire(s.mesh.position, 1, .2, .5, 1.2, .4);
+      if (s.kind === 'soul') glow.add(s.mesh.position.x, s.mesh.position.y, s.mesh.position.z, rv(.5), rv(.5), rv(.5), .5, .4, .1, [1.5, 3, 6], [.3, .6, 1.2], 1, 0, 0); else fire(s.mesh.position, 1, .2, .5, 1.2, .4);
     } else s.vel.y -= (s.kind === 'rock' ? 9.8 * 1.6 : 9.8 * .35) * dt;
     s.mesh.position.addScaledVector(s.vel, dt);
     if (s.kind === 'arrow') s.mesh.lookAt(s.mesh.position.clone().add(s.vel));
@@ -268,7 +277,7 @@ function updateShots(dt) {
         s.vel = src.sub(p).normalize().multiplyScalar(s.vel.length() * 1.2);
         stats.blockT = .25; sound.block(); sparks(p, 12, [5, 4, 1.5], 6); continue;
       }
-      if (dp < .9 && dy < 1.2) { s.life = 0; damagePlayer(s.dmg, s.src); }
+      if (dp < (s.kind === 'ink' ? 1.6 : .9) && dy < 1.6) { s.life = 0; damagePlayer(s.dmg, s.src); if (s.kind === 'ink') S.ink = 3.5; }
       const ob = objective.target; if (ob?.alive && Math.hypot(p.x - ob.x, p.z - ob.z) < ob.radius && p.y < (ob.y || 0) + 3) { s.life = 0; ob.hit(s.dmg, s.src); }
     } else for (const e of enemies) if (e.alive && distXZ(e.pos, p) < e.radius + 1 && Math.abs(p.y - e.pos.y - e.height / 2) < e.height) { s.life = 0; damageEnemy(e, s.dmg, p, 6); break; }
     if (p.y < groundY(p.x, p.z) || near(p.x, p.z, 1).some(t => t.solid && !t.dead && distXZ(t.pos, p) < t.radius && p.y < t.pos.y + t.height)) {
@@ -282,6 +291,7 @@ function updateShots(dt) {
 
 // ---------- decisão (roda ~8x por segundo para cada inimigo) ----------
 function think(e) {
+  if (e.blind > 0 && !e.huge) { e.state = 'approach'; e.goal.set(e.pos.x + rv(8), 0, e.pos.z + rv(8)); return; } // cego pelo vapor
   const tg = e.tg = chooseTarget(e);
   const dx = tg.x - e.pos.x, dz = tg.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
   // 1) perigo à vista? quem é esperto foge
@@ -354,6 +364,7 @@ export function updateEnemies(dt, now) {
     for (const m of e.mats) m.emissive?.setRGB(e.flash * 3 + (e.frozen > 0 ? .2 : 0), e.flash * .3 + (e.frozen > 0 ? .5 : 0), e.flash * .2 + (e.frozen > 0 ? .8 : 0));
     if (e.held) continue; // na telecinese: quem manda é o jogador
     if (e.type === 'dragon') { updateDragon(e, dt, now); continue; }
+    if (updateBoss(e, dt, now)) continue;
     const gy = groundY(e.pos.x, e.pos.z);
     if (e.rise > 0) { // saindo da terra
       e.rise -= dt * .9; e.pos.y = gy - Math.max(0, e.rise) * e.height;
@@ -438,7 +449,7 @@ export function updateEnemies(dt, now) {
     const e = c.e, g = e.g, gy = groundY(e.pos.x, e.pos.z);
     c.v.y -= 20 * dt; e.pos.addScaledVector(c.v, dt);
     g.rotation.x += c.spin.x * dt; g.rotation.z += c.spin.z * dt;
-    if (e.pos.y < gy) { e.pos.y = gy; c.v.multiplyScalar(.35); c.spin.multiplyScalar(.5); }
+    if (!c.noGround && e.pos.y < gy) { e.pos.y = gy; c.v.multiplyScalar(.35); c.spin.multiplyScalar(.5); }
     if (c.life < 1) e.pos.y -= 2 * dt;
     if (c.life <= 0) { scene.remove(g); e.mats.forEach(m => m.dispose()); e.gone = true; }
   }
@@ -477,7 +488,7 @@ function bossSlam(e) {
 export function clearEnemies() {
   for (const e of enemies) { scene.remove(e.g); e.mats.forEach(m => m.dispose()); }
   for (const s of shots) scene.remove(s.mesh);
-  enemies.length = shots.length = 0; tokens.clear(); slamRing.visible = false;
+  enemies.length = shots.length = 0; tokens.clear(); slamRing.visible = false; clearBossFx();
 }
 
 // ---------- dragão: voa em círculos, dá rasantes cuspindo fogo e cai quando congelado ----------
@@ -486,7 +497,7 @@ const wingGeo = (() => {
   for (let i = 1; i < P.length - 1; i++) pos.push(...P[0], ...P[i], ...P[i + 1]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 })();
-function dragonModel(own) {
+export function dragonModel(own) {
   const g = new THREE.Group(), scales = own(new THREE.MeshStandardMaterial({ color: '#5c1c14', roughness: .55, metalness: .25, emissive: new THREE.Color(.25, .03, 0) }));
   const belly = own(new THREE.MeshStandardMaterial({ color: '#b07a3a', roughness: .7 }));
   const memb = own(new THREE.MeshStandardMaterial({ color: '#3a0f0c', roughness: .8, side: THREE.DoubleSide, transparent: true, opacity: .92 }));

@@ -1,4 +1,7 @@
 // Modo história: 4 missões com objetivos diferentes, usando as mesmas peças do jogo
+// @imports-begin
+import { LAKE } from '../world/mapdata.js';
+// @imports-end
 // (inimigos, ondas, alvos). Cada missão é um pequeno "roteiro" com início, atualização e fim.
 import * as THREE from 'three';
 import { S, player } from '../state.js';
@@ -18,7 +21,9 @@ export const MISSIONS = [
   { id: 1, icon: '🏘️', name: 'Defenda a vila', desc: 'Sobreviva a 3 ondas de inimigos que atacam a vila.', reward: 15 },
   { id: 2, icon: '🛒', name: 'Escolte a carroça', desc: 'Leve a carroça até o castelo do leste. Ela só anda com você por perto.', reward: 20 },
   { id: 3, icon: '🏰', name: 'O castelo sombrio', desc: 'Destrua a torre central do castelo do norte, defendida por arqueiros e golens.', reward: 25 },
-  { id: 4, icon: '🐉', name: 'O dragão', desc: 'Um dragão ataca o reino. Congele-o com a nevasca para derrubá-lo!', reward: 40 }
+  { id: 4, icon: '🐉', name: 'O dragão', desc: 'Um dragão ataca o reino. Congele-o com a nevasca para derrubá-lo!', reward: 40 },
+  { id: 5, icon: '💀', name: 'O Lich', desc: 'Um feiticeiro morto-vivo tomou o castelo. Quando ele ficar imune, quebre os cristais que giram em volta.', reward: 45 },
+  { id: 6, icon: '🐙', name: 'O Kraken', desc: 'Algo enorme vive no lago. Corte os tentáculos para fazê-lo subir, e cuidado com o redemoinho.', reward: 50 }
 ];
 export const mission = { cur: null, text: '', marker: null, bar: null, result: null };
 let st = {}, onEnd = null;
@@ -55,6 +60,8 @@ export function startMission(id) {
     for (let i = 0; i < 6; i++) spawnEnemy(i % 3 ? 'archer' : 'knight', V(rand(-30, 30), 0, -240 + rand(-10, 10)));
   }
   if (id === 4) { Object.assign(player, { x: 0, z: 40, yaw: 0 }); battle.boss = spawnEnemy('dragon'); }
+  if (id === 5) { Object.assign(player, { x: 0, z: -150, yaw: 0 }); battle.boss = spawnEnemy('lich', { x: 0, z: -195 }); }
+  if (id === 6) { Object.assign(player, { x: LAKE.x + LAKE.r * 1.12, z: LAKE.z, yaw: Math.PI / 2 }); battle.boss = spawnEnemy('kraken', { x: LAKE.x, z: LAKE.z }); }
 }
 export function updateMission(dt) {
   const m = mission.cur; if (!m) return;
@@ -89,6 +96,11 @@ export function updateMission(dt) {
       st.spawnT = 9; const types = ['archer', 'knight', 'shaman', 'golem'];
       for (let i = 0; i < 3; i++) spawnEnemy(types[(i + Math.floor(st.t / 20)) % 4], V(rand(-30, 30), 0, -250 + rand(-15, 15)));
     }
+  }
+  if (m.id === 5 || m.id === 6) {
+    const b = battle.boss; if (!b || !b.alive) return end(true);
+    mission.text = m.id === 5 ? (b.shielded ? '🛡️ Imune! Quebre os 3 cristais roxos' : `Fase ${b.ph || 1} de 3`) : (b.ph === 1 || !b.ph ? '🐙 Corte os tentáculos (pinça) antes que batam em você' : b.ph === 3 ? '🌀 Redemoinho! Afaste-se da água' : 'A cabeça saiu da água: ataque!');
+    mission.bar = null; return;
   }
   if (m.id === 4) {
     const d = battle.boss;

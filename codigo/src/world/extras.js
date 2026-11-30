@@ -23,6 +23,7 @@ import { MOBILE } from '../config.js';
 import { TEX } from '../core/textures.js';
 import { day } from '../core/daynight.js';
 import { flushStats, stat, stats2 } from '../meta/stats.js';
+import { elemMul, react } from '../magic/elements.js';
 // @imports-end
 // marcas no chão (queimado e brasa) e vaga-lumes e estrelas cadentes à noite.
 import { level as tLevel } from '../meta/talents.js';
@@ -213,7 +214,7 @@ function updateFires(dt) {
     if (Math.random() < .12) smoke(p.clone().add(V(0, 2, 0)), 1, 1, 2.5, 4, .1);
     if ((f.hurt -= dt) <= 0) {
       f.hurt = .5;
-      for (const e of enemies) if (e.alive && !e.flying && Math.hypot(e.pos.x - f.x, e.pos.z - f.z) < 2.4 + e.radius) damageEnemy(e, 1 * mods.dmg, p, 0);
+      for (const e of enemies) if (e.alive && !e.flying && Math.hypot(e.pos.x - f.x, e.pos.z - f.z) < 2.4 + e.radius) { react(e, 'fire', p); damageEnemy(e, 1 * mods.dmg * elemMul('fire'), p, 0); }
       if (Math.hypot(player.x - f.x, player.z - f.z) < 2) damagePlayer(2);
       for (const t of near(f.x, f.z, 3)) if (!t.dead && t.kind === 'tree' && !t.burning) { t.burning = 4; burningTrees.push(t); }
     }

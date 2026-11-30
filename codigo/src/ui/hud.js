@@ -10,6 +10,9 @@ import { saveSettings, settings } from '../core/settings.js';
 import { dailyMods, dailyRecord } from '../meta/daily.js';
 import { VOICE_HELP, setVoice, voice } from '../magic/voice.js';
 import { copyDiag, toggleDiag } from './diag.js';
+import { mountUnlocked, toggleMount } from '../world/mount.js';
+import { BOSS_NAMES } from '../enemies/bosses.js';
+import { weather } from '../core/weather.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -66,6 +69,7 @@ export function initMenus(actions) {
   $('closebook').onclick = () => $('grimoire').hidden = true;
   $('pausebtn').onclick = togglePause;
   $('photobtn').onclick = e => { e.stopPropagation(); requestPhoto(); };
+  $('mountbtn').onclick = e => { e.stopPropagation(); toggleMount(); };
   $('dailybtn').onclick = () => { renderDaily(); $('dailyov').hidden = false; };
   $('dailyplay').onclick = () => { $('dailyov').hidden = true; actions.daily(); };
   $('achbtn').onclick = () => { renderAchievements(); $('achov').hidden = false; };
@@ -235,6 +239,8 @@ export function updateHud(dt, now) {
   if (buff.id) lines.push(`${BUFFS[buff.id].icon} ${BUFFS[buff.id].name} ${Math.ceil(buff.t)}s`);
   const h = Math.floor(day.t * 24), m = Math.floor((day.t * 24 - h) * 60);
   lines.push(`${day.night > .5 ? '🌙' : '☀️'} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+  $('mountbtn').hidden = !(S.playing && mountUnlocked());
+  if (weather.k.rain > .45) lines.push('🌧️ Chuva: raio +50%, fogo −40%, inimigos molhados'); else if (weather.k.fog > .5) lines.push('🌫️ Neblina: arqueiros erram mais');
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
@@ -243,12 +249,12 @@ export function updateHud(dt, now) {
   $('mpbar').classList.toggle('flash', (S.noMana = Math.max(0, (S.noMana || 0) - dt)) > 0);
   $('hurt').style.opacity = Math.max(stats.hurtT * 1.2, S.mode === 'battle' && stats.hp < stats.maxHp * .3 ? .25 + Math.sin(now / 200) * .1 : 0);
   // missão: objetivo, barra do alvo protegido
-  $('objective').textContent = mission.text ? `🎯 ${mission.text}` : '';
+  $('objective').textContent = mission.text ? `🎯 ${mission.text}` : ''; $('objective').style.top = battle.boss?.alive ? '84px' : '60px';
   $('objbar').classList.toggle('hide', !mission.bar);
   if (mission.bar) { $('objlabel').textContent = mission.bar.label; $('objfill').style.width = Math.max(0, mission.bar.frac) * 100 + '%'; }
   $('cam').classList.toggle('show', !!(S.showCam || S.camPref));
   const boss = battle.boss;
-  if (boss) $('bossname').textContent = boss.type === 'dragon' ? 'O Dragão' : 'O Colosso';
+  if (boss) $('bossname').textContent = BOSS_NAMES[boss.type] || 'Chefe';
   $('bossbar').classList.toggle('hide', !boss); if (boss) $('bosshp').style.width = Math.max(0, boss.hp / boss.maxHp) * 100 + '%';
   $('combo').textContent = S.combo >= 2 && S.comboT > 0 ? `Combo x${S.combo}` : '';
   S.comboT = Math.max(0, S.comboT - dt); if (S.comboT <= 0) S.combo = 0;
@@ -266,6 +272,11 @@ export function updateHud(dt, now) {
 }
 function drawOverlay(dt) {
   g2d.clearRect(0, 0, fx.width, fx.height);
+  if (S.ink > 0) { // tinta do Kraken: manchas escuras que escorrem
+    S.ink -= 1 / 60; const k = Math.min(1, S.ink / 1.5); g2d.save(); g2d.globalAlpha = k * .85; g2d.fillStyle = '#05030a';
+    for (let i = 0; i < 7; i++) { const x = ((i * 397) % 100) / 100 * fx.width, y = ((i * 211) % 100) / 100 * fx.height + (3.5 - S.ink) * 20; g2d.beginPath(); g2d.ellipse(x, y, 90 + i * 20, 70 + i * 14, i, 0, 7); g2d.fill(); }
+    g2d.restore();
+  }
   if (S.screenFlash > 0) { g2d.fillStyle = `rgba(255,244,230,${S.screenFlash * .45})`; g2d.fillRect(0, 0, fx.width, fx.height); }
   g2d.lineCap = g2d.lineJoin = 'round';
   const line = (pts, width, color) => { g2d.lineWidth = width; g2d.strokeStyle = color; g2d.beginPath(); pts.forEach((p, i) => i ? g2d.lineTo(p.x, p.y) : g2d.moveTo(p.x, p.y)); g2d.stroke(); };

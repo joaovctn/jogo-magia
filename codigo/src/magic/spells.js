@@ -10,20 +10,22 @@ import { bolts, crescents, cutGroup, emitters, hitThings, meteors, shatter, thro
 import { sound } from '../core/audio.js';
 import { CUT, ELEC, ICE, SPARK, dust, fire, flashLight, glow, meteorLight, smk, smoke, sparks } from '../fx/particles.js';
 import { S, mods, player, stats } from '../state.js';
-import { carve, heightAt } from '../world/terrain.js';
+import { carve, flagAt, heightAt } from '../world/terrain.js';
 import { claim, effR, near, pushOut } from '../world/things.js';
 import { damageEnemy, enemies, hurtArea, killEnemy } from '../enemies/enemies.js';
 import { scare, sheep } from '../world/life.js';
 import { damagePlayer, keys } from '../player.js';
 import { groundY } from '../world/buildings.js';
 import { aimPoint, assist, groundHit, rayAt, reticle, screenPick, segDist2D, toScreen } from '../aim.js';
-import { EDGE } from '../world/mapdata.js';
+import { EDGE, F_WATER, WATER } from '../world/mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spellPop, vibrate } from '../ui/feedback.js';
 import { ignite, igniteArea, mark } from '../world/extras.js';
 import { stat } from '../meta/stats.js';
 import { beam, embers, frostMark, implode, punch, shockRing, spike } from '../fx/spellfx.js';
 import { closedness, recognize } from './runes.js';
+import { elemMul, react } from './elements.js';
+import { popNumber } from '../ui/hud.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -49,6 +51,7 @@ export function explode(p) {
   waves.push({ ring, center: p.clone(), r: 1, prev: -100, max: 45, speed: 70, dome: null, hits: false });
   carve([{ x: p.x, z: p.z, r: 13, depth: 5, burn: 1 }]);
   mark(p, 9, 16); igniteArea(p, 16, 10); // brasa na cratera e fogo na grama em volta
+  for (const e of enemies) if (e.alive && distXZ(e.pos, p) < 14 + e.radius) react(e, 'fire', p);
   for (const t of near(p.x, p.z, 30)) {
     if (t.dead) continue;
     const d = distXZ(t.pos, p) - effR(t);
@@ -96,7 +99,8 @@ export function strike(target) {
   flashLight(target.clone().add(V(0, 6, 0)), '#bcc8ff', 1200, .3); S.screenFlash = Math.max(S.screenFlash, .18); S.shake = Math.max(S.shake, .5);
   sparks(target.clone().add(V(0, .5, 0)), 30, ELEC, 14); smoke(target, 3, 1, 3, 2.5, .2);
   carve([{ x: target.x, z: target.z, r: 2.8, depth: .7, burn: 1 }]);
-  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg, 8, true, true); scare(target, 40); chainLightning(target);
+  for (const e of enemies) if (e.alive && distXZ(e.pos, target) < 6 + e.radius) react(e, 'bolt', target);
+  hitThings(target, 6, 1, 'bolt'); hurtArea(target, 6, 3 * mods.dmg * elemMul('bolt'), 8, true, true); scare(target, 40); chainLightning(target);
   sound.thunder(target);
   mark(target, 2.2, 4); if (Math.random() < .3) ignite(target.x, target.z);
   shockRing(target, [3, 4, 9], 1, 10, .35, .3); beam(target, [3, 4, 9], 60, 1.8, .22); punch(.004, .12);
@@ -335,7 +339,9 @@ export const bubble = new THREE.Mesh(new THREE.SphereGeometry(3.2, 40, 24), shie
 export const shellMat = new THREE.MeshStandardMaterial({ color: '#bfe9ff', emissive: '#2a6c9a', emissiveIntensity: .6, roughness: .08, metalness: .1, transparent: true, opacity: .55 });
 export const shellGeo = new THREE.IcosahedronGeometry(1, 1);
 export function freezeEnemy(e) {
-  e.frozen = 3.5 * mods.freeze; e.chill = 0;
+  const deep = e.wet > 0; // molhado congela mais fundo
+  e.frozen = 3.5 * mods.freeze * (deep ? 1.8 : 1); e.chill = 0; e.wet = 0;
+  if (deep) { popNumber(e.pos.clone().add(V(0, e.height + 1, 0)), 'CONGELADO!', '#bae6fd'); stat('reactions', 1); }
   frostMark(e.pos, e.radius * 2.5 + 1); shockRing(e.pos, [2, 4, 6], 1, e.radius * 4 + 3, .5, .3);
   for (let i = 0; i < 24; i++) glow.add(e.pos.x, e.pos.y + e.height * .5, e.pos.z, rv(6), rand(1, 7), rv(6), rand(.5, 1), .35, .05, [3, 5, 7], [.8, 1.4, 2], 1, .5, 8);
   if (!e.shell) { e.shell = new THREE.Mesh(shellGeo, shellMat); e.shell.scale.set(e.radius * 1.6, e.height * .62, e.radius * 1.6); e.shell.position.y = e.height * .5; e.g.add(e.shell); }
@@ -528,6 +534,7 @@ export function updateSpells(dt, now) {
       if (d < 34 && v.normalize().dot(dir) > Math.cos(.38)) { e.chill = (e.chill || 0) + dt * 1.4 * mods.freeze; e.hp -= .4 * dt; if (e.chill >= 1) freezeEnemy(e); }
     }
     for (const em of emitters) { const v = em.p.clone().sub(o), d = v.length(); if (d < 34 && v.normalize().dot(dir) > Math.cos(.4)) { em.life = 0; smoke(em.p, 4, 1, 2, 2, .5); } }
+    if (Math.random() < dt * 6) { const gh = groundHit(r, 34); if (gh && flagAt(gh.x, gh.z) & F_WATER) frostMark(V(gh.x, WATER, gh.z), rand(2, 4), WATER + .06); }
     if ((iceHiss -= dt) <= 0) { iceHiss = .25; sound.hiss(); }
   }
   // ---- escudo ----
@@ -603,7 +610,7 @@ export function updateRoots(dt) {
     if (e.burnT > 0) { // combo Raízes em chamas: dano contínuo
       e.burnT -= dt; e.burnTick -= dt;
       if (Math.random() < .5) fire(e.pos.clone().add(V(rv(.5), e.height * .5, rv(.5))), 2, .6, 2, 1.5, .5);
-      if (e.burnTick <= 0) { e.burnTick = .5; damageEnemy(e, 2 * mods.dmg, e.pos, 0); }
+      if (e.burnTick <= 0) { e.burnTick = .5; damageEnemy(e, 2 * mods.dmg * elemMul('fire'), e.pos, 0); }
     }
   }
 }
@@ -649,7 +656,8 @@ export function castRune(name, screenPt) {
     for (let i = 0; i < 5; i++) setTimeout(() => {
       const a = i / 5 * Math.PI * 2, p = V(target.x + Math.cos(a) * 5, 0, target.z + Math.sin(a) * 5); p.y = heightAt(p.x, p.z);
       beam(p, [6, 2, .5], 35, 2.2, .9); fire(p, 20, 2, 4, 4, .9); embers(p, 15, 2); igniteArea(p, 3, 3);
-      hurtArea(p, 4.5, 6 * mods.dmg, 10); shockRing(p, [5, 1.5, .4], 1, 7, .5, .3); flashLight(p.clone().add(V(0, 4, 0)), '#ff8a3a', 900, .4);
+      for (const e of enemies) if (e.alive && distXZ(e.pos, p) < 5) react(e, 'fire', p);
+      hurtArea(p, 4.5, 6 * mods.dmg * elemMul('fire'), 10); shockRing(p, [5, 1.5, .4], 1, 7, .5, .3); flashLight(p.clone().add(V(0, 4, 0)), '#ff8a3a', 900, .4);
       sound.boom?.(p); S.shake = Math.max(S.shake, .8);
     }, i * 140);
     punch(.012, .6);
@@ -723,7 +731,7 @@ export function updateTides(dt, now) {
     for (const e of enemies) {
       if (!e.alive || t.hit.has(e) || e.flying) continue;
       const rel = V(e.pos.x - t.pos.x, 0, e.pos.z - t.pos.z);
-      if (Math.abs(rel.dot(side)) < 17 && Math.abs(rel.dot(t.f)) < 3) { t.hit.add(e); damageEnemy(e, 7 * mods.dmg, t.pos, e.huge ? 0 : 30, true); e.wet = 6; }
+      if (Math.abs(rel.dot(side)) < 17 && Math.abs(rel.dot(t.f)) < 3) { t.hit.add(e); damageEnemy(e, 7 * mods.dmg, t.pos, e.huge ? 0 : 30, true); react(e, 'water'); }
     }
     for (const o of near(t.pos.x, t.pos.z, 14)) if (!o.dead && o.kind !== 'building' && Math.abs(V(o.pos.x - t.pos.x, 0, o.pos.z - t.pos.z).dot(t.f)) < 3) { if (o.kind === 'tree') topple(o, t.pos); }
     if (t.life <= 0) { scene.remove(t.m); t.m.material.dispose(); }

@@ -2,6 +2,7 @@
 // @imports-begin
 import { castRoots } from './magic/spells.js';
 import { D } from './config.js';
+import { toggleMount } from './world/mount.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -31,6 +32,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit4') castTornado(Math.random() < .5 ? 1 : -1);
   if (e.code === 'Digit8') castBlink(c);
   if (e.code === 'Digit9') castRoots(assist(aimPoint(c)));
+  if (e.code === 'KeyF') toggleMount();
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -78,7 +80,7 @@ export function updatePlayer(dt) {
   player.x += (player.pushX || 0) * dt; player.z += (player.pushZ || 0) * dt;
   const decay = Math.pow(.02, dt); player.pushX = (player.pushX || 0) * decay; player.pushZ = (player.pushZ || 0) * decay;
   player.x = clamp(player.x, -EDGE, EDGE); player.z = clamp(player.z, -EDGE, EDGE);
-  pushOut(player, .5);
+  if (!(player.fly > 4)) pushOut(player, .5); // voando, passa por cima das casas
   // velocidade real (os arqueiros usam para mirar na frente de quem corre)
   const k = 1 - Math.pow(.01, dt);
   player.vx += ((player.x - ox) / Math.max(dt, .001) - player.vx) * k;
@@ -86,7 +88,7 @@ export function updatePlayer(dt) {
   if (keys.Space && player.jump === 0 && S.playing) player.vy = 7.5;
   player.jump = Math.max(0, player.jump + player.vy * dt); player.vy = player.jump > 0 ? player.vy - 22 * dt : 0;
   player.invuln = Math.max(0, player.invuln - dt);
-  camera.position.set(player.x + rv(S.shake) * .3, groundY(player.x, player.z) + 1.75 + player.jump + rv(S.shake) * .3, player.z);
+  camera.position.set(player.x + rv(S.shake) * .3, groundY(player.x, player.z) + 1.75 + player.jump + (player.fly || 0) + rv(S.shake) * .3, player.z);
   camera.rotation.set(player.pitch + rv(S.shake) * .01, yaw, 0);
   camera.updateMatrixWorld();
   S.shake *= Math.pow(.03, dt);

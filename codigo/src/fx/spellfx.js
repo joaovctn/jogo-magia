@@ -68,9 +68,9 @@ const frostTex = (() => {
 const frostMat = new THREE.MeshBasicMaterial({ map: frostTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
 const flatGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 let frostCount = 0;
-export function frostMark(p, r) {
+export function frostMark(p, r, y = null) {
   if (frostCount > 40) return; frostCount++;
-  const m = new THREE.Mesh(flatGeo, frostMat.clone()); m.position.set(p.x, heightAt(p.x, p.z) + .07, p.z); m.rotation.y = rand(0, 7); m.scale.set(r * 2, 1, r * 2); scene.add(m);
+  const m = new THREE.Mesh(flatGeo, frostMat.clone()); m.position.set(p.x, y ?? heightAt(p.x, p.z) + .07, p.z); m.rotation.y = rand(0, 7); m.scale.set(r * 2, 1, r * 2); scene.add(m);
   live.push({ m, life: 9, max: 9, kind: 'decal' });
 }
 // círculo de runas embaixo do jogador enquanto o escudo está ativo
