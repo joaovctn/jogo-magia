@@ -16,6 +16,7 @@ import { shockRing } from '../fx/spellfx.js';
 import { style } from '../magic/spells.js';
 import { banner } from '../ui/hud.js';
 import { match } from '../meta/matchstats.js';
+import { animateRig, ball, capsule, humanoid, lathe } from './rig.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -53,6 +54,26 @@ function chooseTarget(e) {
 }
 function hitTarget(e, dmg) { const t = e.tg || player; if (t === player) damagePlayer(dmg, e); else t.hit(dmg, e); }
 export const sphereG = new THREE.SphereGeometry(1, 20, 14);
+// pedra arredondada do golem: esfera bem subdividida + "ruído" suave nos vértices + normais recalculadas.
+// O ruído é de baixa frequência (ondas largas), então a pedra fica irregular mas sem quinas de triângulo.
+const boulderGeo = (() => {
+  const g = new THREE.IcosahedronGeometry(1, 4), p = g.attributes.position, v = new THREE.Vector3();
+  for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + .13 * Math.sin(v.x * 3.1 + 1.3) * Math.cos(v.y * 2.7) + .08 * Math.sin(v.z * 4.3 + v.x * 2) + .04 * Math.sin(v.y * 9 + v.z * 7); p.setXYZ(k, v.x * n, v.y * n, v.z * n); }
+  g.computeVertexNormals(); return g;
+})();
+const skinMat = new THREE.MeshStandardMaterial({ color: '#c99674', roughness: .6 });
+// Luz de contorno (rim light): quanto mais a superfície fica "de lado" para a câmera, mais ela brilha
+// (1 − cos do ângulo entre a normal e a direção do olho, elevado ao cubo para ficar só na borda).
+// Separa o personagem do fundo — truque clássico de iluminação de personagem em jogos e cinema.
+// customProgramCacheKey faz todos os materiais com rim compartilharem o mesmo shader compilado.
+export function addRim(m) {
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+      totalEmissiveRadiance += vec3(.55, .62, .75) * rimF * .32;`);
+  };
+  m.customProgramCacheKey = () => 'rim1';
+}
 const bone = new THREE.MeshStandardMaterial({ color: '#d9d2bf', roughness: .7 });
 const robe = new THREE.MeshStandardMaterial({ color: '#2f5a3a', roughness: .9 });
 const necroRobe = new THREE.MeshStandardMaterial({ color: '#2a1838', roughness: .85 });
@@ -87,92 +108,95 @@ const TYPES = {
 
 function model(type) {
   const g = new THREE.Group(), mats = [];
-  const own = m => { const c = m.clone(); mats.push(c); return c; };
+  const own = m => { const c = m.clone(); if (c.isMeshStandardMaterial) addRim(c); mats.push(c); return c; };
   const part = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !!Q.shadow; parent.add(m); return m; };
   const pivot = (x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); g.add(p); return p; };
   let legs = [], arms = [];
+  // ---- humanoides: todos montados no esqueleto articulado (rig.js) ----
+  const H = { g, own, part };
+  const rig = (spec) => { const r = humanoid(spec, H); legs = r.legs; arms = r.arms; return r; };
+  let R = null;
   if (type === 'knight') {
-    const armor = own(M.armor), cloth = own(M.tabard);
-    legs = [pivot(-.15, 1, 0), pivot(.15, 1, 0)]; arms = [pivot(-.4, 1.68, 0), pivot(.4, 1.68, 0)];
-    for (const L of legs) { part(boxGeo(.2, .95, .24), armor, 0, -.47, 0, L); part(boxGeo(.22, .12, .36), armor, 0, -.95, .06, L); }
-    part(boxGeo(.56, .72, .34), armor, 0, 1.38, 0); part(boxGeo(.6, .55, .37), cloth, 0, 1.24, 0);
-    part(new THREE.CylinderGeometry(.21, .23, .42, 10), armor, 0, 1.98, 0);
-    part(boxGeo(.28, .05, .03), M.eye, 0, 2.0, .22); part(boxGeo(.05, .22, .34), cloth, 0, 2.26, 0);
-    for (const s of [-1, 1]) part(sphereG, armor, s * .36, 1.72, 0).scale.set(.17, .13, .17);
-    for (const A of arms) part(boxGeo(.16, .66, .18), armor, 0, -.33, 0, A);
-    part(boxGeo(.06, .015, 1.1), M.steel, 0, -.66, .52, arms[1]); part(boxGeo(.3, .04, .05), M.gold, 0, -.66, -.02, arms[1]);
-    part(boxGeo(.08, .7, .55), cloth, -.12, -.42, .12, arms[0]); // escudo
-    part(capeGeo, capeMat, 0, 1.74, -.2); // capa
+    const armor = own(M.armor), cloth = own(M.tabard), dark = own(M.hide);
+    R = rig({ mats: { torso: armor, arm: armor, leg: armor, boot: dark, head: armor, hand: dark }, bulk: 1.1 });
+    // elmo: cúpula + viseira com fresta brilhando + crista de pano
+    part(lathe('helm', [[0, .21], [.12, .19], [.18, .1], [.185, -.05], [.17, -.16], [.12, -.19]]), armor, 0, 0, 0, R.head);
+    part(new THREE.BoxGeometry(.2, .025, .02), M.eye, 0, -.01, .175, R.head);
+    part(capsule(.025, .22), cloth, 0, .2, -.02, R.head).rotation.x = Math.PI / 2;
+    for (const sd of [-1, 1]) { const pd = part(ball(.14), armor, 0, .03, 0, R.arms[sd > 0 ? 1 : 0]); pd.scale.set(1.15, .75, 1.1); } // ombreiras
+    part(lathe('tabard', [[.22, .55], [.27, .2], [.3, -.2], [.31, -.42]]), cloth, 0, .05, 0, R.torso).scale.z = .72; // sobreveste
+    part(new THREE.TorusGeometry(.24, .03, 8, 24), M.gold, 0, .02, 0, R.torso).rotation.x = Math.PI / 2; // cinto
+    // espada na mão direita, escudo redondo na esquerda
+    const sw = new THREE.Group(); R.hands[1].add(sw); sw.rotation.x = -.15;
+    part(new THREE.BoxGeometry(.05, .012, .95), M.steel, 0, 0, .55, sw); part(new THREE.BoxGeometry(.26, .035, .04), M.gold, 0, 0, .06, sw); part(ball(.035), M.gold, 0, 0, -.06, sw);
+    const sh = part(new THREE.CylinderGeometry(.33, .33, .05, 32), cloth, -.06, .05, .1, R.hands[0]); sh.rotation.z = Math.PI / 2;
+    part(new THREE.TorusGeometry(.33, .025, 8, 32), M.steel, -.09, .05, .1, R.hands[0]).rotation.y = Math.PI / 2;
+    part(ball(.07), M.gold, -.1, .05, .1, R.hands[0]).scale.x = .5;
+    const cape = part(capeGeo, capeMat, 0, .6, -.17, R.torso); cape.rotation.x = .12; // capa
   } else if (type === 'golem' || type === 'boss') {
     const rock = own(M.golem), s = type === 'boss' ? 2.4 : 1;
     legs = [pivot(-.6 * s, 1.5 * s, 0), pivot(.6 * s, 1.5 * s, 0)]; arms = [pivot(-1.35 * s, 3.3 * s, 0), pivot(1.35 * s, 3.3 * s, 0)];
-    for (const L of legs) part(rockGeo, rock, 0, -.8 * s, 0, L).scale.set(.55 * s, .85 * s, .6 * s);
-    part(rockGeo, rock, 0, 2.7 * s, 0).scale.set(1.3 * s, 1.25 * s, .95 * s);
-    part(rockGeo, rock, 0, 4.1 * s, .2 * s).scale.set(.55 * s, .5 * s, .5 * s);
-    for (const x of [-1, 1]) part(boxGeo(.15 * s, .08 * s, .05 * s), M.eye, x * .2 * s, 4.15 * s, .66 * s);
-    for (const A of arms) { part(rockGeo, rock, 0, -.9 * s, 0, A).scale.set(.45 * s, 1 * s, .45 * s); part(rockGeo, rock, 0, -2.1 * s, .1 * s, A).scale.set(.6 * s, .55 * s, .6 * s); }
-    if (type === 'boss') for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; part(new THREE.ConeGeometry(.3, 1.6, 6), M.eye, Math.cos(a) * 1.1, 4.65 * s, .2 * s + Math.sin(a) * 1.1); }
-  } else if (type === 'archer') {
+    for (const L of legs) { part(boulderGeo, rock, 0, -.5 * s, 0, L).scale.set(.5 * s, .65 * s, .55 * s); part(boulderGeo, rock, 0, -1.25 * s, .1 * s, L).scale.set(.6 * s, .35 * s, .7 * s); }
+    part(boulderGeo, rock, 0, 2.7 * s, 0).scale.set(1.3 * s, 1.2 * s, .95 * s);
+    part(boulderGeo, rock, 0, 1.75 * s, 0).scale.set(.9 * s, .55 * s, .75 * s);
+    part(boulderGeo, rock, 0, 4.05 * s, .25 * s).scale.set(.55 * s, .48 * s, .5 * s);
+    for (const x of [-1, 1]) part(ball(.09 * s), M.eye, x * .2 * s, 4.12 * s, .68 * s).scale.set(1.4, .6, .6);
+    for (const A of arms) { part(boulderGeo, rock, 0, .1 * s, 0, A).scale.setScalar(.55 * s); part(boulderGeo, rock, 0, -.9 * s, 0, A).scale.set(.42 * s, .8 * s, .42 * s); part(boulderGeo, rock, 0, -2.05 * s, .1 * s, A).scale.set(.62 * s, .55 * s, .62 * s); }
+    if (type === 'boss') for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; part(new THREE.ConeGeometry(.3, 1.6, 16), M.eye, Math.cos(a) * 1.1, 4.65 * s, .2 * s + Math.sin(a) * 1.1); }
+  } else if (type === 'archer') { // patrulheiro: couro, capuz verde, arco e aljava
+    const leather = own(M.hide), green = own(robe), skin = own(skinMat), hood = own(robe); hood.side = THREE.DoubleSide;
+    R = rig({ mats: { torso: green, arm: leather, leg: leather, boot: leather, head: skin, hand: leather }, bulk: .92, hood });
+    for (const x of [-1, 1]) part(ball(.022), M.eye, x * .055, .02, .145, R.head);
+    part(lathe('belt', [[.215, .03], [.22, -.03]]), leather, 0, .08, 0, R.torso);
+    part(new THREE.TorusGeometry(.5, .022, 8, 28, Math.PI), M.wood, 0, 0, .05, R.hands[0]).rotation.set(0, Math.PI / 2, Math.PI / 2);
+    part(new THREE.CylinderGeometry(.004, .004, 1, 4), bone, 0, 0, .05, R.hands[0]);
+    const q = part(new THREE.CylinderGeometry(.08, .065, .55, 14), leather, .1, .42, -.2, R.torso); q.rotation.z = .4;
+    for (let i = 0; i < 4; i++) part(new THREE.CylinderGeometry(.008, .008, .3, 4), M.wood, .16 + i * .02, .72, -.2 - (i % 2) * .03, R.torso).rotation.z = .4;
+  } else if (type === 'shaman') { // xamã: túnica, capuz, máscara dourada e cajado
+    const r = own(robe), hood = own(robe), skin = own(M.hide); hood.side = THREE.DoubleSide;
+    R = rig({ mats: { torso: r, arm: r, leg: r, boot: skin, head: skin, hand: skin }, robe: r, hood });
+    part(new THREE.SphereGeometry(.16, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.gold, 0, 0, .04, R.head).rotation.x = Math.PI / 2; // máscara
+    for (const x of [-1, 1]) part(ball(.025), ghostEye, x * .06, .02, .19, R.head);
+    part(new THREE.CylinderGeometry(.025, .03, 2.1, 8), M.wood, 0, .3, .12, R.hands[1]);
+    part(ball(.13), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 4, 1.5) }), 0, 1.36, .12, R.hands[1]);
+    for (let i = 0; i < 3; i++) part(new THREE.TorusGeometry(.03, .012, 6, 12), M.gold, 0, -.1 + i * .05, 0, R.arms[0]);
+  } else if (type === 'necro') { // necromante: manto roxo, crânio, ombreiras de osso, cajado com chama verde
+    const r = own(necroRobe), b = own(bone), hood = own(necroRobe); hood.side = THREE.DoubleSide;
+    R = rig({ mats: { torso: r, arm: r, leg: r, boot: r, head: b, hand: b }, robe: r, hood, bulk: 1.05 });
+    for (const x of [-1, 1]) part(ball(.035), ghostEye, x * .06, .02, .14, R.head);
+    part(new THREE.BoxGeometry(.12, .04, .05), b, 0, -.11, .12, R.head); // mandíbula
+    for (const sd of [0, 1]) for (let i = 0; i < 3; i++) { const c = part(new THREE.ConeGeometry(.035, .22, 10), b, (sd ? 1 : -1) * (.02 + i * .04), .1, -.02 + i * .03, R.arms[sd]); c.rotation.z = (sd ? -1 : 1) * (.3 + i * .2); }
+    part(new THREE.CylinderGeometry(.025, .035, 2.3, 8), M.wood, 0, .3, .12, R.hands[1]);
+    part(ball(.1), b, 0, 1.4, .12, R.hands[1]).scale.set(1, 1.15, 1);
+    part(ball(.08), ghostEye, 0, 1.55, .12, R.hands[1]);
+  } else if (type === 'skeleton') { // esqueleto: ossos finos, costelas em anel, crânio com olhos verdes
     const b = own(bone);
-    legs = [pivot(-.13, .95, 0), pivot(.13, .95, 0)]; arms = [pivot(-.32, 1.6, 0), pivot(.32, 1.6, 0)];
-    for (const L of legs) part(boxGeo(.09, .95, .09), b, 0, -.47, 0, L);
-    part(boxGeo(.36, .6, .18), b, 0, 1.32, 0); part(boxGeo(.4, .5, .22), own(M.hide), 0, 1.25, -.02);
-    part(sphereG, b, 0, 1.88, 0).scale.set(.18, .2, .18);
-    for (const x of [-1, 1]) part(sphereG, M.eye, x * .07, 1.9, .15).scale.setScalar(.035);
-    for (const A of arms) part(boxGeo(.07, .62, .07), b, 0, -.31, 0, A);
-    part(new THREE.TorusGeometry(.5, .025, 4, 16, Math.PI), M.wood, 0, -.6, .1, arms[0]).rotation.set(0, Math.PI / 2, Math.PI / 2);
-    part(new THREE.CylinderGeometry(.09, .07, .6, 8), M.hide, .12, 1.45, -.17).rotation.z = .4; // aljava
-  } else if (type === 'shaman') {
-    const r = own(robe);
-    part(new THREE.ConeGeometry(.55, 1.7, 10), r, 0, .85, 0);
-    part(sphereG, own(M.hide), 0, 1.85, 0).scale.set(.2, .22, .2);
-    part(boxGeo(.36, .42, .06), M.gold, 0, 1.86, .17);
-    part(new THREE.ConeGeometry(.3, .55, 10, 1, true), r, 0, 2.08, -.04); // capuz
-    for (const x of [-1, 1]) part(sphereG, M.eye, x * .08, 1.9, .21).scale.setScalar(.035);
-    arms = [pivot(-.3, 1.55, 0), pivot(.3, 1.55, 0)];
-    for (const A of arms) part(boxGeo(.12, .6, .12), r, 0, -.3, 0, A);
-    part(new THREE.CylinderGeometry(.03, .03, 2.2, 5), M.wood, 0, -.3, .2, arms[1]);
-    part(sphereG, new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 4, 1.5) }), 0, .8, .2, arms[1]).scale.setScalar(.14);
-  } else if (type === 'necro') { // necromante: manto roxo, caveira e cajado com chama verde
-    const r = own(necroRobe), b = own(bone);
-    part(new THREE.ConeGeometry(.6, 1.9, 10), r, 0, .95, 0);
-    part(sphereG, b, 0, 1.98, 0).scale.set(.19, .22, .2);
-    part(new THREE.ConeGeometry(.34, .7, 10, 1, true), r, 0, 2.15, -.05);
-    for (const x of [-1, 1]) part(sphereG, ghostEye, x * .075, 2.0, .17).scale.setScalar(.04);
-    for (const s of [-1, 1]) part(new THREE.ConeGeometry(.08, .35, 5), b, s * .38, 1.78, 0).rotation.z = -s * .6; // ombreiras de osso
-    arms = [pivot(-.32, 1.62, 0), pivot(.32, 1.62, 0)];
-    for (const A of arms) part(boxGeo(.12, .62, .12), r, 0, -.3, 0, A);
-    part(new THREE.CylinderGeometry(.03, .04, 2.4, 5), M.wood, 0, -.2, .2, arms[1]);
-    part(sphereG, b, 0, .98, .2, arms[1]).scale.set(.12, .14, .12);
-    part(sphereG, ghostEye, 0, 1.1, .2, arms[1]).scale.setScalar(.09);
-  } else if (type === 'skeleton') { // esqueleto levantado pelo necromante
-    const b = own(bone);
-    legs = [pivot(-.12, .92, 0), pivot(.12, .92, 0)]; arms = [pivot(-.3, 1.55, 0), pivot(.3, 1.55, 0)];
-    for (const L of legs) part(boxGeo(.08, .92, .08), b, 0, -.46, 0, L);
-    for (let i = 0; i < 4; i++) part(boxGeo(.36 - i * .03, .05, .2), b, 0, 1.1 + i * .12, 0); // costelas
-    part(boxGeo(.06, .55, .06), b, 0, 1.25, -.06);
-    part(sphereG, b, 0, 1.78, 0).scale.set(.17, .19, .17);
-    for (const x of [-1, 1]) part(sphereG, ghostEye, x * .065, 1.8, .14).scale.setScalar(.035);
-    for (const A of arms) part(boxGeo(.06, .6, .06), b, 0, -.3, 0, A);
-    part(boxGeo(.04, .015, .8), M.steel, 0, -.6, .38, arms[1]);
+    R = rig({ mats: { torso: b, arm: b, leg: b, boot: b, head: b, hand: b }, bulk: .45 });
+    R.torso.children[1].visible = false; // sem peito "cheio": no lugar, costelas
+    for (let i = 0; i < 4; i++) { const t = part(new THREE.TorusGeometry(.13 - i * .012, .014, 6, 20, Math.PI * 1.6), b, 0, .26 + i * .08, 0, R.torso); t.rotation.set(Math.PI / 2, 0, Math.PI * .7); t.scale.set(1.2, .8, 1); }
+    part(capsule(.025, .5), b, 0, .4, -.07, R.torso); // coluna
+    for (const x of [-1, 1]) part(ball(.035), ghostEye, x * .055, .02, .13, R.head);
+    part(new THREE.BoxGeometry(.1, .035, .05), b, 0, -.12, .1, R.head);
+    part(new THREE.BoxGeometry(.04, .012, .75), M.steel, 0, 0, .38, R.hands[1]);
   } else if (type === 'assassin') { // assassino: roupa escura, capuz, cachecol vermelho e duas adagas
-    const c = own(darkCloth);
-    legs = [pivot(-.12, .95, 0), pivot(.12, .95, 0)]; arms = [pivot(-.32, 1.58, 0), pivot(.32, 1.58, 0)];
-    for (const L of legs) part(boxGeo(.14, .95, .16), c, 0, -.47, 0, L);
-    part(boxGeo(.42, .62, .24), c, 0, 1.3, 0);
-    part(new THREE.ConeGeometry(.24, .62, 8), c, 0, 1.98, -.03);
-    part(boxGeo(.3, .1, .26), own(M.tabard), 0, 1.66, .01);
-    for (const x of [-1, 1]) part(boxGeo(.06, .02, .02), M.eye, x * .06, 1.88, .19);
-    for (const A of arms) { part(boxGeo(.11, .6, .12), c, 0, -.3, 0, A); part(boxGeo(.03, .012, .45), M.steel, 0, -.6, .2, A); }
-  } else if (type === 'dragon') { return dragonModel(own); } else if (BOSS_TYPES[type]) { const b = bossModel(type, own); mats.push(...b.mats); return { ...b, mats }; } else { // espectro
+    const c = own(darkCloth), hood = own(darkCloth), red = own(M.tabard); hood.side = THREE.DoubleSide;
+    R = rig({ mats: { torso: c, arm: c, leg: c, boot: c, head: c, hand: c }, bulk: .9, hood });
+    for (const x of [-1, 1]) part(new THREE.BoxGeometry(.055, .015, .02), M.eye, x * .055, .02, .155, R.head);
+    part(new THREE.TorusGeometry(.1, .045, 10, 24), red, 0, .68, .01, R.torso).rotation.x = Math.PI / 2; // cachecol
+    const tail = part(capsule(.035, .35), red, .06, .5, -.14, R.torso); tail.rotation.x = .6;
+    for (const hnd of R.hands) part(new THREE.ConeGeometry(.025, .45, 8), M.steel, 0, 0, .24, hnd).rotation.x = Math.PI / 2;
+    R.crouch = .25; // anda agachado
+  } else if (type === 'dragon') { return dragonModel(own); } else if (BOSS_TYPES[type]) { const b = bossModel(type, own); mats.push(...b.mats); return { ...b, mats }; } else if (type !== 'warden' && type !== 'slime' && type !== 'slimelet') { // espectro
     const cloak = own(M.cloak);
-    part(new THREE.ConeGeometry(.7, 2, 12, 1, true), cloak, 0, 0, 0).rotation.x = Math.PI;
-    part(sphereG, cloak, 0, 1.05, 0).scale.setScalar(.38);
-    part(sphereG, M.core, 0, .55, .1).scale.setScalar(.22);
-    for (const x of [-1, 1]) part(sphereG, M.eye, x * .12, 1.08, .32).scale.setScalar(.05);
+    part(lathe('wraith', [[.02, 1.32], [.3, 1.2], [.38, .9], [.5, .4], [.68, -.1], [.72, -.85], [.55, -.95]], 28), cloak, 0, 0, 0);
+    part(ball(.32), cloak, 0, 1.12, 0).scale.set(1, 1.1, 1);
+    part(ball(.2), M.core, 0, .55, .12);
+    for (const x of [-1, 1]) part(ball(.05), M.eye, x * .12, 1.12, .29).scale.set(1, .6, .6);
+    for (const x of [-1, 1]) { const a = part(capsule(.06, .55), cloak, x * .42, .55, .1); a.rotation.set(-.6, 0, x * .5); }
   }
+  if (R) g.userData.rig = R;
   if (type === 'warden') { // armadura escura + bolha hexagonal azul
-    const k = model('knight'); k.mats.forEach(m => m.color?.multiplyScalar(.45)); g.add(k.g); legs = k.legs; arms = k.arms; mats.push(...k.mats);
+    const k = model('knight'); k.mats.forEach(m => m.color?.multiplyScalar(.45)); g.add(k.g); legs = k.legs; arms = k.arms; mats.push(...k.mats); g.userData.rig = k.rig;
     const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 1.2, 3), wireframe: true, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false }));
     bubble.position.y = 1.2; g.add(bubble); g.userData.bubble = bubble;
   } else if (type === 'slime' || type === 'slimelet') { // gelatina verde translúcida com "olhos"
@@ -181,7 +205,7 @@ function model(type) {
     part(new THREE.SphereGeometry(.3 * s, 10, 8), own(std({ color: '#1f6b1c' })), 0, .6 * s, 0); // núcleo
     for (const x of [-1, 1]) part(sphereG, M.eye, x * .25 * s, .95 * s, .66 * s).scale.setScalar(.08 * s);
   }
-  return { g, legs, arms, mats };
+  return { g, legs, arms, mats, rig: g.userData.rig || null };
 }
 
 export const hitKind = { k: '' }; // qual magia está batendo agora ('bolt' quebra a bolha do guardião)
@@ -452,8 +476,9 @@ export function updateEnemies(dt, now) {
     const moving = e.mv.length() / Math.max(.1, e.speed);
     e.phase += dt * 7 * Math.min(1.5, moving);
     const sw = Math.sin(e.phase) * .7 * Math.min(1, moving);
-    if (e.legs.length) { e.legs[0].rotation.x = sw; e.legs[1].rotation.x = -sw; }
+    if (e.legs.length) { e.legs[0].rotation.x = sw - (e.rig?.crouch || 0); e.legs[1].rotation.x = -sw - (e.rig?.crouch || 0); }
     if (e.arms.length && e.swing <= 0) { e.arms[0].rotation.x = -sw * .7; e.arms[1].rotation.x = sw * .7; }
+    if (e.rig) animateRig(e, sw, moving, dt);
     // ataques
     if (e.swing > 0) {
       e.swing -= dt; const t = 1 - e.swing / e.swingT;

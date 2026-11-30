@@ -196,7 +196,7 @@ export function showMenu(title, result) {
 }
 export function hideMenu(mode) {
   $('menu').hidden = true; $('hudwrap').classList.remove('hide');
-  $('bars').classList.toggle('hide', mode !== 'battle');
+  $('bars').classList.remove('hide'); // vida e mana aparecem em todos os modos
 }
 export function togglePause() {
   if (!S.playing) return;
@@ -291,7 +291,11 @@ export function updateHud(dt, now) {
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
   $('hud').textContent = lines.join('\n');
-  $('hp').style.width = stats.hp / stats.maxHp * 100 + '%'; $('mp').style.width = stats.mp + '%';
+  { // a barra branca "fantasma" fica para trás e desce devagar: mostra quanto você acabou de perder
+    const hp = Math.max(0, stats.hp / stats.maxHp * 100), mp = Math.max(0, Math.min(100, stats.mp));
+    $('hp').style.width = $('hpg').style.width = hp + '%'; $('mp').style.width = $('mpg').style.width = mp + '%';
+    $('hpt').textContent = `${Math.ceil(Math.max(0, stats.hp))} / ${stats.maxHp}`; $('mpt').textContent = `${Math.floor(mp)} / 100`;
+    $('hpbar').classList.toggle('low', hp < 30); }
   $('mpbar').classList.toggle('flash', (S.noMana = Math.max(0, (S.noMana || 0) - dt)) > 0);
   $('hurt').style.opacity = Math.max(stats.hurtT * 1.2, S.mode === 'battle' && stats.hp < stats.maxHp * .3 ? .25 + Math.sin(now / 200) * .1 : 0);
   // missão: objetivo, barra do alvo protegido
@@ -310,8 +314,8 @@ export function updateHud(dt, now) {
   for (const s of SPELLS) {
     const el = $('sp-' + s.id); if (!el) continue;
     el.querySelector('b').style.height = cdFrac(s.id, now) * 100 + '%';
-    el.querySelector('small').textContent = S.mode === 'battle' ? Math.round(costOf(s.id)) : '';
-    el.classList.toggle('off', S.mode === 'battle' && stats.mp < costOf(s.id));
+    el.querySelector('small').textContent = S.ar ? '' : Math.round(costOf(s.id)); // custo de mana em todos os modos
+    el.classList.toggle('off', !S.ar && stats.mp < costOf(s.id));
     el.classList.toggle('on', !!(act === s.id || forced[s.id]));
     el.classList.toggle('locked', isLocked(s.id));
   }

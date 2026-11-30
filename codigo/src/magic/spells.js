@@ -252,8 +252,8 @@ export function spend(id, amount) {
     if (now0() > (cd.lockMsg || 0)) { cd.lockMsg = now0() + 2500; const u = UNLOCKS[id]; banner(`🔒 ${SPELL[id].name}: libera no nível ${u.level} (Grimório no menu)`, 2.2); sound.nomana(); }
     return false;
   }
-  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon || S.duel)) return true;
-  const c = costOf(id, amount);
+  if (S.ar) return true; // realidade aumentada: só brincar
+  const c = costOf(id, amount); // agora o modo livre também gasta mana (e recupera mais rápido)
   if (stats.mp < c) { if (now0() > (cd.nomana || 0)) { sound.nomana(); cd.nomana = now0() + 600; S.noMana = .35; } return false; }
   stats.mp -= c; return true;
 }

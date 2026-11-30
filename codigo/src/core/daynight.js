@@ -1,4 +1,7 @@
 // Ciclo de dia e noite: posição do sol, cor do céu e da névoa, estrelas e luzes acesas à noite.
+// @imports-begin
+import { fogSun } from './engine.js';
+// @imports-end
 import * as THREE from 'three';
 import { Q } from '../config.js';
 import { S, player } from '../state.js';
@@ -45,6 +48,8 @@ export function updateDayNight(dt) {
   const fog = scene.fog;
   fog.color.copy(fogNight).lerp(fogDay, k).lerp(fogDusk, dusk * .7);
   fog.density = lerp(.0019, .0011, k);
+  // brilho da neblina contra o sol: dourado forte no entardecer, suave ao meio-dia, nada de noite
+  { const a = (elev > -.05 ? 1 : 0) * (.35 + dusk * 1.1) * k; fogSun.dir.x = sunDir.x; fogSun.dir.y = sunDir.y; fogSun.dir.z = sunDir.z; fogSun.col.x = 1.0 * a; fogSun.col.y = .72 * a; fogSun.col.z = .42 * a; }
   renderer.toneMappingExposure = lerp(.95, .62, k);
   starMat.opacity = clamp(1 - k * 1.6, 0, 1);
   stars.position.set(player.x, 0, player.z);

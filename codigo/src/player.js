@@ -140,7 +140,7 @@ export function updatePlayer(dt) {
   camera.updateMatrixWorld();
   S.shake *= Math.pow(.03, dt);
   stats.hurtT = Math.max(0, stats.hurtT - dt);
-  if (S.playing && S.mode === 'battle') stats.mp = Math.min(100, stats.mp + 9 * mods.manaRegen * dt);
+  if (S.playing) stats.mp = Math.min(100, stats.mp + (S.mode === 'free' && !S.dungeon ? 22 : 9) * mods.manaRegen * dt); // livre: recupera 2,4× mais rápido
 }
 
 export function damagePlayer(n, src) {

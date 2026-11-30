@@ -32,6 +32,40 @@ Object.entries({ turbidity: 3.5, rayleigh: 1.1, mieCoefficient: .004, mieDirecti
 scene.add(sky);
 scene.fog = new THREE.FogExp2('#a9bfd6', .0011);
 
+// ===== neblina atmosférica =====
+// A neblina padrão do three.js é uma cor só, igual em todas as direções e alturas. Troco os
+// pedaços de shader ("chunks") que todo material usa para a neblina por uma versão que:
+//  • fica DOURADA na direção do sol (luz espalhada pelo ar — "in-scattering", o que dá o ar de cinema)
+//  • é mais DENSA perto do chão e rala no alto (neblina de altura: vales enevoados, picos limpos)
+// Os uniforms são objetos simples {x,y,z}: o three.js copia Vector3 para cada material, mas objeto
+// simples ele compartilha por referência — então mudar fogSun.dir aqui muda em todos de uma vez.
+export const fogSun = { dir: { x: 0, y: 1, z: 0 }, col: { x: 0, y: 0, z: 0 } };
+for (const k of Object.keys(THREE.ShaderLib)) { const u = THREE.ShaderLib[k].uniforms; if (u?.fogColor) { u.fogSunDir = { value: fogSun.dir }; u.fogSunCol = { value: fogSun.col }; } }
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth; varying vec3 vFogView;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogDepth = - mvPosition.z; vFogView = mvPosition.xyz;\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+uniform vec3 fogColor; uniform vec3 fogSunDir; uniform vec3 fogSunCol; varying float vFogDepth; varying vec3 vFogView;
+#ifdef FOG_EXP2
+uniform float fogDensity;
+#else
+uniform float fogNear; uniform float fogFar;
+#endif
+#endif`;
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+#ifdef FOG_EXP2
+  vec3 wDir = (vec4(vFogView, 0.0) * viewMatrix).xyz;      // direção câmera→ponto no mundo (transposta = inversa da rotação)
+  float wy = cameraPosition.y + wDir.y;                     // altura do ponto
+  float hk = .5 * (exp(-max(cameraPosition.y - 6.0, 0.0) * .016) + exp(-max(wy - 6.0, 0.0) * .016));
+  float fd = fogDensity * (.4 + .9 * hk) * vFogDepth;
+  float fogFactor = 1.0 - exp(-fd * fd);
+  float sunAmt = pow(max(dot(normalize(wDir), fogSunDir), 0.0), 7.0);
+  vec3 fc = fogColor + fogSunCol * sunAmt;
+#else
+  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth); vec3 fc = fogColor;
+#endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, fogFactor);
+#endif`;
+
 // o céu vira "ambiente": ilumina e reflete nos materiais. É refeito de tempos em tempos (dia/noite).
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene(); envScene.add(sky.clone());
@@ -46,13 +80,14 @@ export function updateEnvironment() {
 
 // luz do sol (de noite vira a lua); a sombra acompanha o jogador
 export const sunDir = V().setFromSphericalCoords(1, THREE.MathUtils.degToRad(60), THREE.MathUtils.degToRad(215));
+export const SH = 62; // meia-largura da área com sombra (m): menor = sombra mais nítida, mas termina mais perto
 export const sun = new THREE.DirectionalLight('#fff1dc', 3.2);
 scene.add(sun, sun.target);
 if (Q.shadow) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(Q.shadow, Q.shadow);
-  Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 500 });
-  sun.shadow.bias = -.0004; sun.shadow.normalBias = .06;
+  Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 500 });
+  sun.shadow.bias = -.0003; sun.shadow.normalBias = .04;
 }
 export const ambient = new THREE.HemisphereLight('#bcd2ff', '#2a2418', 0);
 scene.add(ambient);

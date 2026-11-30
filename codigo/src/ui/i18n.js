@@ -8,6 +8,7 @@ import { $ } from '../core/util.js';
 // Textos com números usam modelos (expressões regulares), ex.: "Onda 3" → "Wave 3".
 export const lang = { cur: 'pt' };
 const EN = {
+  'para manter a fluidez': 'to keep it smooth',
   'Cada inimigo derrotado dá experiência e cada nível dá 1 ponto. Use os pontos para conquistar magias novas (no modo batalha, história e masmorra) ou evoluir as que você já tem.': 'Every enemy defeated gives XP and every level gives 1 point. Spend points to unlock new spells (battle, story and dungeon) or to evolve the ones you have.',
   '📖 Magias': '📖 Spells', '⭐ Evoluções': '⭐ Evolutions', 'básica': 'basic', '✅ conquistada': '✅ unlocked', 'Nova magia conquistada!': 'New spell unlocked!',
   '🔓 Todas as magias liberadas (ignora o grimório)': '🔓 All spells unlocked (ignore the grimoire)', 'Gaste o ponto no Grimório': 'Spend the point in the Grimoire',
@@ -68,7 +69,7 @@ const EN = {
 // textos com números: [modelo em português, troca em inglês]
 const RULES = [
   [/^🔒 nível (\d+)$/, '🔒 level $1'], [/^(\d+) ponto\(s\)$/, '$1 point(s)'], [/^🔒 (.+): libera no nível (\d+) \(Grimório no menu\)$/, '🔒 $1: unlocks at level $2 (Grimoire in the menu)'], [/^(.+) disponível no Grimório!$/, '$1 available in the Grimoire!'],
-  [/^🏆 Novo recorde! \(antes: (\d+)\)$/, '🏆 New record! (was $1)'], [/^Recorde: (\d+) · faltaram (-?\d+)$/, 'Record: $1 · $2 short'], [/^⚙️ Gráfico ajustado \(nível (\d)\) para manter a fluidez$/, '⚙️ Graphics lowered (level $1) to stay smooth'],
+  [/^🏆 Novo recorde! \(antes: (\d+)\)$/, '🏆 New record! (was $1)'], [/^Recorde: (\d+) · faltaram (-?\d+)$/, 'Record: $1 · $2 short'], [/^⚙️ Gráfico ajustado \(nível (\d)\)$/, '⚙️ Graphics lowered (level $1)'],
   [/^Onda (\d+) · Inimigos (\d+)$/, 'Wave $1 · Enemies $2'], [/^Onda (\d+)$/, 'Wave $1'], [/^Pontos (\d+)$/, 'Score $1'], [/^Combo x(\d+)$/, 'Combo x$1'], [/^ESTILO (.+)$/, 'STYLE $1'],
   [/^Onda (\d+) · (\d+) inimigos · (\d+) pontos$/, 'Wave $1 · $2 enemies · $3 points'], [/^\+ 💎 (\d+) cristais$/, '+ 💎 $1 crystals'], [/^💎 (\d+) cristais$/, '💎 $1 crystals'],
   [/^Mana (\d+)(\/s)? · teclado: (\d+)$/, 'Mana $1$2 · key: $3'], [/^Missão cumprida! (.*)$/, 'Mission complete! $1'], [/^Combo: (.*)$/, m => 'Combo: ' + (EN[m[1]] || m[1])], [/^Runa: (.*)$/, m => 'Rune: ' + (EN[m[1]] || m[1])],

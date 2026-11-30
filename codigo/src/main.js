@@ -170,6 +170,7 @@ export const perf = { fps: 60, tier: 0 };
 // medição demorava dezenas de segundos para sair. Agora: 1 medição por segundo, com o tempo real.
 let fpsT0 = performance.now();
 function adapt() {
+  if (window.__noAdapt) return; // só nos testes automáticos (máquina de teste roda a ~1 FPS)
   frames++; const t = performance.now(); fpsClock = (t - fpsT0) / 1000;
   if (fpsClock < 1) return;
   perf.fps = S.fps = frames / fpsClock; frames = 0; fpsT0 = t;
@@ -193,7 +194,7 @@ function setTier(t) {
   fxq.keep = [1, .6, .45, .35][t]; fxq.maxPx = [300, 190, 150, 120][t];
   sun.castShadow = Q.shadow > 0 && t < 2;
   if (bloom) bloom.enabled = t < 3;
-  if (t > 0 && S.playing) toast(`⚙️ Gráfico ajustado (nível ${t}) para manter a fluidez`);
+  if (t > 0 && S.playing) toast(`⚙️ Gráfico ajustado (nível ${t})`, 'para manter a fluidez');
 }
 
 // compila os efeitos antes de jogar: a primeira magia não dá "engasgo"

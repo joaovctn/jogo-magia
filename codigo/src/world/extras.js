@@ -19,11 +19,12 @@ import { near, pushOut } from './things.js';
 import { weather } from '../core/weather.js';
 import { damagePlayer } from '../player.js';
 import { topple } from '../fx/destruction.js';
-import { MOBILE } from '../config.js';
+import { MOBILE, Q } from '../config.js';
 import { TEX } from '../core/textures.js';
 import { day } from '../core/daynight.js';
 import { flushStats, stat, stats2 } from '../meta/stats.js';
 import { elemMul, react } from '../magic/elements.js';
+import { animateRig, ball, humanoid, lathe } from '../enemies/rig.js';
 // @imports-end
 // marcas no chão (queimado e brasa) e vaga-lumes e estrelas cadentes à noite.
 import { level as tLevel } from '../meta/talents.js';
@@ -123,19 +124,25 @@ function buildPeople() {
   const skin = new THREE.MeshStandardMaterial({ color: '#d6a27a', roughness: .8 });
   for (const v of [{ x: 0, z: 0, r: 70, n: 12 }, { x: 400, z: -330, r: 50, n: 7 }]) for (let i = 0; i < v.n; i++) {
     const tunic = new THREE.MeshStandardMaterial({ color: TUNICS[i % TUNICS.length], roughness: .9 });
-    const g = new THREE.Group(), legs = [];
-    for (const s of [-.11, .11]) { const L = new THREE.Group(); L.position.set(s, .85, 0); L.add(new THREE.Mesh(boxGeo(.14, .85, .16), M.hide).translateY(-.42)); g.add(L); legs.push(L); }
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(.24, .32, .85, 8), tunic).translateY(1.25));
-    g.add(new THREE.Mesh(new THREE.SphereGeometry(.17, 10, 8), skin).translateY(1.85));
-    if (i % 3 === 0) g.add(new THREE.Mesh(new THREE.ConeGeometry(.26, .22, 10), M.hide).translateY(2.02)); // chapéu
+    // aldeão no mesmo esqueleto articulado dos inimigos (joelhos, cotovelos, mãos)
+    const g = new THREE.Group(), pants = i % 2 ? M.hide : tunic;
+    const part = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !!Q.shadow; parent.add(m); return m; };
+    const rig = humanoid({ mats: { torso: tunic, arm: tunic, leg: pants, boot: M.hide, head: skin, hand: skin }, s: .92 + (i % 4) * .03, bulk: .95 + (i % 3) * .08, robe: i % 4 === 1 ? tunic : null }, { g, part });
+    const legs = rig.legs;
+    part(lathe('vtunic', [[.21, .5], [.25, .15], [.28, -.15]]), tunic, 0, 0, 0, rig.torso); // barra da túnica
+    if (i % 3 === 0) { part(lathe('vhat', [[0, .2], [.12, .17], [.15, .05], [.27, .03], [.27, 0]]), M.hide, 0, .08, 0, rig.head); } // chapéu de aba
+    else part(new THREE.SphereGeometry(.165, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), i % 2 ? M.hide : M.dark, 0, .02, -.01, rig.head); // cabelo
+    for (const x of [-1, 1]) part(ball(.018), M.dark, x * .055, .03, .145, rig.head);
     let x, z, k = 0; do { const a = Math.random() * 7, d = Math.random() * v.r; x = v.x + Math.cos(a) * d; z = v.z + Math.sin(a) * d; } while (flagAt(x, z) & F_BUILD && ++k < 30);
     g.position.set(x, groundY(x, z), z); scene.add(g);
-    people.push({ g, legs, pos: g.position, home: v, target: null, wait: Math.random() * 4, flee: 0, ph: Math.random() * 7 });
+    people.push({ g, legs, rig, swing: 0, phase: Math.random() * 7, pos: g.position, home: v, target: null, wait: Math.random() * 4, flee: 0, ph: Math.random() * 7 });
   }
 }
 function updatePeople(dt) {
   for (const p of people) {
-    if (distXZ(p.pos, player) > 220) continue; // longe: nem calcula
+    const far = distXZ(p.pos, player);
+    p.g.visible = far < (MOBILE ? 70 : 110); // cada aldeão são ~30 peças (chamadas de desenho): de longe, some
+    if (far > 220) continue; // longe: nem calcula
     let threat = null, td = 22;
     for (const e of enemies) if (e.alive && !e.cloak) { const d = distXZ(e.pos, p.pos); if (d < td) { td = d; threat = e; } }
     let dir = null, speed = 0;
@@ -155,6 +162,7 @@ function updatePeople(dt) {
     pushOut(p.pos, .4); p.pos.y = groundY(p.pos.x, p.pos.z);
     p.ph += dt * speed * 1.6; const sw = Math.sin(p.ph) * (speed ? .7 : 0);
     p.legs[0].rotation.x = sw; p.legs[1].rotation.x = -sw;
+    p.rig.arms[0].rotation.x = -sw * .6; p.rig.arms[1].rotation.x = sw * .6; animateRig(p, sw, speed ? 1 : 0, dt);
   }
 }
 export function scarePeople(c, r) { for (const p of people) if (distXZ(p.pos, c) < r) { p.flee = 4; p.fleeDir = V(p.pos.x - c.x, 0, p.pos.z - c.z).normalize(); } }

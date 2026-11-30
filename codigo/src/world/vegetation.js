@@ -54,7 +54,10 @@ export function lumpGeo(r, n, detail = 1, squash = .85) {
       const x = p.getX(k), y = p.getY(k), z = p.getZ(k), f = 1 + (hash(Math.round(x * 9) + i * 7, Math.round(y * 9) + Math.round(z * 9) * 13) - .5) * .32;
       p.setXYZ(k, x * f, y * f * squash, z * f);
     }
-    g.computeVertexNormals();
+    // normais "esféricas": cada vértice aponta para fora do centro do tufo. Assim a luz cai
+    // redonda e macia (como uma copa de verdade vista de longe) em vez de facetada por triângulo.
+    const nr = g.attributes.normal;
+    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k) / squash, z = p.getZ(k), l = Math.hypot(x, y, z) || 1; nr.setXYZ(k, x / l, y / l, z / l); }
     const a = i / n * Math.PI * 2, d = i ? r * .75 : 0;
     parts.push(scaleUV(g.translate(Math.cos(a) * d, i ? r * rand(-.2, .25) : r * .45, Math.sin(a) * d), 2.5));
   }

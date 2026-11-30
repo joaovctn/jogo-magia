@@ -8,7 +8,7 @@ import { pick, rand, rv } from '../core/math.js';
 import { KINDS, initGrass, plantTrees, trees } from './vegetation.js';
 import { flagAt, heightAt, markArea } from './terrain.js';
 import { Kit, M, boxGeo, cyl, windU } from '../core/materials.js';
-import { scene, sun, sunDir } from '../core/engine.js';
+import { SH, scene, sun, sunDir } from '../core/engine.js';
 import { Q } from '../config.js';
 import { buildWater, riverTex } from './water.js';
 import { buildLife } from './life.js';
@@ -119,6 +119,7 @@ export function buildWorld() {
 }
 // ---------- movimento do cenário a cada quadro ----------
 export let cullT = 0, birdT = 5;
+const _u = new THREE.Vector3(), _v = new THREE.Vector3(); // eixos do plano da luz (reaproveitados)
 export function updateAmbient(dt, now) {
   windU.value = now / 1000;
   TEX.water.offset.set(now / 40000, now / 55000);
@@ -132,6 +133,12 @@ export function updateAmbient(dt, now) {
     const s = rand(.45, .6) * (1 - day.night * .6); smk.add(c.p.x, c.p.y, c.p.z, 1.2, 1.5, rv(.3), rand(4, 6), 1.2, 6, [s, s, s], [s, s, s], .35, .1, -.1);
   }
   // o sol (ou a lua) acompanha o jogador para a sombra ficar sempre perto
-  sun.target.position.set(player.x, heightAt(player.x, player.z), player.z);
-  sun.position.copy(sun.target.position).addScaledVector(sun.userData.dir || sunDir, 250);
+  // "Encaixe no texel": a área da sombra só anda em passos de 1 pixel do mapa de sombra, medidos
+  // no plano da luz (eixos u e v perpendiculares à direção do sol). Sem isso a borda tremula ao andar.
+  { const d = sun.userData.dir || sunDir, t = sun.target.position.set(player.x, heightAt(player.x, player.z), player.z);
+    const texel = 2 * SH / (Q.shadow || 1024);
+    _u.set(0, 1, 0).cross(d).normalize(); _v.copy(d).cross(_u).normalize();
+    const pu = t.dot(_u), pv = t.dot(_v);
+    t.addScaledVector(_u, Math.round(pu / texel) * texel - pu).addScaledVector(_v, Math.round(pv / texel) * texel - pv);
+    sun.position.copy(t).addScaledVector(d, 250); }
 }

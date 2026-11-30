@@ -14,6 +14,8 @@ import { glow } from '../fx/particles.js';
 import { rand, rv } from '../core/math.js';
 import { damagePlayer } from '../player.js';
 import { battle } from '../enemies/battle.js';
+import { animateRig, humanoid, lathe } from '../enemies/rig.js';
+import { M } from '../core/materials.js';
 // @imports-end
 // O PeerJS cuida da "apresentação" (sinalização) pelo servidor público dele; depois disso os
 // dados vão direto de um aparelho para o outro, sem servidor no meio.
@@ -76,11 +78,18 @@ export function onData(d) {
   }
 }
 function buildAvatar() {
-  const g = new THREE.Group(), robe = new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: .85 }), skin = new THREE.MeshStandardMaterial({ color: '#d6a27a' });
-  g.add(new THREE.Mesh(new THREE.ConeGeometry(.55, 1.8, 12), robe).translateY(.9));
-  g.add(new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 10), skin).translateY(1.9));
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(.32, .9, 12), robe); hat.position.y = 2.35; g.add(hat);
-  const orb = new THREE.Mesh(new THREE.SphereGeometry(.14, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2, .6) })); orb.position.set(.45, 1.5, .3); g.add(orb);
+  // o mago do amigo: mesmo esqueleto articulado dos inimigos, com túnica, chapéu de aba, barba e cajado
+  const g = new THREE.Group(), robe = new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: .8 }), trim = new THREE.MeshStandardMaterial({ color: '#e0a93b', metalness: 1, roughness: .3 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#d6a27a', roughness: .6 }), beard = new THREE.MeshStandardMaterial({ color: '#e5e2da', roughness: .9 });
+  const part = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const rig = humanoid({ mats: { torso: robe, arm: robe, leg: robe, boot: M.hide, head: skin, hand: skin }, robe, bulk: 1.05 }, { g, part });
+  part(lathe('what', [[0, .62], [.05, .5], [.1, .3], [.15, .12], [.19, .04], [.4, .02], [.42, 0], [.18, -.01]], 28), robe, 0, .1, 0, rig.head).rotation.z = .08; // chapéu pontudo
+  part(new THREE.TorusGeometry(.18, .02, 8, 24), trim, 0, .13, 0, rig.head).rotation.x = Math.PI / 2;
+  part(lathe('beard', [[.11, .02], [.12, -.08], [.08, -.2], [0, -.28]], 16), beard, 0, -.06, .07, rig.head);
+  part(new THREE.CylinderGeometry(.025, .03, 1.9, 8), M.wood, 0, .25, .1, rig.hands[1]);
+  const orb = part(new THREE.SphereGeometry(.12, 18, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2, .6) }), 0, 1.25, .1, rig.hands[1]);
+  rig.arms[1].rotation.x = -.35;
+  g.userData = { rig, orb, ph: 0, last: null };
   scene.add(g); coop.avatar = g;
 }
 function removeAvatar() { if (coop.avatar) { scene.remove(coop.avatar); coop.avatar = null; } coop.remote = null; }
@@ -93,7 +102,14 @@ export function updateCoop(dt) {
   a.position.x += (r.x - a.position.x) * k; a.position.z += (r.z - a.position.z) * k;
   a.position.y = groundY(a.position.x, a.position.z) + r.fly;
   a.rotation.y = r.yaw + Math.PI;
-  if (Math.random() < .3) glow.add(a.position.x + .45, a.position.y + 1.5, a.position.z, rv(.3), rand(0, 1), rv(.3), .5, .3, .05, [4, 2, .6], [1, .3, 0], 1, 0, 0);
+  { // anda com as pernas de verdade: a velocidade sai de quanto o boneco se moveu neste quadro
+    const u = a.userData, last = u.last || a.position.clone(), sp = Math.hypot(a.position.x - last.x, a.position.z - last.z) / Math.max(dt, 1e-3);
+    u.last = a.position.clone(); const mv = Math.min(1, sp / 6); u.ph += dt * 7 * Math.min(1.5, mv * 1.5);
+    const sw = Math.sin(u.ph) * .7 * mv; u.rig.legs[0].rotation.x = sw; u.rig.legs[1].rotation.x = -sw; u.rig.arms[0].rotation.x = -sw * .7;
+    animateRig({ rig: u.rig, swing: 0, phase: 0 }, sw, mv, dt);
+    const o = u.orb.getWorldPosition(V());
+    if (Math.random() < .3) glow.add(o.x, o.y, o.z, rv(.3), rand(0, 1), rv(.3), .5, .3, .05, [4, 2, .6], [1, .3, 0], 1, 0, 0);
+  }
 }
 // nome do amigo em cima da cabeça (desenhado na camada 2D)
 export function drawCoopName(g2d, toScreen) {
