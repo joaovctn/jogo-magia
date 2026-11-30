@@ -31,7 +31,7 @@ import { dungeon, dungeonLight, enterDungeon, leaveDungeon, updateDungeon } from
 import { clearBuilds, placeBuild, updateBuilds } from './world/towers.js';
 import { ev, stopEvent, updateEvents } from './world/events.js';
 import { applyCosmetics } from './meta/cosmetics.js';
-import { arAfterLight, toggleAR, updateAR } from './world/ar.js';
+import { ar, arAfterLight, toggleAR, updateAR } from './world/ar.js';
 import { updateTouch } from './ui/touch.js';
 import { clip, recordClip, updateClip } from './ui/clip.js';
 import { initDialog, updateNpc } from './world/npc.js';
@@ -201,11 +201,12 @@ function frame(now) {
   try { updateHandInput(now); } catch (err) { S.hand = null; if (!handErr) { handErr = true; console.warn(err); } }
   updatePlayer(dt);
   if (S.playing && !S.paused) {
-    if (S.tutorial) updateTutorial(dt); else updateSpells(dt, now);
-    updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
+    // durante o tutorial o mundo congela: recalibrar no meio de uma partida não estraga a partida
+    if (S.tutorial) updateTutorial(dt);
+    else { updateSpells(dt, now); updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now); }
   }
   updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateCoop(real); updateGamepad(real); updateAccess(real); updateCoopNet(real); updateAR(); updateNpc(real, now);
+  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateCoop(real); updateGamepad(real); updateAccess(real); updateCoopNet(real); updateAR(real); updateNpc(real, now);
   { // música: quanto mais inimigos perto, mais intensa
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
@@ -224,7 +225,11 @@ function frame(now) {
 // ---------- inicialização ----------
 async function boot() {
   initI18n();
-  initMenus({ start, quit, dungeon: async () => { await start('free'); enterDungeon(); }, daily: playDaily, mission: playMission, tutorial: async () => { audioInit(); await ensureCamera(); $('menu').hidden = true; runTutorial(null); } });
+  initMenus({ start, quit, dungeon: async () => { await start('free'); enterDungeon(); }, daily: playDaily, mission: playMission, tutorial: async inMatch => {
+    audioInit(); await ensureCamera();
+    if (inMatch && S.playing) { startTutorial(aborted => banner(aborted ? 'Tutorial interrompido' : 'Calibração salva! A partida continua ✨', 2.5)); return; } // recalibra sem reiniciar a partida
+    $('menu').hidden = true; runTutorial(null);
+  } });
   setProgress(.02, 'Gerando o reino...');
   resize();
   const t0 = performance.now();
@@ -238,7 +243,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

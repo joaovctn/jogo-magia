@@ -70,7 +70,7 @@ export function initMenus(actions) {
   vb(); $('vibbtn').onclick = () => { setVibration(!vibrationOn()); vb(); };
   const cb = () => $('cambtn').textContent = S.camPref ? '📷 Câmera visível' : '📷 Câmera escondida';
   cb(); $('cambtn').onclick = () => { S.camPref = !S.camPref; cb(); };
-  $('recal').onclick = () => { togglePause(); actions.tutorial(); };
+  $('recal').onclick = () => { togglePause(); actions.tutorial(true); };
   const showDif = () => { const d = D(); $('difbtn').textContent = `${d.icon} ${d.name}`; };
   showDif(); $('difbtn').onclick = () => { cycleDifficulty(); showDif(); };
   $('endmenu').onclick = () => { $('endov').hidden = true; showMenu('Reino Arcano'); };
