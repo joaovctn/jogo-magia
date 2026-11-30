@@ -1,11 +1,13 @@
 // Jogador: controles (teclado, mouse, toque), movimento, dano e mana.
 // @imports-begin
 import { castRoots, dash } from './magic/spells.js';
-import { D } from './config.js';
+import { D, MOBILE } from './config.js';
 import { toggleMount } from './world/mount.js';
 import { touchDown, touchMove, touchOn, touchUp } from './ui/touch.js';
 import { pad } from './ui/access.js';
 import { duelRound } from './net/coop.js';
+import { banner } from './ui/hud.js';
+import { settings } from './core/settings.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -26,7 +28,7 @@ const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 addEventListener('keydown', e => {
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
-  if (e.code === 'Escape' && S.playing) togglePause();
+  if (e.code === 'Escape' && S.playing && performance.now() - lockLostAt > 400) togglePause(); // o Esc que soltou o mouse já pausou
   if (!S.playing || S.paused) return;
   const c = center();
   if (e.code === 'Digit1') castMeteor(assist(aimPoint(c)));
@@ -43,7 +45,30 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 const world = $('world');
 world.addEventListener('contextmenu', e => e.preventDefault());
+// ===== mouse estilo FPS (Pointer Lock) =====
+// Com o ponteiro "travado" o navegador esconde a seta e manda só o quanto o mouse andou
+// (movementX/Y), sem limite de borda de tela. É assim que o CS faz: mexeu, a câmera vira.
+// O navegador exige um clique para travar (segurança: um site não pode sequestrar seu mouse
+// sozinho) e o Esc sempre destrava. Por isso: clicou no jogo → trava; Esc → destrava e pausa.
+const locked = () => document.pointerLockElement === world;
+let lockLostAt = -1e9, vc = null, lockHint = false; // vc: "seta virtual" para desenhar magia com o botão direito
+const MOUSE_SENS = .0022;
+function tryLock() {
+  if (MOBILE || locked() || !S.playing || S.paused || S.tutorial || !world.requestPointerLock) return;
+  try { world.requestPointerLock()?.catch?.(() => { /* recusado: segue no modo arrastar */ }); } catch { /* sem suporte */ }
+}
+document.addEventListener('pointerlockchange', () => {
+  if (locked()) { $('world').classList.add('locked'); if (!lockHint) { lockHint = true; banner('🖱️ Mouse no jogo · botão direito desenha magia · Esc pausa', 3); } return; }
+  $('world').classList.remove('locked'); lockLostAt = performance.now();
+  if (vc) { strokeUp(); vc = null; }
+  if (S.playing && !S.paused && !S.tutorial) togglePause(); // soltou o mouse no meio do jogo = pausa (igual jogo de PC)
+});
 world.onpointerdown = e => {
+  if (e.pointerType === 'mouse' && locked()) { // já travado: botão direito desenha magia a partir do centro
+    if (e.button === 2) { vc = { x: innerWidth / 2, y: innerHeight / 2 }; strokeDown({ ...vc }, performance.now(), 'mouse'); }
+    return;
+  }
+  if (e.pointerType === 'mouse' && !MOBILE && S.playing && !S.paused) tryLock();
   try { world.setPointerCapture(e.pointerId); } catch { /* evento sintético */ }
   if (touchOn() && e.pointerType !== 'mouse' && e.clientX >= innerWidth / 2) { touchDown(e); return; } // modo toque: lado direito desenha magias
   const t = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
@@ -51,6 +76,16 @@ world.onpointerdown = e => {
   else if (e.clientX < innerWidth / 2) move = t; else look = t;
 };
 world.onpointermove = e => {
+  if (e.pointerType === 'mouse' && locked()) {
+    if (vc) { // desenhando: a seta virtual anda pelo movimento do mouse e a câmera fica parada
+      vc.x = clamp(vc.x + e.movementX, 0, innerWidth); vc.y = clamp(vc.y + e.movementY, 0, innerHeight);
+      strokeMove({ ...vc }, performance.now());
+    } else {
+      player.yaw -= e.movementX * MOUSE_SENS * (settings.mouseSens || 1);
+      player.pitch = clamp(player.pitch - e.movementY * MOUSE_SENS * (settings.mouseSens || 1), -1.2, 1.1);
+    }
+    return;
+  }
   if (move?.id === e.pointerId) { move.x = e.clientX; move.y = e.clientY; }
   if (touchMove(e)) return;
   if (look?.id === e.pointerId) {
@@ -62,6 +97,7 @@ world.onpointermove = e => {
   if (e.pointerType === 'mouse' && (e.buttons & 2)) strokeMove({ x: e.clientX, y: e.clientY }, performance.now());
 };
 world.onpointerup = world.onpointercancel = e => {
+  if (e.pointerType === 'mouse' && locked()) { if (e.button === 2 && vc) { strokeUp(); vc = null; } return; }
   touchUp(e);
   if (move?.id === e.pointerId) move = null;
   if (look?.id === e.pointerId) look = null;
@@ -69,6 +105,7 @@ world.onpointerup = world.onpointercancel = e => {
 };
 
 export function updatePlayer(dt) {
+  if (locked() && (!S.playing || S.paused || S.tutorial)) document.exitPointerLock(); // menus precisam da seta
   let f = 0, s = 0, speed = keys.ShiftLeft || keys.ShiftRight ? 20 : 9;
   if (S.playing && !S.paused) {
     if (keys.KeyW || keys.ArrowUp) f++;

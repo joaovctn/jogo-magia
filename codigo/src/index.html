@@ -68,7 +68,7 @@
   <p id="result" class="small"></p>
   <p class="small">Controle o mago com a sua mão pela câmera.<br>Abra o grimório para ver os 10 gestos de magia.</p>
   <p class="small only-touch">Dedo na metade esquerda: andar · direita: olhar · ícones: lançar magia</p>
-  <p class="small only-pc">WASD: andar · Shift: correr · Espaço: pular · arraste o mouse: olhar · Esc: pausar</p>
+  <p class="small only-pc">WASD: andar · Shift: correr · Espaço: pular · clique no jogo e mexa o mouse: olhar · Q: esquivar · Esc: pausar</p>
   <div class="row">
     <button id="story" disabled>📜 História</button>
     <button id="battle" disabled>⚔️ Batalha</button>
@@ -149,6 +149,7 @@
     <label>🎵 Música <b id="vmusic"></b><input type="range" id="setmusic" min="0" max="1" step="0.05"></label>
     <label>🔊 Efeitos <b id="vsfx"></b><input type="range" id="setsfx" min="0" max="1" step="0.05"></label>
     <label>✋ Sensibilidade dos movimentos <b id="vsens"></b><input type="range" id="setsens" min="0.6" max="1.6" step="0.05"></label>
+    <label class="only-pc">🖱️ Sensibilidade do mouse <b id="vmouse"></b><input type="range" id="setmouse" min="0.3" max="3" step="0.05"></label>
     <label class="chk"><input type="checkbox" id="setleft"> 🫲 Modo canhoto (braço do lado esquerdo)</label>
     <label class="chk"><input type="checkbox" id="setfps"> 📈 Mostrar FPS</label>
     <label class="chk"><input type="checkbox" id="settouch"> ✍️ Modo toque (jogar sem câmera, desenhando na tela)</label>

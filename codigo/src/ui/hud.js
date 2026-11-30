@@ -103,7 +103,7 @@ export function initMenus(actions) {
   $('dailyplay').onclick = () => { $('dailyov').hidden = true; actions.daily(); };
   $('achbtn').onclick = () => { renderAchievements(); $('achov').hidden = false; };
   $('setbtn').onclick = () => { syncSettings(); $('setov').hidden = false; };
-  for (const [id, key] of [['setmusic', 'music'], ['setsfx', 'sfx'], ['setsens', 'sens']]) $(id).oninput = e => { settings[key] = +e.target.value; saveSettings(); setSound(SFX.on); syncSettings(); };
+  for (const [id, key] of [['setmusic', 'music'], ['setsfx', 'sfx'], ['setsens', 'sens'], ['setmouse', 'mouseSens']]) $(id).oninput = e => { settings[key] = +e.target.value; saveSettings(); setSound(SFX.on); syncSettings(); };
   for (const [id, key] of [['setleft', 'left'], ['setfps', 'fps']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); };
   $('setvoice').onchange = e => { settings.voice = e.target.checked && setVoice(true); if (!e.target.checked) setVoice(false); saveSettings(); };
   $('setvoicerow').hidden = !voice.supported;
@@ -192,6 +192,7 @@ export function hideMenu(mode) {
 export function togglePause() {
   if (!S.playing) return;
   S.paused = !S.paused; $('pause').hidden = !S.paused;
+  if (!S.paused && !MOBILE) { try { $('world').requestPointerLock()?.catch?.(() => { /* sem clique de verdade: trava no próximo clique */ }); } catch { /* sem suporte */ } } // o clique em Continuar já trava o mouse de novo
 }
 let quitAction = null;
 export const onGameOver = fn => quitAction = fn;
@@ -387,7 +388,7 @@ function drawOverlay(dt) {
 }
 
 function syncSettings() {
-  $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens;
+  $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens; $('setmouse').value = settings.mouseSens; $('vmouse').textContent = settings.mouseSens.toFixed(2) + '×';
   $('setleft').checked = settings.left; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false; $('setcap').checked = !!settings.captions; $('setcalm').checked = !!settings.calm; $('setbig').checked = !!settings.bigText; $('setnpcvoice').checked = settings.npcVoice !== false;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }

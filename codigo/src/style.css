@@ -127,3 +127,4 @@ body.bigtext{font-size:118%}body.bigtext #hudlines,body.bigtext #objective,body.
 #accform input{font-size:16px;padding:10px 14px;border-radius:20px;border:0;background:#ffffff1a;color:#fff}
 #dashbtn{position:fixed;right:16px;bottom:96px;width:58px;height:58px;padding:0;border-radius:50%;background:#1c1645cc;font-size:26px;box-shadow:0 0 0 2px #a5b4fc66;z-index:12}
 body.desktop #dashbtn{display:none}
+#world.locked{cursor:none}

@@ -85,6 +85,18 @@ if (Q.bloom) {
   composer.addPass(new RenderPass(scene, camera));
   const hp = new RenderPass(handScene, handCam); hp.clear = false; hp.clearDepth = true;
   composer.addPass(hp);
+  // Higienização: o buffer é "meio float" (máximo ~65 mil). Muitas partículas de fogo somando luz
+  // no mesmo pixel estouravam esse limite → virava infinito/NaN, e o bloom espalhava isso pela tela
+  // inteira (o "escurecer" ao soltar magias em sequência). Aqui todo pixel inválido vira 0 e o
+  // brilho é limitado a 48 — bem acima do que o olho distingue depois do tone mapping.
+  // O truque (x < 48.0) é falso tanto para NaN quanto para infinito, então pega os dois sem isnan().
+  composer.addPass(new ShaderPass({
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+      float safe(float x){ return x < 48.0 ? max(x, 0.0) : (x >= 48.0 ? 48.0 : 0.0); }
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(safe(c.r), safe(c.g), safe(c.b), 1.0); }`
+  }));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 2.6)); // limiar alto: só magia brilha
   composer.addPass(new OutputPass());
   composer.addPass(grade);
