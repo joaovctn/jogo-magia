@@ -1,16 +1,17 @@
 // Ponto de entrada: carrega o mundo (com workers), mostra o menu e roda o laço do jogo.
 // @imports-begin
-import { enemies, spawnEnemy } from './enemies/enemies.js';
+import { enemies, killEnemy, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
 import { castBlink, castMeteor, castQuake, castRoots, castTornado, castWave, forced, roots, slash, strike } from './magic/spells.js';
 import { things } from './world/things.js';
 import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
-import { applyTalents, earn, storyDone } from './meta/talents.js';
+import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
 import { hasCalib } from './magic/calib.js';
 import { startTutorial, updateTutorial } from './ui/tutorial.js';
 import { showEnd } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
+import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -61,7 +62,7 @@ async function ensureCamera() {
 }
 let startedAt = 0;
 function prepare(mode) {
-  clearEnemies(); resetSpells(); resetMods(); abortMission();
+  clearEnemies(); resetSpells(); resetMods(); abortMission(); resetFamiliar();
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); // talentos comprados valem em toda partida
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
@@ -142,7 +143,7 @@ function frame(now) {
   updatePlayer(dt);
   if (S.playing && !S.paused) {
     if (S.tutorial) updateTutorial(dt); else updateSpells(dt, now);
-    updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt);
+    updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now);
   }
   updateTerrain(); updateTrees(); updateGrass();
   updateLife(dt, now); updateAmbient(dt, now);
@@ -171,7 +172,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
+  window.__reino = { fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, forced, things };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

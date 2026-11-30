@@ -2,6 +2,7 @@
 // @imports-begin
 import { windU } from '../core/materials.js';
 import { D } from '../config.js';
+import { smoke } from '../fx/particles.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -40,6 +41,9 @@ function hitTarget(e, dmg) { const t = e.tg || player; if (t === player) damageP
 const sphereG = new THREE.SphereGeometry(1, 20, 14);
 const bone = new THREE.MeshStandardMaterial({ color: '#d9d2bf', roughness: .7 });
 const robe = new THREE.MeshStandardMaterial({ color: '#2f5a3a', roughness: .9 });
+const necroRobe = new THREE.MeshStandardMaterial({ color: '#2a1838', roughness: .85 });
+const ghostEye = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 6, 2) });
+const darkCloth = new THREE.MeshStandardMaterial({ color: '#16161d', roughness: .7 });
 // capa: plano dividido em faixas; o vento empurra mais a parte de baixo (uv.y pequeno)
 const capeGeo = new THREE.PlaneGeometry(.6, 1.2, 1, 6).translate(0, -.6, 0);
 const capeMat = new THREE.MeshStandardMaterial({ color: '#6b1220', roughness: .9, side: THREE.DoubleSide });
@@ -54,6 +58,9 @@ const TYPES = {
   golem: { hp: 14, speed: 2.1, dmg: 25, reach: 3.2, cd: 1.8, points: 50, role: 'melee', dodge: .15, height: 4.6, radius: 1.4 },
   wisp: { hp: 1, speed: 7, dmg: 12, reach: 1.6, cd: 0, points: 15, role: 'kamikaze', dodge: .3, height: 2.2, radius: .6, fly: true },
   archer: { hp: 2, speed: 3.8, dmg: 8, reach: 30, cd: 2.2, points: 20, role: 'ranged', dodge: .9, height: 2.1, radius: .42 },
+  necro: { hp: 5, speed: 2.8, dmg: 10, reach: 30, cd: 3, points: 40, role: 'necro', dodge: .75, height: 2.3, radius: .5 },
+  skeleton: { hp: 1.5, speed: 4.2, dmg: 7, reach: 1.7, cd: 1, points: 5, role: 'melee', dodge: .2, height: 2, radius: .4 },
+  assassin: { hp: 2.5, speed: 5.6, dmg: 18, reach: 1.9, cd: 1.4, points: 35, role: 'assassin', dodge: .95, height: 2.1, radius: .42 },
   shaman: { hp: 4, speed: 3, dmg: 12, reach: 34, cd: 2.8, points: 30, role: 'support', dodge: .8, height: 2.2, radius: .5 },
   boss: { hp: 140, speed: 2.4, dmg: 30, reach: 5.5, cd: 2.4, points: 500, role: 'boss', dodge: 0, height: 11, radius: 3.4, huge: true },
   dragon: { hp: 320, speed: 16, dmg: 20, reach: 7, cd: 3, points: 1000, role: 'dragon', dodge: 0, height: 5, radius: 5, huge: true }
@@ -107,6 +114,37 @@ function model(type) {
     for (const A of arms) part(boxGeo(.12, .6, .12), r, 0, -.3, 0, A);
     part(new THREE.CylinderGeometry(.03, .03, 2.2, 5), M.wood, 0, -.3, .2, arms[1]);
     part(sphereG, new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 4, 1.5) }), 0, .8, .2, arms[1]).scale.setScalar(.14);
+  } else if (type === 'necro') { // necromante: manto roxo, caveira e cajado com chama verde
+    const r = own(necroRobe), b = own(bone);
+    part(new THREE.ConeGeometry(.6, 1.9, 10), r, 0, .95, 0);
+    part(sphereG, b, 0, 1.98, 0).scale.set(.19, .22, .2);
+    part(new THREE.ConeGeometry(.34, .7, 10, 1, true), r, 0, 2.15, -.05);
+    for (const x of [-1, 1]) part(sphereG, ghostEye, x * .075, 2.0, .17).scale.setScalar(.04);
+    for (const s of [-1, 1]) part(new THREE.ConeGeometry(.08, .35, 5), b, s * .38, 1.78, 0).rotation.z = -s * .6; // ombreiras de osso
+    arms = [pivot(-.32, 1.62, 0), pivot(.32, 1.62, 0)];
+    for (const A of arms) part(boxGeo(.12, .62, .12), r, 0, -.3, 0, A);
+    part(new THREE.CylinderGeometry(.03, .04, 2.4, 5), M.wood, 0, -.2, .2, arms[1]);
+    part(sphereG, b, 0, .98, .2, arms[1]).scale.set(.12, .14, .12);
+    part(sphereG, ghostEye, 0, 1.1, .2, arms[1]).scale.setScalar(.09);
+  } else if (type === 'skeleton') { // esqueleto levantado pelo necromante
+    const b = own(bone);
+    legs = [pivot(-.12, .92, 0), pivot(.12, .92, 0)]; arms = [pivot(-.3, 1.55, 0), pivot(.3, 1.55, 0)];
+    for (const L of legs) part(boxGeo(.08, .92, .08), b, 0, -.46, 0, L);
+    for (let i = 0; i < 4; i++) part(boxGeo(.36 - i * .03, .05, .2), b, 0, 1.1 + i * .12, 0); // costelas
+    part(boxGeo(.06, .55, .06), b, 0, 1.25, -.06);
+    part(sphereG, b, 0, 1.78, 0).scale.set(.17, .19, .17);
+    for (const x of [-1, 1]) part(sphereG, ghostEye, x * .065, 1.8, .14).scale.setScalar(.035);
+    for (const A of arms) part(boxGeo(.06, .6, .06), b, 0, -.3, 0, A);
+    part(boxGeo(.04, .015, .8), M.steel, 0, -.6, .38, arms[1]);
+  } else if (type === 'assassin') { // assassino: roupa escura, capuz, cachecol vermelho e duas adagas
+    const c = own(darkCloth);
+    legs = [pivot(-.12, .95, 0), pivot(.12, .95, 0)]; arms = [pivot(-.32, 1.58, 0), pivot(.32, 1.58, 0)];
+    for (const L of legs) part(boxGeo(.14, .95, .16), c, 0, -.47, 0, L);
+    part(boxGeo(.42, .62, .24), c, 0, 1.3, 0);
+    part(new THREE.ConeGeometry(.24, .62, 8), c, 0, 1.98, -.03);
+    part(boxGeo(.3, .1, .26), own(M.tabard), 0, 1.66, .01);
+    for (const x of [-1, 1]) part(boxGeo(.06, .02, .02), M.eye, x * .06, 1.88, .19);
+    for (const A of arms) { part(boxGeo(.11, .6, .12), c, 0, -.3, 0, A); part(boxGeo(.03, .012, .45), M.steel, 0, -.6, .2, A); }
   } else if (type === 'dragon') { return dragonModel(own); } else { // espectro
     const cloak = own(M.cloak);
     part(new THREE.ConeGeometry(.7, 2, 12, 1, true), cloak, 0, 0, 0).rotation.x = Math.PI;
@@ -128,7 +166,7 @@ export function spawnEnemy(type, at) {
       think: rand(0, .12), slot: rand(0, Math.PI * 2), strafe: Math.random() < .5 ? 1 : -1, fear: 0, special: rand(3, 6), summon: 12, enraged: false };
     if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
-    e.hp = e.maxHp = Math.round(e.maxHp * D().hp);
+    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * 10) / 10;
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
     scene.add(e.g); enemies.push(e);
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
@@ -159,6 +197,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   S.score += Math.round(e.points * (1 + (combo - 1) * .25)); S.kills++; battle.kills++;
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
+  if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }
   sound.die(e.pos);
   if (e.type === 'boss') { S.hitStop = .6; S.screenFlash = .8; for (let i = 0; i < 6; i++) dropOrb(e.pos.clone().add(V(rv(4), 2, rv(4))), i % 2 ? 'hp' : 'mp'); }
   else if (Math.random() < .55) dropOrb(e.pos.clone().add(V(0, 1, 0)), Math.random() < .3 ? 'hp' : 'mp');
@@ -275,6 +314,18 @@ function think(e) {
     e.healTarget = hurt;
     if (d < 20) toward(32, e.strafe * .3); else toward(Math.min(d, 30), e.strafe * .4);
     e.state = 'cast';
+  } else if (e.role === 'necro') {
+    // necromante: fica longe e levanta os mortos; sem corpos por perto, chama esqueletos da terra
+    if (d < 18) toward(30, e.strafe * .3); else toward(Math.min(d, 28), e.strafe * .4);
+    e.state = 'necro';
+    if (e.special <= 0) { e.special = rand(7, 9); raiseDead(e); }
+  } else if (e.role === 'assassin') {
+    if (e.cloak) { // invisível: dá a volta e chega pelas costas
+      const bx = tg === player ? Math.sin(player.yaw) * 2.2 : 0, bz = tg === player ? Math.cos(player.yaw) * 2.2 : 0;
+      e.goal.set(tg.x + bx, 0, tg.z + bz); e.state = 'approach';
+      if (d < 3.4) { reveal(e, 2.5); e.state = 'attack'; e.cdT = Math.min(e.cdT, .3); }
+    } else if (e.struck && e.swing <= 0) blinkAway(e);
+    else { e.state = d < e.reach + .5 ? 'attack' : 'approach'; e.goal.set(tg.x, 0, tg.z); }
   } else { // espectro: zigue-zague até o jogador
     const side = Math.sin(performance.now() / 300 + e.phase) * 5;
     e.goal.set(tg.x + -dz / d * side, 0, tg.z + dx / d * side); e.state = 'approach';
@@ -301,6 +352,12 @@ export function updateEnemies(dt, now) {
     if (e.held) continue; // na telecinese: quem manda é o jogador
     if (e.type === 'dragon') { updateDragon(e, dt, now); continue; }
     const gy = groundY(e.pos.x, e.pos.z);
+    if (e.rise > 0) { // saindo da terra
+      e.rise -= dt * .9; e.pos.y = gy - Math.max(0, e.rise) * e.height;
+      if (Math.random() < .4) dust(e.pos, 1, .8, 1.5);
+      continue;
+    }
+    if (e.type === 'assassin') assassinTick(e, dt);
     if (e.air) { // arremessado ou no tornado
       e.vel.y -= 20 * dt; e.pos.addScaledVector(e.vel, dt); e.g.rotation.x += dt * 4;
       if (e.pos.y <= gy) {
@@ -358,7 +415,7 @@ export function updateEnemies(dt, now) {
         else if (d < e.reach + .8) hitTarget(e, e.dmg);
       }
     } else if (e.cdT <= 0 && e.stun <= 0) {
-      if ((e.state === 'attack' || e.role === 'boss') && d < e.reach) { e.cdT = e.cd; e.swingT = e.type === 'boss' ? 1.1 : .45; e.swing = e.swingT; e.hit = false; if (e.type === 'boss') e.slamAt = V(player.x, 0, player.z); }
+      if ((e.state === 'attack' || e.role === 'boss') && d < e.reach) { e.struck = true; e.cdT = e.cd; e.swingT = e.type === 'boss' ? 1.1 : .45; e.swing = e.swingT; e.hit = false; if (e.type === 'boss') e.slamAt = V(player.x, 0, player.z); }
       else if (e.state === 'shoot') { e.cdT = e.cd + rand(0, .8); shoot(e, 'arrow'); e.arms[1] && (e.arms[1].rotation.x = -1.5); }
       else if (e.state === 'cast') {
         e.cdT = e.cd + rand(0, 1);
@@ -503,4 +560,46 @@ function updateDragon(e, dt, now) {
     if (Math.random() < .3) { const g2 = m.clone().addScaledVector(fwd, 20); g2.y = groundY(g2.x, g2.z); fire(g2, 3, 2, 2, 2); }
   }
   for (const mt of e.mats) mt.emissive?.setRGB(.25 + e.flash * 3, .03 + e.flash * .3, e.flash * .2);
+}
+
+// ---------- necromante ----------
+// guarda onde os inimigos morreram nos últimos 25 s: é dali que os esqueletos levantam
+export const graves = [];
+function raiseDead(e) {
+  const now = performance.now(); prune(graves, g => now - g.t < 25000);
+  let spots = graves.filter(g => Math.hypot(g.x - e.pos.x, g.z - e.pos.z) < 30).slice(0, 3);
+  const fresh = spots.length > 0;
+  if (!fresh) spots = [0, 1].map(() => ({ x: e.pos.x + rv(8), z: e.pos.z + rv(8) }));
+  if (enemies.filter(o => o.alive && o.type === 'skeleton').length > 8) return;
+  e.arms[1] && (e.arms[1].rotation.x = -2.4);
+  for (const g of spots) {
+    if (fresh) graves.splice(graves.indexOf(g), 1);
+    const s = spawnEnemy('skeleton', { x: g.x, z: g.z }); if (!s) continue;
+    s.rise = 1; s.pos.y = groundY(g.x, g.z) - s.height;
+    // feixe verde do cajado até a cova
+    const from = e.pos.clone().add(V(0, 2.4, 0)), to = V(g.x, groundY(g.x, g.z) + .3, g.z);
+    for (let i = 0; i < 24; i++) { const p = from.clone().lerp(to, i / 24); glow.add(p.x, p.y, p.z, rv(.4), rand(.2, 1), rv(.4), rand(.5, 1), .7, .1, [1, 5, 1.6], [.3, 1.2, .2], 1, 0, 0); }
+    for (let i = 0; i < 18; i++) glow.add(to.x + rv(1), to.y, to.z + rv(1), rv(1.5), rand(2, 5), rv(1.5), rand(.6, 1.2), .9, .1, [1.2, 6, 2], [.2, 1, .3], 1, .2, 2);
+  }
+  sound.heal(e.pos); sound.crumble(e.pos);
+}
+// ---------- assassino ----------
+// invisível de verdade (o modelo some); só uma fumaça fraca nos pés denuncia onde ele está
+function assassinTick(e, dt) {
+  if (e.cloak === undefined) e.cloak = true;
+  e.g.visible = !e.cloak;
+  if (e.cloak) {
+    if (Math.random() < .25) smoke(e.pos.clone().add(V(0, .3, 0)), 1, .4, .6, 1.4, .05);
+    if (e.flash > .5) reveal(e, 3); // levou um golpe: aparece
+  } else if (e.cloakT > 0) e.cloakT -= dt;
+  else if (e.swing <= 0 && !e.struck) { e.cloak = true; puff(e.pos); }
+}
+function puff(p) { smoke(p.clone().add(V(0, 1, 0)), 14, 1.2, 2, 2, .07); for (let i = 0; i < 10; i++) glow.add(p.x, p.y + 1, p.z, rv(3), rand(0, 3), rv(3), .5, .5, .1, [2, .3, .4], [.4, 0, .1], 1, 0, 2); sound.blink(); }
+function reveal(e, t) { if (!e.cloak) return; e.cloak = false; e.cloakT = t; puff(e.pos); }
+function blinkAway(e) {
+  puff(e.pos); e.struck = false; e.cloak = true;
+  for (let i = 0; i < 12; i++) {
+    const a = rand(0, 7), x = clamp(e.pos.x + Math.cos(a) * 24, -EDGE, EDGE), z = clamp(e.pos.z + Math.sin(a) * 24, -EDGE, EDGE);
+    if (!(flagAt(x, z) & (F_WATER | F_BUILD))) { e.pos.set(x, groundY(x, z), z); break; }
+  }
 }

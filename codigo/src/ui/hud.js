@@ -263,7 +263,7 @@ function drawOverlay(dt) {
   // barras de vida dos inimigos e setas para quem está fora da tela
   g2d.textAlign = 'center';
   for (const e of enemies) {
-    if (!e.alive) continue;
+    if (!e.alive || e.cloak) continue; // assassino invisível não aparece nem na seta
     const s = toScreen(e.pos.clone().setY(e.pos.y + e.height + .4));
     if (s.front && s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight) {
       if (!e.huge && e.hp < e.maxHp) { g2d.fillStyle = '#000a'; g2d.fillRect(s.x - 20, s.y, 40, 5); g2d.fillStyle = e.frozen > 0 ? '#7dd3fc' : '#ef4444'; g2d.fillRect(s.x - 20, s.y, 40 * Math.max(0, e.hp) / e.maxHp, 5); }

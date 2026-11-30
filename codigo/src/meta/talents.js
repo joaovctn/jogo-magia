@@ -12,6 +12,7 @@ export const TALENTS = [
   { id: 'gelo', icon: '❄️', name: 'Inverno', desc: 'Congela 20% mais rápido por nível', cost: [8, 16], apply: l => mods.freeze *= 1 + .2 * l },
   { id: 'vamp', icon: '🩸', name: 'Sede', desc: 'Cada inimigo derrotado cura 2 por nível', cost: [10, 20], apply: l => mods.vamp += 2 * l },
   { id: 'raio', icon: '⚡', name: 'Condutor', desc: 'Raios saltam para +1 inimigo por nível', cost: [12, 24], apply: l => mods.chain += l },
+  { id: 'familiar', icon: '🦉', name: 'Familiar', desc: 'Um espírito voa ao seu lado e ataca sozinho. Mais rápido e forte a cada nível', cost: [15, 25, 40], apply: () => {} },
   { id: 'bencao', icon: '🎁', name: 'Bênção', desc: 'A batalha já começa com uma melhoria aleatória', cost: [25], apply: () => {} }
 ];
 export const meta = { crystals: 0, levels: {}, story: 0, best: 0 };

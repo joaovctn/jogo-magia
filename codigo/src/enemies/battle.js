@@ -43,7 +43,9 @@ function nextWave() {
 function pickType() {
   const w = battle.wave, r = Math.random();
   if (w >= 3 && r < .08 + w * .015) return 'golem';
+  if (w >= 4 && r < .14) return 'necro';
   if (w >= 3 && r < .2) return 'shaman';
+  if (w >= 4 && r < .28) return 'assassin';
   if (w >= 2 && r < .42) return 'archer';
   if (w >= 2 && r < .6) return 'wisp';
   return 'knight';
