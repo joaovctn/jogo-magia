@@ -36,7 +36,8 @@ export function addThing(group, x, z, rot, props) {
 export const BCELL = 120, batches = new Map();
 export function batchAdd(t) {
   const parts = [];
-  t.group.traverse(o => { if (o.isMesh) parts.push({ mat: o.material, geo: o.geometry.clone().applyMatrix4(o.matrixWorld) }); });
+  // cópia EXCLUSIVA desta construção (baked): pode ser liberada quando a peça solta sumir
+  t.group.traverse(o => { if (o.isMesh) { const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.userData.baked = true; parts.push({ mat: o.material, geo }); } });
   scene.remove(t.group);
   t.parts = parts; t.cell = Math.floor(t.pos.x / BCELL) * 1000 + Math.floor(t.pos.z / BCELL);
   let b = batches.get(t.cell);

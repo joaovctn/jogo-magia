@@ -7,6 +7,8 @@ import { tracking } from '../hand/tracking.js';
 import { explain } from '../magic/classify.js';
 import { settings } from '../core/settings.js';
 import { banner } from './hud.js';
+import { VERSION } from '../config.js';
+import { memWatch, perf, sysErr } from '../main.js';
 // @imports-end
 // classificador usa (com o limite de cada um). Serve para ajustar o jogo com dados reais.
 // O botão "Copiar dados" copia um resumo em texto para você colar e me mandar.
@@ -47,6 +49,6 @@ export function updateDiag(dt) {
   $('diaginfo').innerHTML = html;
 }
 export function copyDiag() {
-  const txt = JSON.stringify({ calib, sens: settings.sens, rate: Math.round(tracking.rate), delegate: tracking.delegate, ua: navigator.userAgent, amostras: hist.slice(-30) });
+  const txt = JSON.stringify({ versao: VERSION, calib, sens: settings.sens, rate: Math.round(tracking.rate), delegate: tracking.delegate, ua: navigator.userAgent, fps: Math.round(perf.fps), nivelGrafico: perf.tier, erros: sysErr, memoria: memWatch.samples.slice(-12), amostras: hist.slice(-30) });
   navigator.clipboard?.writeText(txt).then(() => banner('Dados copiados! Cole na conversa', 2.5)).catch(() => prompt('Copie o texto:', txt));
 }

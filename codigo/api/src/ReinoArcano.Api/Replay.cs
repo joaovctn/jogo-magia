@@ -11,7 +11,7 @@ public static class ReplayValidator
 {
     public static readonly Dictionary<string, int> Points = new()
     {
-        ["knight"] = 10, ["golem"] = 50, ["wisp"] = 15, ["archer"] = 20, ["necro"] = 40, ["skeleton"] = 5, ["assassin"] = 35, ["shaman"] = 30, ["warden"] = 45, ["slime"] = 15, ["slimelet"] = 5,
+        ["knight"] = 10, ["golem"] = 50, ["wisp"] = 15, ["archer"] = 20, ["necro"] = 40, ["skeleton"] = 5, ["assassin"] = 35, ["shaman"] = 30, ["warden"] = 45, ["slime"] = 15, ["slimelet"] = 5, ["bat"] = 6, ["mimic"] = 50, ["specter"] = 45, ["efire"] = 35, ["eice"] = 35, ["estorm"] = 35, ["portal"] = 30,
         ["boss"] = 500, ["dragon"] = 1000, ["lich"] = 500, ["phylactery"] = 30, ["kraken"] = 700, ["tentacle"] = 40
     };
     public const int MaxEvents = 6000, MaxKillsPerSecond = 25;

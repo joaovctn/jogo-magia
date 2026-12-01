@@ -143,3 +143,4 @@ body.desktop #dashbtn{display:none}
 .gear.r0{border-color:#cbd5e1}.gear.r1{border-color:#60a5fa;box-shadow:0 0 10px #60a5fa44}.gear.r2{border-color:#c084fc;box-shadow:0 0 14px #c084fc66}.gear.empty{opacity:.5}
 .ginv{display:flex;flex-direction:column;gap:4px}.ginv .sell{font-size:11px;padding:4px}
 .quest{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#ffffff10;margin:6px 0;max-width:620px;width:100%}.quest .bar{flex:1;height:8px}.quest.done{border:1px solid #4ade80}
+.sp.queued{animation:queuedPulse .25s ease-in-out infinite alternate;box-shadow:0 0 0 2px #fde68a,0 0 14px #fde68a}@keyframes queuedPulse{to{transform:scale(1.12)}}

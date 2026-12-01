@@ -2,6 +2,7 @@
 // @imports-begin
 import { D } from '../config.js';
 import { statMax } from './stats.js';
+import { loadJSON, num, saveJSON } from '../core/store.js';
 // @imports-end
 // salvas no aparelho (localStorage) e aplicadas no começo de toda partida.
 import { stats, mods } from '../state.js';
@@ -17,8 +18,15 @@ export const TALENTS = [
   { id: 'bencao', icon: '🎁', name: 'Bênção', desc: 'A batalha já começa com uma melhoria aleatória', cost: [25], apply: () => {} }
 ];
 export const meta = { crystals: 0, levels: {}, story: 0, best: 0 };
-try { Object.assign(meta, JSON.parse(localStorage.getItem('reino-meta') || '{}')); } catch { /* primeira vez */ }
-const save = () => { try { localStorage.setItem('reino-meta', JSON.stringify(meta)); } catch { /* ignora */ } };
+Object.assign(meta, loadJSON('reino-meta', {}, m => {
+  // conserta campos que, se viessem estragados, quebrariam telas inteiras
+  m.crystals = num(m.crystals); m.story = num(m.story, 0, 0, 99); m.best = num(m.best);
+  if (typeof m.levels !== 'object' || !m.levels) m.levels = {};
+  if (m.inv && !Array.isArray(m.inv)) m.inv = [];
+  if (m.lvl && (typeof m.lvl !== 'object' || !Number.isFinite(m.lvl.level))) delete m.lvl;
+  return m;
+}));
+const save = () => saveJSON('reino-meta', meta);
 export const saveMeta = () => save();
 export const level = id => meta.levels[id] || 0;
 export const nextCost = t => t.cost[level(t.id)];

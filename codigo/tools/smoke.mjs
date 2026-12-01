@@ -95,14 +95,36 @@ await step('v15: regiões, sobrevivência, itens, missões e perfis', async () =
     r.player.pitch = -.1; r.slash({ x: innerWidth * .2, y: innerHeight * .5 }, { x: innerWidth * .8, y: innerHeight * .55 });
     out.cut = true; // se lançar erro, o passo falha
     document.getElementById('gearbtn').click(); out.gearUi = document.querySelectorAll('#gearslots .gear').length === 3; document.getElementById('gearov').hidden = true;
-    document.getElementById('questbtn').click(); out.questUi = document.querySelectorAll('#questlist .quest').length === 6; document.getElementById('questov').hidden = true;
+    document.getElementById('questbtn').click(); out.questUi = document.querySelectorAll('#questlist .quest').length === 8; document.getElementById('questov').hidden = true;
     return out;
   });
   if (Object.values(out).some(v => !v)) throw new Error(JSON.stringify(out));
 });
-await step('missões 1 a 6 começam sem erro', async () => {
-  for (let id = 1; id <= 6; id++) { await page.evaluate(i => { const r = window.__reino; r.clearEnemies?.(); r.S.mode = 'story'; r.startMission(i); }, id); await wait(700); }
-  await page.evaluate(() => { window.__reino.S.mode = 'free'; });
+await step('missões 1 a 11 começam sem erro', async () => {
+  for (let id = 1; id <= 11; id++) { await page.evaluate(i => { const r = window.__reino; r.clearEnemies?.(); r.S.mode = 'story'; r.startMission(i); }, id); await wait(700); }
+  await page.evaluate(() => { const r = window.__reino, d = document.getElementById('dialog'); for (let i = 0; i < 20 && !d.hidden; i++) d.click(); r.abortMission?.(); r.S.paused = false; r.S.mode = 'free'; });
+});
+await step('v16: inimigos novos, elites, variantes, combos, eventos e robustez', async () => {
+  const out = await page.evaluate(() => {
+    const r = window.__reino, m = r.meta, out = {}, step = n => { for (let i = 0; i < n; i++) r.stepWorld(.1, .1, performance.now() + i * 100); };
+    r.clearEnemies?.();
+    const at = (dx, dz) => ({ x: r.player.x + dx, z: r.player.z + dz });
+    const made = ['bat', 'mimic', 'specter', 'efire', 'eice', 'estorm', 'portal'].map((t, i) => r.spawnEnemy(t, at(-12 + i * 4, -14)));
+    out.spawn = made.every(Boolean); step(10);
+    const sp = made[2], hp = sp.hp; r.damageEnemy(sp, 3, r.player); out.ghost = sp.hp === hp; // espectro: intocável sem golpe corpo a corpo
+    const ef = made[3], h2 = ef.hp; r.withKind('fire', () => r.damageEnemy(ef, 3, r.player)); out.fireImmune = ef.hp === h2;
+    const el = r.spawnEnemy('knight', at(0, -20)); r.makeElite?.(el); out.elite = !r.makeElite || !!el.elite;
+    m.lvl.spells.push('icewall', 'blackhole'); Object.assign(m.lvl.alt, { ice: 'icewall', quake: 'blackhole' });
+    r.stats.mp = 100; r.forced.ice = true; step(3); r.forced.ice = false; out.wall = r.altCounts().walls > 0;
+    const w = r.player, fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw);
+    r.explode(new (r.scene.position.constructor)(w.x + fx * 7, 0, w.z + fz * 7)); out.fog = r.altCounts().fogs > 0;
+    r.stats.mp = 100; r.castQuake(); out.hole = r.altCounts().holes > 0; step(60);
+    for (const id of ['caravan', 'rift', 'starfall']) { r.startEvent(id); step(10); r.stopEvent?.(); }
+    out.semErros = !Object.keys(r.sysErr).length || JSON.stringify(r.sysErr);
+    out.versao = document.getElementById('ver').textContent.startsWith('v1');
+    r.clearEnemies?.(); return out;
+  });
+  if (Object.values(out).some(v => v !== true)) throw new Error(JSON.stringify(out));
 });
 await step('runas, duas mãos e evoluções', async () => {
   await page.evaluate(() => { const r = window.__reino; for (const n of ['circle', 'triangle', 'zigzag', 'square']) { r.rune.last = null; r.castRune?.(n); } r.castClap(); r.castTidal(); });

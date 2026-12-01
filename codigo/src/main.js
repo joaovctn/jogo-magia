@@ -1,14 +1,14 @@
 // Ponto de entrada: carrega o mundo (com workers), mostra o menu e roda o laço do jogo.
 // @imports-begin
-import { enemies, killEnemy, spawnEnemy } from './enemies/enemies.js';
+import { damageEnemy, enemies, killEnemy, makeElite, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
-import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, forced, roots, rune, slash, strike, styleBreak, updateShards } from './magic/spells.js';
+import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, explode, forced, freezeEnemy, roots, rune, slash, strike, styleBreak, updateShards, withKind } from './magic/spells.js';
 import { things } from './world/things.js';
 import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
 import { hasCalib } from './magic/calib.js';
 import { startTutorial, updateTutorial } from './ui/tutorial.js';
-import { gameOver, showEnd } from './ui/hud.js';
+import { gameOver, showEnd, togglePause } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
 import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
@@ -29,7 +29,7 @@ import { updateBossFx } from './enemies/bosses.js';
 import { react, updateElements } from './magic/elements.js';
 import { dungeon, dungeonLight, enterDungeon, leaveDungeon, updateDungeon } from './world/dungeon.js';
 import { clearBuilds, placeBuild, updateBuilds } from './world/towers.js';
-import { ev, stopEvent, updateEvents } from './world/events.js';
+import { ev, startEvent, stopEvent, updateEvents } from './world/events.js';
 import { applyCosmetics } from './meta/cosmetics.js';
 import { ar, arAfterLight, toggleAR, updateAR } from './world/ar.js';
 import { updateTouch } from './ui/touch.js';
@@ -53,6 +53,10 @@ import { applyGear } from './meta/gear.js';
 import { initQuests } from './meta/quests.js';
 import { startLive } from './net/live.js';
 import { RtcConn } from './net/rtc.js';
+import { VERSION } from './config.js';
+import { resetDirector, updateDirector } from './enemies/director.js';
+import { updateObjectives } from './meta/objectives.js';
+import { altCounts, resetAlts, updateAlts } from './magic/alts.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -105,7 +109,7 @@ let startedAt = 0;
 function prepare(mode) {
   if (mode !== 'free') toggleAR(false);
   resetDaily(); S.daily = false; S.duel = false; stopReplay(); dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
-  clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); resetRegions(); S.survival = null; abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
+  clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); resetRegions(); resetDirector(); resetAlts(); S.survival = null; abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); applyEvolutions(); applyGear(); // talentos e evoluções valem em toda partida
   startMusic(); if (settings.voice && !voice.on) setVoice(true);
@@ -235,45 +239,102 @@ function warmUp() {
 // ---------- laço principal ----------
 let last = performance.now();
 let loopFailed = false, handErr = false;
+// ===== cada sistema isolado =====
+// Antes: o quadro inteiro estava num único try. Um erro em QUALQUER sistema pulava o resto do
+// quadro — inclusive o desenho da tela. Erro repetido = imagem congelada (o "parou do nada").
+// Agora cada sistema roda protegido: se o clima quebrar, só o clima para; o jogo segue.
+// Um sistema que erra 5 vezes seguidas descansa 10 s e tenta de novo (às vezes era um estado
+// passageiro, como um inimigo que sumiu no meio da conta). Tudo fica anotado no diagnóstico.
+export const sysErr = {};
+function sys(name, fn) {
+  const st = sysErr[name];
+  if (st && st.off > performance.now()) return;
+  try { fn(); if (st && st.n > 0) st.n -= .02; }
+  catch (err) {
+    const s = sysErr[name] ??= { n: 0, off: 0, total: 0, last: '' };
+    s.n++; s.total++; s.last = String(err?.message || err).slice(0, 160);
+    if (s.total === 1) { console.warn(`[sistema ${name}]`, err); track('error', name.slice(0, 24)); toast(`⚠️ Falha em "${name}"`, 'O jogo continua; mande o diagnóstico se repetir'); }
+    if (s.n >= 5) { s.n = 0; s.off = performance.now() + 10000; }
+  }
+}
 function loop(now) {
+  if (window.__simOnly) { requestAnimationFrame(loop); return; } // robô de testes controlando o tempo
   try { frame(now); } catch (err) { if (!loopFailed) showError('quadro', err); loopFailed = true; }
   requestAnimationFrame(loop);
 }
+let lastDt = 0;
+// avança a lógica do jogo um passo (separado do desenho: o robô de testes usa isso sem desenhar)
+export function stepWorld(dt, real, now) {
+  sys('mão', () => updateHandInput(now));
+  sys('jogador', () => updatePlayer(dt));
+  if (S.playing && !S.paused) {
+    // durante o tutorial o mundo congela: recalibrar no meio de uma partida não estraga a partida
+    if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
+    else {
+      sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
+      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now));
+      sys('ritmo', () => updateDirector(dt)); sys('objetivos', () => updateObjectives(dt, now)); sys('variantes', () => updateAlts(dt, now));
+    }
+  }
+  sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); });
+  sys('vida', () => updateLife(dt, now)); sys('aldeões', () => updateExtras(dt, now)); sys('efeitos', () => updateSpellFx(dt, now));
+  sys('chefes', () => updateBossFx(dt)); sys('montaria', () => updateMount(dt, now)); sys('masmorra', () => updateDungeon(dt, now)); sys('eventos', () => updateEvents(dt));
+  if (S.playing && !S.paused) sys('construções', () => updateBuilds(dt, now));
+  sys('música', () => { // quanto mais inimigos perto, mais intensa
+    let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
+    updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
+  });
+  sys('ambiente', () => updateAmbient(dt, now)); sys('destruição', () => updateDestruction(dt)); sys('partículas', () => updateFx(dt));
+  sys('regiões', () => { updateRegions(dt, now); survivalTick(); }); sys('céu', () => { updateDayNight(dt); updateWeather(dt); updateWater(dt); });
+}
 function frame(now) {
   const real = Math.min((now - last) / 1000, .05); last = now;
+  if (gl.lost) return; // placa de vídeo reiniciando: espera o contexto voltar
   // "hit stop": um instante em câmera lenta nos golpes fortes
   S.hitStop = Math.max(0, S.hitStop - real);
   S.slowmo = Math.max(0, (S.slowmo || 0) - real);
   // câmera lenta: 20% da velocidade e, nos últimos 0,3 s, volta suave ao normal
   const slow = S.slowmo > .3 ? .2 : S.slowmo > 0 ? .2 + .8 * (1 - S.slowmo / .3) : 1;
-  const dt = S.paused ? 0 : real * (S.hitStop > 0 ? .25 : 1) * slow;
-  try { updateHandInput(now); } catch (err) { S.hand = null; if (!handErr) { handErr = true; console.warn(err); } }
-  updatePlayer(dt);
-  if (S.playing && !S.paused) {
-    // durante o tutorial o mundo congela: recalibrar no meio de uma partida não estraga a partida
-    if (S.tutorial) updateTutorial(dt);
-    else { updateShards(dt); updateSpells(dt, now); updateEnemies(dt, now); updateBattle(dt, now); updateMission(dt); updateFamiliar(dt, now); }
-  }
-  updateTerrain(); updateTrees(); updateGrass();
-  updateLife(dt, now); updateExtras(dt, now); updateSpellFx(dt, now); updateBossFx(dt); updateMount(dt, now); updateDungeon(dt, now); updateEvents(dt); if (S.playing && !S.paused) updateBuilds(dt, now); if (S.playing && !S.paused) updateElements(dt); updateDiag(real); voice.heardT -= real; updateTouch(); updateClip(real); updateCoop(real); updateGamepad(real); updateAccess(real); updateCoopNet(real); updateAR(real); updateNpc(real, now);
-  { // música: quanto mais inimigos perto, mais intensa
-    let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
-    updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
-  } updateAmbient(dt, now);
-  updateDestruction(dt); updateFx(dt);
-  updateRegions(dt, now); survivalTick(); updateDayNight(dt); updateWeather(dt); updateWater(dt); dungeonLight(); arAfterLight(); updatePostFx(); grade.uniforms.time.value = now % 1000;
-  updateHand(real, now);
-  rebuildBatches();
-  render();
-  if (photo.want) takePhotoNow(renderer.domElement);
-  if (clip.want) { clip.want = false; recordClip(renderer.domElement); }
-  updateHud(real, now);
+  const dt = S.paused ? 0 : real * (S.hitStop > 0 ? .25 : 1) * slow; lastDt = dt;
+  stepWorld(dt, real, now);
+  sys('luz', () => { dungeonLight(); arAfterLight(); updatePostFx(); grade.uniforms.time.value = now % 1000; });
+  sys('mão 3D', () => updateHand(real, now));
+  sys('lotes', () => rebuildBatches());
+  sys('desenho', () => render());
+  sys('foto', () => { if (photo.want) takePhotoNow(renderer.domElement); if (clip.want) { clip.want = false; recordClip(renderer.domElement); } });
+  sys('interface', () => updateHud(real, now));
   adapt();
+  sys('memória', () => watchMemory(now));
+}
+
+// ===== perda do contexto 3D =====
+// Quando o celular troca de app, a tela desliga ou o driver da placa reinicia, o navegador pode
+// "tirar" o WebGL do jogo. O three.js sabe recriar texturas e shaders quando o contexto volta;
+// o que faltava era: não desenhar nesse meio-tempo, pausar a partida e avisar.
+const gl = { lost: false };
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); gl.lost = true; // preventDefault = "eu quero o contexto de volta"
+  if (S.playing && !S.paused) togglePause();
+  banner('🖥️ A placa de vídeo reiniciou — restaurando os gráficos...', 4);
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  gl.lost = false; rebuildBatches(); warmUp();
+  banner('✅ Gráficos restaurados. Toque em Continuar.', 3);
+});
+
+// ===== vigia de memória =====
+// A cada 20 s olha quantas geometrias/texturas estão na placa de vídeo. Se só sobem ao longo
+// da partida, algo está sendo criado e nunca liberado (vazamento) — fica no diagnóstico.
+export const memWatch = { samples: [], t: 0 };
+function watchMemory(now) {
+  if (now - memWatch.t < 20000) return; memWatch.t = now;
+  const m = renderer.info.memory; memWatch.samples.push({ t: Math.round(now / 1000), geo: m.geometries, tex: m.textures, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null });
+  if (memWatch.samples.length > 90) memWatch.samples.shift();
 }
 
 // ---------- inicialização ----------
 async function boot() {
-  initI18n();
+  initI18n(); $('ver').textContent = VERSION;
   initMenus({ start, quit, survival: playSurvival, dungeon: async () => { await start('free'); enterDungeon(); }, daily: playDaily, mission: playMission, tutorial: async inMatch => {
     audioInit(); await ensureCamera();
     if (inMatch && S.playing) { startTutorial(aborted => banner(aborted ? 'Tutorial interrompido' : 'Calibração salva! A partida continua ✨', 2.5)); return; } // recalibra sem reiniciar a partida
@@ -292,7 +353,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, startEvent, stopEvent, abortMission, makeElite, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

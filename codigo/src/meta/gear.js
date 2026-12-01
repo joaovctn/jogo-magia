@@ -56,7 +56,7 @@ export function shareGear() { try { coopSend({ gear: meta.eq.cloak?.color || '#7
 // queda: 5% por inimigo comum, sempre nos chefes (pelo menos raro)
 export function gearDrop(e) {
   if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon)) return;
-  const boss = e.huge || e.regionBoss;
+  const boss = e.huge || e.regionBoss || e.elite || e.type === 'mimic'; // chefes, elites e mímicos: item garantido (pelo menos raro)
   if (!boss && Math.random() > .05) return;
   if (meta.inv.length >= 24) return;
   const it = rollItem(null, boss ? 1 : 0); meta.inv.push(it); saveMeta();

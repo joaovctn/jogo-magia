@@ -1,6 +1,6 @@
 // Nível do mago e evolução das magias.
 // @imports-begin
-import { mods } from '../state.js';
+import { S, mods } from '../state.js';
 import { meta, saveMeta } from './talents.js';
 import { banner } from '../ui/hud.js';
 import { sound } from '../core/audio.js';
@@ -10,6 +10,7 @@ import { toast } from './achievements.js';
 import { $ } from '../core/util.js';
 import { SPELL } from '../magic/spells.js';
 import { BASIC, UNLOCKS, canUnlock, owned, unlock } from './grimoire.js';
+import { ALTS, canUnlockAlt, chooseAlt, unlockAlt } from '../magic/alts.js';
 // @imports-end
 // Derrotar inimigos dá experiência (XP); cada nível dá 1 ponto de magia.
 // Os pontos compram evoluções: cada magia tem 2 evoluções, e a segunda exige a primeira.
@@ -51,6 +52,12 @@ export function renderEvolutions() {
     const s = SPELL[id], u = UNLOCKS[id], own = owned(id), can = canUnlock(id);
     const tag = own ? (BASIC.includes(id) ? 'básica' : '✅ conquistada') : lvl.level < u.level ? `🔒 nível ${u.level}` : `${u.cost} ponto(s)`;
     return `<button class="${own ? 'own' : ''}" data-u="${id}" ${can ? '' : 'disabled'}><big>${s.icon}</big>${s.name}<small>${tag}</small></button>`;
+  }).join('') + '</div>'
+  // variantes: cada gesto pode lançar a magia original ou uma variante conquistada (estilos de mago)
+  + '<h3>🔀 Variantes (escolha o estilo de cada gesto)</h3><div class="grim">' + Object.entries(ALTS).map(([id, a]) => {
+    const own = lvl.spells.includes(id) || S.mode === 'free', on = meta.lvl.alt[a.slot] === id, base = SPELL[a.slot];
+    const tag = own ? (on ? '✅ em uso — toque p/ voltar a ' + base.icon : 'toque para usar no lugar de ' + base.icon) : lvl.level < a.level ? `🔒 nível ${a.level}` : `${a.pts} ponto(s)`;
+    return `<button class="${on ? 'own' : ''}" data-alt="${id}" ${own || canUnlockAlt(id) ? '' : 'disabled'} title="${a.how}"><big>${a.icon}</big>${a.name}<small>${a.style} · ${tag}</small></button>`;
   }).join('') + '</div><h3>⭐ Evoluções</h3>';
   $('evolist').innerHTML = grim + Object.entries(EVOLUTIONS).map(([sp, list]) => {
     const S2 = SPELL[sp];
@@ -60,5 +67,11 @@ export function renderEvolutions() {
     }).join('') + '</div>';
   }).join('');
   for (const b of $('evolist').querySelectorAll('button[data-s]')) b.onclick = () => { if (buyEvo(b.dataset.s, +b.dataset.i)) renderEvolutions(); };
+  for (const b of $('evolist').querySelectorAll('button[data-alt]')) b.onclick = () => {
+    const id = b.dataset.alt, a = ALTS[id];
+    if (!lvl.spells.includes(id) && S.mode !== 'free') { if (unlockAlt(id)) { sound.perk(); toast(`${a.icon} ${a.name}`, 'Variante conquistada! Já está no gesto de ' + SPELL[a.slot].name); } }
+    else chooseAlt(a.slot, meta.lvl.alt[a.slot] === id ? null : id);
+    renderEvolutions();
+  };
   for (const b of $('evolist').querySelectorAll('button[data-u]')) b.onclick = () => { if (unlock(b.dataset.u)) { sound.perk(); toast(`${SPELL[b.dataset.u].icon} ${SPELL[b.dataset.u].name}`, 'Nova magia conquistada!'); renderEvolutions(); } };
 }

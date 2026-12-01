@@ -2,7 +2,7 @@
 // @imports-begin
 import { tracking } from '../hand/tracking.js';
 import { D, cycleDifficulty } from '../config.js';
-import { RUNES, SPELL, castRoots, dash, rune, style } from '../magic/spells.js';
+import { RUNES, SPELL, castRoots, cd, dash, queued, rune, style } from '../magic/spells.js';
 import { BUFFS, buff } from '../world/extras.js';
 import { requestPhoto } from './photo.js';
 import { renderAchievements } from '../meta/achievements.js';
@@ -28,6 +28,8 @@ import { renderGear } from '../meta/gear.js';
 import { renderQuests } from '../meta/quests.js';
 import { deleteProfile, hasCalib, profileList, profileName, switchProfile } from '../magic/calib.js';
 import { wakeApi } from '../net/rtc.js';
+import { ALTS, altOf } from '../magic/alts.js';
+import { mods } from '../state.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -194,7 +196,7 @@ export function showEnd({ title, text, score, wave, mode, duration, crystals, ca
     const top = topSpell(), m = match, cell = (v, l) => `<div><b>${v}</b><small>${l}</small></div>`;
     const rec = m.prevBest && score != null ? (score > m.prevBest ? `🏆 Novo recorde! (antes: ${m.prevBest})` : `Recorde: ${m.prevBest} · faltaram ${m.prevBest - score}`) : '';
     $('endstats').innerHTML = cell(m.kills, 'inimigos') + cell(Math.round(m.dmg), 'dano causado') + cell(`x${m.maxCombo}`, 'maior combo')
-      + cell(`×${+m.maxStyle.toFixed(2)}`, 'maior estilo') + cell(top ? `${SPELL[top.id]?.icon || ''} ${top.n}` : '—', 'magia favorita') + cell(Math.round(m.hurt), 'dano sofrido')
+      + cell(`×${+m.maxStyle.toFixed(2)}`, 'maior estilo') + cell(top ? `${(SPELL[top.id] || ALTS[top.id])?.icon || ''} ${top.n}` : '—', 'magia favorita') + cell(Math.round(m.hurt), 'dano sofrido')
       + (rec ? `<div class="rec">${rec}</div>` : '');
   }
   $('endsave').classList.toggle('hide', !canSave);
@@ -330,16 +332,20 @@ export function updateHud(dt, now) {
   $('bossbar').classList.toggle('hide', !boss); if (boss) $('bosshp').style.width = Math.max(0, boss.hp / boss.maxHp) * 100 + '%';
   $('combo').textContent = S.combo >= 2 && S.comboT > 0 ? `Combo x${S.combo}` : '';
   { const el = $('style'), on = style.list.length >= 2; el.classList.toggle('on', on);
-    if (on) { el.firstChild.textContent = `ESTILO ×${+style.mult.toFixed(2)}`; el.firstChild.style.transform = `scale(${1 + style.pop * .35})`; el.lastChild.textContent = style.list.slice(-6).map(id => SPELL[id]?.icon || '').join(''); } }
+    if (on) { el.firstChild.textContent = `ESTILO ×${+style.mult.toFixed(2)}`; el.firstChild.style.transform = `scale(${1 + style.pop * .35})`; el.lastChild.textContent = style.list.slice(-6).map(id => (SPELL[id] || ALTS[id])?.icon || '').join(''); } }
   S.comboT = Math.max(0, S.comboT - dt); if (S.comboT <= 0) S.combo = 0;
   const g = S.hand?.gesture, act = { pinch: S.held ? 'grab' : 'slash', fist: 'meteor', bolt: 'storm', horns: 'ice', thumb: 'shield', three: 'blink', shaka: 'roots' }[g];
   for (const s of SPELLS) {
     const el = $('sp-' + s.id); if (!el) continue;
-    el.querySelector('b').style.height = cdFrac(s.id, now) * 100 + '%';
-    el.querySelector('small').textContent = S.ar ? '' : Math.round(costOf(s.id)); // custo de mana em todos os modos
-    el.classList.toggle('off', !S.ar && stats.mp < costOf(s.id));
+    const alt = altOf(s.id), A = alt && ALTS[alt]; // com variante ativa, mostra a recarga e o custo DELA
+    el.querySelector('b').style.height = (A ? clamp(((cd[alt] || 0) - now) / A.cd, 0, 1) : cdFrac(s.id, now)) * 100 + '%';
+    const cost = A ? A.cost * mods.cost : costOf(s.id);
+    el.querySelector('small').textContent = S.ar ? '' : Math.round(cost); // custo de mana em todos os modos
+    el.classList.toggle('off', !S.ar && stats.mp < cost);
     el.classList.toggle('on', !!(act === s.id || forced[s.id]));
     el.classList.toggle('locked', isLocked(s.id));
+    el.classList.toggle('queued', queued.id === s.id); // na fila: sai quando a recarga acabar
+    { const alt = altOf(s.id), want = alt ? ALTS[alt].icon : s.icon; if (el.dataset.ic !== want) { el.dataset.ic = want; el.firstChild.textContent = want; el.title = alt ? ALTS[alt].name : s.name; } } // variante ativa
   }
   perkByHand(dt);
   drawMap(dt);
@@ -385,7 +391,8 @@ function drawOverlay(dt) {
   //   💧 molhado (raio dá choque em cadeia) · ❄️ congelado (fogo faz vapor) · 🔥 queimando · ⚡ eletrizado · 🥶 esfriando
   g2d.save(); g2d.font = '16px system-ui'; g2d.textAlign = 'center';
   for (const e of enemies) {
-    if (!e.alive || e.cloak || distXZ(e.pos, player) > 55) continue;
+    if (!e.alive || e.cloak || distXZ(e.pos, player) > (e.elite ? 90 : 55)) continue;
+    if (e.elite) { const s = toScreen(e.pos.clone().setY(e.pos.y + e.height + 1.5)); if (s.front) { g2d.fillStyle = '#fde047'; g2d.font = 'bold 13px system-ui'; g2d.fillText(e.eliteName, s.x, s.y); g2d.font = '16px system-ui'; } }
     const ic = (e.wet > 0 ? '💧' : '') + (e.frozen > 0 ? '❄️' : e.chill > .3 ? '🥶' : '') + (e.burnT > 0 ? '🔥' : '') + (e.shockT > 0 ? '⚡' : '');
     if (!ic) continue;
     const s = toScreen(e.pos.clone().setY(e.pos.y + e.height + .9)); if (s.front) g2d.fillText(ic, s.x, s.y);

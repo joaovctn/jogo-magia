@@ -7,6 +7,7 @@ import { isGuestBattle } from '../net/coop.js';
 import { recWave } from '../meta/replay.js';
 import { regionType } from '../world/regions.js';
 import { match } from '../meta/matchstats.js';
+import { rollTheme, themeType } from './director.js';
 // @imports-end
 import { Q } from '../config.js';
 import { S, stats, mods } from '../state.js';
@@ -47,15 +48,17 @@ function nextWave() {
   battle.hurt0 = match.hurt;
   battle.wave++; battle.breakT = 0; recWave(battle.wave); statMax('waves', battle.wave); track('wave_reached', S.daily ? 'daily' : 'battle', battle.wave);
   const bossWave = battle.wave % 5 === 0;
-  battle.toSpawn = Math.round((bossWave ? 4 + battle.wave : 3 + battle.wave * 2) * dailyFx.horde);
+  const theme = bossWave ? null : rollTheme(battle.wave);
+  battle.toSpawn = Math.round((bossWave ? 4 + battle.wave : 3 + battle.wave * 2) * dailyFx.horde * (theme?.count || 1));
   if (bossWave) {
     const type = battle.wave % 15 === 0 ? 'lich' : battle.wave % 10 === 0 ? 'dragon' : 'boss';
     battle.boss = spawnEnemy(type); banner({ lich: 'O Lich se ergue dos mortos!', dragon: 'Um dragão surge no céu!', boss: 'O Colosso despertou!' }[type], 3.5); sound.roar();
   }
-  else banner(`Onda ${battle.wave}`);
+  else banner(theme ? `Onda ${battle.wave} · ${theme.name}` : `Onda ${battle.wave}`, theme ? 3 : 2);
 }
 function pickType() {
   const w = battle.wave, r = Math.random();
+  const th = themeType(); if (th) return th; // onda temática
   const reg = regionType(); if (reg && (w >= 2 || reg !== 'golem')) return reg; // lutando dentro de uma região: inimigos dela
   if (w >= 3 && r < .08 + w * .015) return 'golem';
   if (w >= 4 && r < .14) return 'necro';
@@ -72,8 +75,8 @@ export function updateBattle(dt, now) {
   const alive = enemies.filter(e => e.alive).length;
   if (battle.toSpawn > 0 && alive < Q.enemies && (battle.spawnT -= dt) <= 0) {
     // chegam em grupos de 2 ou 3, como um esquadrão
-    const n = Math.min(battle.toSpawn, Math.random() < .5 ? 2 : 3), first = spawnEnemy(pickType());
-    for (let i = 1; i < n && first; i++) spawnEnemy(pickType(), first.pos.clone().add({ x: rand(-6, 6), y: 0, z: rand(-6, 6) }));
+    const type0 = pickType(), n = Math.min(battle.toSpawn, type0 === 'bat' ? 5 : Math.random() < .5 ? 2 : 3), first = spawnEnemy(type0); // morcego vem em bando de 5
+    for (let i = 1; i < n && first; i++) spawnEnemy(type0 === 'bat' ? 'bat' : pickType(), first.pos.clone().add({ x: rand(-6, 6), y: 0, z: rand(-6, 6) }));
     battle.toSpawn -= n; battle.spawnT = Math.max(1.2, 4 - battle.wave * .2);
   }
   if (battle.boss && !battle.boss.alive) battle.boss = null;

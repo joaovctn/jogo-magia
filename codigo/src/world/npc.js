@@ -10,6 +10,7 @@ import { MISSIONS, mission } from '../meta/missions.js';
 import { meta } from '../meta/talents.js';
 import { settings } from '../core/settings.js';
 import { lang } from '../ui/i18n.js';
+import { villageRequests } from '../meta/quests.js';
 // @imports-end
 const LORE = [
   'Há mil anos, o Reino Arcano era protegido pela Pedra das Marés. Quando ela rachou, a magia vazou para o mundo.',
@@ -22,7 +23,12 @@ const BRIEF = {
   3: 'A torre central do castelo do norte virou um ninho de arqueiros e golens. Derrube-a.',
   4: 'O dragão voa alto demais para as suas magias. Use a nevasca: com as asas congeladas, ele cai.',
   5: 'O Lich se esconde atrás de três filactérias. Quando ele ficar imune, quebre os cristais que giram em volta dele.',
-  6: 'Os tentáculos do Kraken protegem a cabeça. Corte-os com a pinça e ele terá de subir. E fique longe do redemoinho!'
+  6: 'Os tentáculos do Kraken protegem a cabeça. Corte-os com a pinça e ele terá de subir. E fique longe do redemoinho!',
+  7: 'Nos Picos Gelados há um altar antigo. Proteja-o por dois minutos e meio, ou a montanha desperta.',
+  8: 'Quatro portais rasgaram o Pântano Sombrio. Cada um solta criaturas sem parar. Feche todos.',
+  9: 'Um ladrão levou meu livro de runas para a Floresta Antiga. Ele foge, não luta. Alcance-o!',
+  10: 'A curandeira precisa chegar à vila do noroeste. Ela só anda com você por perto.',
+  11: 'Os três guardiões das regiões vêm juntos à vila. É a batalha final.'
 };
 export const npc = { g: null, pos: { x: 6, z: 14 }, near: false, greeted: false };
 function build() {
@@ -57,6 +63,7 @@ function menu() {
   say('O que você quer saber, jovem mago?', [
     ['📜 Conte a história', () => say(LORE)],
     nm ? [`${nm.icon} Próxima missão`, () => say([BRIEF[nm.id], 'Quando estiver pronto, escolha "História" no menu.'])] : ['🏆 Missões', () => say('Você completou todas as missões. O reino canta o seu nome!')],
+    ['🪧 Pedidos da vila', () => say([...villageRequests().map(m => `${m.who} pede: ${m.text}.${m.claimed ? ' (já resolvido!)' : ''}`), 'Os pedidos mudam todo dia. Resgate a recompensa em "Missões".'])],
     ['✨ Me dê uma dica', () => say(TIPS[Math.floor(Math.random() * TIPS.length)])],
     ['👋 Até logo', close]
   ]);

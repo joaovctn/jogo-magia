@@ -122,6 +122,7 @@ export function updatePlayer(dt) {
   if (player.rooted > 0) { player.rooted -= dt; f = s = 0; } // preso pelas raízes do duelo
   const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
   speed *= 1 - weather.k.snow * .2; // andar na neve cansa
+  if (player.slowT > 0) { player.slowT -= dt; speed *= .6; } // golpe do elemental de gelo
   const { yaw } = player, ox = player.x, oz = player.z;
   // empurrões (pancada do golem, chefão) decaem com o tempo
   player.x += ((-Math.sin(yaw) * f + Math.cos(yaw) * s) * speed) * dt;

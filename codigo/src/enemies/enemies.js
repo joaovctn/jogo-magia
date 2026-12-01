@@ -12,7 +12,7 @@ import { weather } from '../core/weather.js';
 import { XP, addXp } from '../meta/progress.js';
 import { puppetHit, puppetTick, remoteTarget } from '../net/coop.js';
 import { recKill } from '../meta/replay.js';
-import { shockRing } from '../fx/spellfx.js';
+import { implode, shockRing } from '../fx/spellfx.js';
 import { style } from '../magic/spells.js';
 import { banner } from '../ui/hud.js';
 import { match } from '../meta/matchstats.js';
@@ -20,6 +20,9 @@ import { animateRig, ball, capsule, humanoid, lathe, skinRig } from './rig.js';
 import { day } from '../core/daynight.js';
 import { regionKill } from '../world/regions.js';
 import { gearDrop } from '../meta/gear.js';
+import { ddaDmg, ddaHp } from './director.js';
+import { earn, meta, saveMeta } from '../meta/talents.js';
+import { decoy } from '../magic/alts.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -47,15 +50,38 @@ import { battle, tokens } from './battle.js';
 import { popNumber } from '../ui/hud.js';
 
 export const enemies = [], orbs = [], shots = [], corpses = [];
+// Libera o que é EXCLUSIVO deste inimigo na placa de vídeo. Desde a malha única com ossos (v15)
+// cada inimigo tem uma geometria própria + uma "textura de ossos" (onde a placa lê a posição de
+// cada articulação). Sem dispose(), elas ficavam na memória da placa para sempre: vazamento.
+// Geometrias compartilhadas (cache do rig) NÃO são liberadas — apagariam os outros inimigos.
+// Contagem de referências: cada geometria sabe quantos inimigos vivos a usam; ao chegar a zero,
+// é liberada. Isso pega também as formas criadas na hora (gosma, golem, espectro, chefes), que
+// antes nunca eram liberadas. É seguro: no three.js, dispose() só tira da placa de vídeo — se a
+// mesma geometria for usada de novo, ela é reenviada sozinha (custa um envio, não quebra nada).
+const geoRefs = new Map();
+export function trackGeometries(g) { g.traverse(o => { if (o.geometry) geoRefs.set(o.geometry, (geoRefs.get(o.geometry) || 0) + 1); }); }
+export function disposeEnemy(e) {
+  e.mats?.forEach(m => m.dispose());
+  e.g?.traverse(o => {
+    if (o.isSkinnedMesh) o.skeleton.dispose(); // textura dos ossos
+    const n = geoRefs.get(o.geometry);
+    if (n === undefined) { if (o.geometry?.userData.baked) o.geometry.dispose(); return; }
+    if (n <= 1) { geoRefs.delete(o.geometry); o.geometry.dispose(); } else geoRefs.set(o.geometry, n - 1);
+  });
+}
 // alvo de missão (ex.: a carroça): inimigos perto dele preferem atacá-lo
 export const objective = { target: null, priority: false };
 function chooseTarget(e) {
   if (remoteTarget.alive && distXZ(e.pos, remoteTarget) < distXZ(e.pos, player)) return remoteTarget; // cooperativo: ataca o amigo se ele estiver mais perto
+  if (decoy.alive && e.role !== 'boss' && e.role !== 'dragon' && distXZ(e.pos, decoy) < 30) return decoy; // clone ilusório atrai
   const o = objective.target;
   if (o && o.alive && e.role !== 'boss' && e.role !== 'dragon') { const dO = distXZ(e.pos, o), dP = distXZ(e.pos, player); if (objective.priority || dO < dP * 1.3) return o; }
   return player;
 }
-function hitTarget(e, dmg) { const t = e.tg || player; if (t === player) damagePlayer(dmg, e); else t.hit(dmg, e); }
+function hitTarget(e, dmg) {
+  if (e.blindT > 0 && Math.random() < .7) { popNumber(e.pos.clone().add(V(0, e.height + .4, 0)), 'errou', '#cbd5e1'); return; } // cego na névoa
+  const t = e.tg || player; if (t === player) { damagePlayer(dmg, e); if (e.type === 'eice') player.slowT = 2; if (e.elite === 'vampira') e.hp = Math.min(e.maxHp, e.hp + dmg * .3); } else t.hit(dmg, e);
+}
 export const sphereG = new THREE.SphereGeometry(1, 20, 14);
 // pedra arredondada do golem: esfera bem subdividida + "ruído" suave nos vértices + normais recalculadas.
 // O ruído é de baixa frequência (ondas largas), então a pedra fica irregular mas sem quinas de triângulo.
@@ -105,6 +131,18 @@ const TYPES = {
   // gosma: ao morrer se divide em duas menores → magia de área compensa
   slime: { hp: 3, speed: 3, dmg: 8, reach: 1.7, cd: 1, points: 15, role: 'melee', dodge: 0, height: 1.6, radius: .85 },
   slimelet: { hp: 1, speed: 4.6, dmg: 5, reach: 1.3, cd: .9, points: 5, role: 'melee', dodge: 0, height: .9, radius: .45 },
+  // morcego: frágil e rápido, sempre em bando, dá rasantes — raio em cadeia e onda limpam o céu
+  bat: { hp: .6, speed: 10, dmg: 4, reach: 1.5, cd: .8, points: 6, role: 'melee', dodge: 0, height: .5, radius: .35, fly: true },
+  // mímico: baú que morde (aparece quando você abre um baú). Deixa item garantido
+  mimic: { hp: 8, speed: 6, dmg: 16, reach: 2, cd: 1.3, points: 50, role: 'melee', dodge: 0, height: 1.1, radius: .8 },
+  // cavaleiro espectral: intocável, EXCETO por 1,6 s logo depois de golpear. Luta de ritmo
+  specter: { hp: 5, speed: 4, dmg: 14, reach: 2.2, cd: 1.6, points: 45, role: 'melee', dodge: .5, height: 2.3, radius: .55, ghost: true },
+  // elementais: imunes ao próprio elemento, dano dobrado do oposto (fogo↔gelo, raio↔terra)
+  efire: { hp: 4, speed: 3.5, dmg: 10, reach: 26, cd: 2.4, points: 35, role: 'ranged', dodge: .4, height: 2.2, radius: .5, element: 'fire' },
+  eice: { hp: 6, speed: 3.2, dmg: 12, reach: 2, cd: 1.5, points: 35, role: 'melee', dodge: .2, height: 2.3, radius: .6, element: 'ice' },
+  estorm: { hp: 4, speed: 4.5, dmg: 9, reach: 28, cd: 1.8, points: 35, role: 'ranged', dodge: .6, height: 2.2, radius: .5, element: 'bolt' },
+  // portal: não anda nem ataca; solta 2 inimigos a cada 8 s até ser destruído (missão do pântano)
+  portal: { hp: 14, speed: 0, dmg: 0, reach: 0, cd: 99, points: 30, role: 'portal', dodge: 0, height: 3.6, radius: 1.6 },
   boss: { hp: 140, speed: 2.4, dmg: 30, reach: 5.5, cd: 2.4, points: 500, role: 'boss', dodge: 0, height: 11, radius: 3.4, huge: true },
   dragon: { hp: 320, speed: 16, dmg: 20, reach: 7, cd: 3, points: 1000, role: 'dragon', dodge: 0, height: 5, radius: 5, huge: true }
 };
@@ -189,7 +227,40 @@ function model(type) {
     const tail = part(capsule(.035, .35), red, .06, .5, -.14, R.torso); tail.rotation.x = .6;
     for (const hnd of R.hands) part(new THREE.ConeGeometry(.025, .45, 8), M.steel, 0, 0, .24, hnd).rotation.x = Math.PI / 2;
     R.crouch = .25; // anda agachado
-  } else if (type === 'dragon') { return dragonModel(own); } else if (BOSS_TYPES[type]) { const b = bossModel(type, own); mats.push(...b.mats); return { ...b, mats }; } else if (type !== 'warden' && type !== 'slime' && type !== 'slimelet') { // espectro
+  } else if (type === 'specter') { // armadura fantasma: o mesmo cavaleiro, translúcido e azulado
+    const k = model('knight'); g.add(k.g); legs = k.legs; arms = k.arms; g.userData.rig = k.rig;
+    for (const m of k.mats) { m.transparent = true; m.opacity = .3; m.depthWrite = false; m.color?.lerp(new THREE.Color('#9ec5ff'), .7); m.emissive?.set('#3355aa'); }
+    mats.push(...k.mats);
+  } else if (type === 'efire' || type === 'eice' || type === 'estorm') { // elemental: corpo de energia no esqueleto articulado
+    const C = { efire: ['#ff7a1a', new THREE.Color(2.4, .7, .1)], eice: ['#bfe9ff', new THREE.Color(.5, 1.3, 2.2)], estorm: ['#a78bfa', new THREE.Color(1.2, .9, 3)] }[type];
+    const body = own(std({ color: C[0], emissive: C[1], emissiveIntensity: .9, roughness: type === 'eice' ? .05 : .4, metalness: type === 'eice' ? .2 : 0, transparent: type !== 'eice', opacity: .9 }));
+    R = rig({ mats: { torso: body, arm: body, leg: body, boot: body, head: body, hand: body }, bulk: type === 'eice' ? 1.2 : .95 });
+    for (const x of [-1, 1]) part(ball(.035), M.eye, x * .06, .02, .14, R.head);
+    if (type === 'eice') for (let i = 0; i < 5; i++) { const c = part(new THREE.ConeGeometry(.06, .4, 6), body, (i - 2) * .09, .7, -.12, R.torso); c.rotation.x = -.4; } // espinhos de gelo nas costas
+    if (type === 'efire') part(new THREE.ConeGeometry(.12, .4, 12), body, 0, .25, 0, R.head); // chama no lugar do cabelo
+  } else if (type === 'mimic') { // baú com dentes: a tampa é a mandíbula
+    const wood = own(M.wood), gold = own(M.gold);
+    part(new THREE.BoxGeometry(1.3, .7, .9), wood, 0, .35, 0); part(new THREE.BoxGeometry(1.34, .08, .94), gold, 0, .7, 0);
+    const lid = new THREE.Group(); lid.position.set(0, .72, -.45); g.add(lid); g.userData.lid = lid;
+    part(new THREE.BoxGeometry(1.3, .35, .9), wood, 0, .17, .45, lid); part(new THREE.BoxGeometry(1.34, .06, .94), gold, 0, .02, .45, lid);
+    for (let i = 0; i < 7; i++) { part(new THREE.ConeGeometry(.06, .2, 6), M.bone, -.54 + i * .18, .62, .38).rotation.x = Math.PI; part(new THREE.ConeGeometry(.06, .2, 6), M.bone, -.54 + i * .18, -.06, .83, lid); }
+    part(new THREE.SphereGeometry(.22, 14, 10), own(std({ color: '#b91c1c', roughness: .4 })), 0, .55, .1).scale.set(1.6, .4, 1.4); // língua
+    for (const x of [-1, 1]) part(ball(.07), M.eye, x * .3, .25, .85, lid);
+    legs = []; arms = [];
+  } else if (type === 'bat') { // morcego: corpo pequeno + duas asas que batem
+    const skin = own(std({ color: '#2a2233', roughness: .7, side: THREE.DoubleSide })); // asa é uma folha fina: precisa dos dois lados
+    part(new THREE.SphereGeometry(.22, 14, 10), skin, 0, 0, 0).scale.set(1, .9, 1.3);
+    part(new THREE.SphereGeometry(.14, 12, 8), skin, 0, .08, .25);
+    for (const x of [-1, 1]) part(ball(.03), M.eye, x * .06, .12, .37);
+    const wings = [-1, 1].map(x => { const w = new THREE.Group(); w.position.set(x * .15, .05, 0); g.add(w); part(wingGeo, skin, 0, 0, 0, w).scale.set(x * .055, .055, .055); return w; });
+    g.userData.wings = wings; legs = []; arms = [];
+  } else if (type === 'portal') { // anel de pedra com um redemoinho roxo no meio
+    const stone = own(M.stone), swirl = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, .5, 3), transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    part(new THREE.TorusGeometry(1.5, .25, 12, 32), stone, 0, 1.9, 0);
+    const disc = part(new THREE.CircleGeometry(1.35, 32), swirl, 0, 1.9, 0); g.userData.disc = disc;
+    for (const x of [-1, 1]) part(new THREE.BoxGeometry(.5, .6, .8), stone, x * 1.3, .3, 0);
+    legs = []; arms = [];
+  } else if (type === 'dragon') { return dragonModel(own); } else if (BOSS_TYPES[type]) { const b = bossModel(type, own); mats.push(...b.mats); return { ...b, mats }; } else if (!['warden', 'slime', 'slimelet', 'specter', 'efire', 'eice', 'estorm', 'mimic', 'bat', 'portal'].includes(type)) { // espectro
     const cloak = own(M.cloak);
     part(lathe('wraith', [[.02, 1.32], [.3, 1.2], [.38, .9], [.5, .4], [.68, -.1], [.72, -.85], [.55, -.95]], 28), cloak, 0, 0, 0);
     part(ball(.32), cloak, 0, 1.12, 0).scale.set(1, 1.1, 1);
@@ -211,7 +282,28 @@ function model(type) {
   return { g, legs, arms, mats, rig: g.userData.rig || null };
 }
 
-export const hitKind = { k: '' }; // qual magia está batendo agora ('bolt' quebra a bolha do guardião)
+export const hitKind = { k: '' };
+// ELITE: de vez em quando um inimigo comum nasce maior, com aura dourada e um poder extra.
+// Não vale mais pontos (o placar é conferido pelo servidor), mas deixa cristais e item garantido.
+const AFFIX = { rapida: 'Rápida', vampira: 'Vampira', explosiva: 'Explosiva', blindada: 'Blindada' };
+export function makeElite(e) {
+  const keys = Object.keys(AFFIX), a = keys[Math.floor(Math.random() * keys.length)];
+  e.elite = a; e.eliteName = '★ Elite ' + AFFIX[a];
+  e.g.scale.multiplyScalar(1.3); e.height *= 1.3; e.radius *= 1.3; e.reach *= 1.15;
+  e.hpMul = 2.5; e.dmg *= 1.3;
+  for (const m of e.mats) m.emissive?.lerp(new THREE.Color('#a86f00'), .4);
+  if (a === 'rapida') e.speed *= 1.45;
+  if (a === 'blindada') { // bolha como a do guardião: só o raio estoura
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 2, .5), wireframe: true, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    b.position.y = 1.1; e.g.add(b); e.g.userData.bubble = b; e.ward = 1;
+  }
+}
+// elite explosiva: ao cair, avisa no chão e explode 0,9 s depois
+function eliteBlast(e) {
+  const p = e.pos.clone(); shockRing(V(p.x, groundY(p.x, p.z), p.z), [5, 2, .4], 5, .6, .9, .2);
+  setTimeout(() => { if (!S.playing) return; dust(p, 12, 3, 4); sparks(p.clone().add(V(0, 1, 0)), 20, [5, 2.5, .6], 10); sound.boom(p); S.shake = Math.max(S.shake, .8);
+    if (Math.hypot(player.x - p.x, player.z - p.z) < 5.5) damagePlayer(14, { pos: p }); }, 900);
+} // qual magia está batendo agora ('bolt' quebra a bolha do guardião)
 export function spawnEnemy(type, at) {
   for (let tries = 0; tries < 25; tries++) {
     const a = rand(0, 7), d = type === 'boss' ? 90 : rand(110, 170);
@@ -225,9 +317,10 @@ export function spawnEnemy(type, at) {
     if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
     const nightK = S.survival ? 1 + day.night * .6 : 1; // sobrevivência: a noite fortalece
-    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * nightK * 10) / 10; e.speed *= dailyFx.speed; e.dmg *= nightK;
+    if (battle.on && battle.wave >= 4 && !e.huge && !BOSS_TYPES[type] && !['bat', 'slimelet', 'tentacle', 'boss', 'dragon'].includes(type) && Math.random() < .07) makeElite(e);
+    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * nightK * ddaHp() * (e.hpMul || 1) * 10) / 10; e.speed *= dailyFx.speed; e.dmg *= nightK * ddaDmg(); // ddaHp/ddaDmg: dificuldade adaptativa (director.js)
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
-    scene.add(e.g); enemies.push(e);
+    scene.add(e.g); trackGeometries(e.g); enemies.push(e); if (e.role === "portal") e.home = e.pos.clone();
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
     return e;
   }
@@ -245,6 +338,15 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (e.ward > 0) {
     if (hitKind.k === 'bolt') { e.ward = 0; e.g.userData.bubble.visible = false; sparks(e.pos.clone().add(V(0, 1.2, 0)), 30, [1, 3, 8], 9); shockRing(e.pos, [1, 3, 7], 1, 6, .4, .5); popNumber(e.pos.clone().add(V(0, e.height + .6, 0)), 'BOLHA QUEBRADA', '#7dd3fc'); sound.freeze(e.pos); }
     else { dmg *= .1; if (Math.random() < .3) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'use o RAIO ⚡', '#7dd3fc'); sparks(e.pos.clone().add(V(0, 1.2, 0)), 5, [1, 2.5, 6], 4); }
+  }
+  if (e.ghost && !(e.vulnT > 0)) { // espectral: só leva dano logo depois de golpear
+    if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'intocável — espere o golpe dele', '#9ec5ff');
+    return;
+  }
+  if (e.element) { // elemental: imune ao próprio elemento, fraco ao oposto
+    const weak = { fire: 'ice', ice: 'fire', bolt: 'earth' }[e.element];
+    if (hitKind.k === e.element) { if (Math.random() < .4) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#94a3b8'); return; }
+    if (hitKind.k === weak) { dmg *= 2; popNumber(e.pos.clone().add(V(0, e.height + .8, 0)), 'FRAQUEZA!', '#fde047'); }
   }
   if (e.frozen > 0) dmg *= 2; // congelado quebra fácil
   if (e.exposed > 0) dmg *= 2; // chefe com núcleo exposto
@@ -266,6 +368,8 @@ export function killEnemy(e, from, force, silentBody = false) {
   tokens.delete(e);
   if (!e.huge && !e.fly && e.type !== 'skeleton') { graves.push({ x: e.pos.x, z: e.pos.z, t: performance.now() }); if (graves.length > 20) graves.shift(); }
   sound.die(e.pos); regionKill(e); villageKill(e); gearDrop(e); stat('kill_' + e.type, 1);
+  if (e.elite) { meta.crystals += 5; saveMeta(); stat('elites', 1); popNumber(e.pos.clone().add(V(0, e.height + 1, 0)), '+5 💎', '#fde047'); if (e.elite === 'explosiva') eliteBlast(e); }
+  if (e.type === 'mimic') { const got = earn(0, 8); popNumber(e.pos.clone().add(V(0, 2, 0)), `+${got} 💎`, '#fde047'); }
   if (e.type === 'slime' && !e.puppet) for (const s of [-1, 1]) { const c = spawnEnemy('slimelet', { x: e.pos.x + s * 1.2, z: e.pos.z + rv(1) }); if (c) { c.knock.set(s * 6, 5, 0); c.cdT = 1; } }
   if (e.type === 'boss') { S.hitStop = .6; S.screenFlash = .8; for (let i = 0; i < 6; i++) dropOrb(e.pos.clone().add(V(rv(4), 2, rv(4))), i % 2 ? 'hp' : 'mp'); }
   else if (Math.random() < .55) dropOrb(e.pos.clone().add(V(0, 1, 0)), Math.random() < .3 ? 'hp' : 'mp');
@@ -302,17 +406,19 @@ export function dropOrb(p, kind) {
 
 // ---------- projéteis inimigos ----------
 const arrowGeo = boxGeo(.05, .05, 1.1, 1), fireGeo = new THREE.IcosahedronGeometry(.45, 1);
+const sparkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 2.5, 8) });
 const fireMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.4, .3) });
 function shoot(e, kind) {
   const from = e.mouth ? e.mouth.getWorldPosition(V()) : e.pos.clone().add(V(0, e.type === 'boss' ? 8 : 1.5, 0));
-  const speed = kind === 'arrow' ? 42 : kind === 'rock' ? 26 : 17;
+  const speed = kind === 'arrow' ? 42 : kind === 'rock' ? 26 : kind === 'spark' ? 32 : 17;
   // mira com previsão: calcula onde o jogador vai estar quando o tiro chegar
   const tg = e.tg || player, isP = tg === player, to = isP ? V(player.x, camera.position.y - .5, player.z) : V(tg.x, (tg.y || 0) + 1.2, tg.z), t = from.distanceTo(to) / speed;
   if (kind !== 'fire' && isP) { to.x += player.vx * t * .8; to.z += player.vz * t * .8; }
   if (weather.k.fog > .3) to.add(V(rv(1), rv(.5), rv(1)).multiplyScalar(weather.k.fog * 7)); // na neblina erram mais
   const vel = to.sub(from).normalize().multiplyScalar(speed);
-  if (kind !== 'fire') vel.y += 9.8 * t * .5 * (kind === 'rock' ? 1.6 : .35); // compensa a gravidade
-  const mesh = new THREE.Mesh(kind === 'arrow' ? arrowGeo : kind === 'rock' ? rockGeo : fireGeo, kind === 'arrow' ? M.wood : kind === 'rock' ? M.golem : fireMat);
+  if (kind !== 'fire' && kind !== 'spark') vel.y += 9.8 * t * .5 * (kind === 'rock' ? 1.6 : .35); // compensa a gravidade
+  const mesh = new THREE.Mesh(kind === 'arrow' ? arrowGeo : kind === 'rock' ? rockGeo : fireGeo, kind === 'arrow' ? M.wood : kind === 'rock' ? M.golem : kind === 'spark' ? sparkMat : fireMat);
+  if (kind === 'spark') mesh.scale.setScalar(.6);
   if (kind === 'rock') mesh.scale.setScalar(1.4);
   mesh.position.copy(from); scene.add(mesh);
   shots.push({ mesh, vel, kind, dmg: e.dmg, src: e, friendly: false, life: 6 });
@@ -325,7 +431,8 @@ function updateShots(dt) {
       const want = V(player.x, camera.position.y - .5, player.z).sub(s.mesh.position).normalize().multiplyScalar(s.vel.length());
       s.vel.lerp(want, dt * .8);
       if (s.kind === 'soul') glow.add(s.mesh.position.x, s.mesh.position.y, s.mesh.position.z, rv(.5), rv(.5), rv(.5), .5, .4, .1, [1.5, 3, 6], [.3, .6, 1.2], 1, 0, 0); else fire(s.mesh.position, 1, .2, .5, 1.2, .4);
-    } else s.vel.y -= (s.kind === 'rock' ? 9.8 * 1.6 : 9.8 * .35) * dt;
+    } else if (s.kind === 'spark') { if (Math.random() < .6) glow.add(s.mesh.position.x, s.mesh.position.y, s.mesh.position.z, rv(2), rv(2), rv(2), .25, .4, .05, [2, 2, 6], [.4, .3, 1.5], 1, 0, 0); }
+    else s.vel.y -= (s.kind === 'rock' ? 9.8 * 1.6 : 9.8 * .35) * dt;
     if (s.kind === 'arrow') { s.vel.x += weather.wind.x * .35 * dt; s.vel.z += weather.wind.z * .35 * dt; } // o vento desvia flechas
     s.mesh.position.addScaledVector(s.vel, dt);
     if (s.kind === 'arrow') s.mesh.lookAt(s.mesh.position.clone().add(s.vel));
@@ -353,6 +460,16 @@ function updateShots(dt) {
 
 // ---------- decisão (roda ~8x por segundo para cada inimigo) ----------
 function think(e) {
+  if (e.role === 'portal') { // portal: fica parado e abre passagem para mais inimigos
+    e.state = 'portal'; e.goal.copy(e.pos);
+    if (e.special <= 0 && enemies.filter(o => o.alive).length < 14) { e.special = 8; for (let i = 0; i < 2; i++) spawnEnemy((e.minions || ['slime', 'skeleton'])[i % 2], { x: e.pos.x + rv(4), z: e.pos.z + rv(4) }); implode(e.pos.clone().add(V(0, 1.8, 0)), [2, .8, 4], 20, 3); }
+    return;
+  }
+  if (e.quarry) { // alvo de caçada: foge de você e vai para a saída da floresta
+    const dx = e.pos.x - player.x, dz = e.pos.z - player.z, d = Math.hypot(dx, dz) || 1, ex = e.exit.x - e.pos.x, ez = e.exit.z - e.pos.z, de = Math.hypot(ex, ez) || 1;
+    const k = d < 22 ? .75 : .25; // perto de você: foge mais do que avança
+    e.goal.set(e.pos.x + (dx / d * k + ex / de * (1 - k)) * 20, 0, e.pos.z + (dz / d * k + ez / de * (1 - k)) * 20); e.state = 'flee'; tokens.delete(e); return;
+  }
   if (e.blind > 0 && !e.huge) { e.state = 'approach'; e.goal.set(e.pos.x + rv(8), 0, e.pos.z + rv(8)); return; } // cego pelo vapor
   const tg = e.tg = chooseTarget(e);
   const dx = tg.x - e.pos.x, dz = tg.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
@@ -435,6 +552,11 @@ export function updateEnemies(dt, now) {
     e.flash = Math.max(0, e.flash - dt * 4); e.cdT -= dt; e.special -= dt;
     if (e.ward) { const b = e.g.userData.bubble; b.rotation.y += dt * .8; b.rotation.x += dt * .3; b.material.opacity = .4 + Math.sin(now / 200) * .15; }
     if (e.g.userData.body) { const k = 1 + Math.sin(now / 150 + e.phase) * .08; e.g.userData.body.scale.set(k, .8 / k, k); } // gosma pulsando
+    if (e.g.userData.wings) { const f = Math.sin(now / 45 + e.phase) * .9; e.g.userData.wings[0].rotation.z = f; e.g.userData.wings[1].rotation.z = -f; } // asas do morcego
+    if (e.g.userData.lid) e.g.userData.lid.rotation.x = -(.15 + Math.abs(Math.sin(now / (e.swing > 0 ? 70 : 220) + e.phase)) * (e.swing > 0 ? 1.1 : .35)); // mímico mastigando
+    if (e.ghost) { e.vulnT = Math.max(0, (e.vulnT || 0) - dt); const o = e.vulnT > 0 ? .95 : .28 + Math.sin(now / 200) * .05; for (const m of e.mats) m.opacity = o; }
+    if (e.element && Math.random() < .35) { const c = { fire: [4, 1.3, .2], ice: [1.5, 2.6, 4], bolt: [2.4, 2, 6] }[e.element]; glow.add(e.pos.x + rv(.4), e.pos.y + rand(.6, 2), e.pos.z + rv(.4), rv(.6), rand(.5, 2), rv(.6), rand(.3, .6), .3, .05, c, c.map(v => v * .2), 1, 0, 0); }
+    if (e.elite && Math.random() < .5) { const a = Math.random() * 6.28; glow.add(e.pos.x + Math.cos(a) * e.radius * 1.6, e.pos.y + .2, e.pos.z + Math.sin(a) * e.radius * 1.6, 0, rand(1, 3), 0, .7, .35, .05, [4, 3, .8], [1, .6, .1], 1, 0, 0); } // aura dourada
     for (const m of e.mats) m.emissive?.setRGB(e.flash * 3 + (e.frozen > 0 ? .2 : 0), e.flash * .3 + (e.frozen > 0 ? .5 : 0), e.flash * .2 + (e.frozen > 0 ? .8 : 0));
     if (e.held) continue; // na telecinese: quem manda é o jogador
     if (e.puppet) { puppetTick(e, dt); continue; } // cooperativo: inimigo do servidor
@@ -446,7 +568,8 @@ export function updateEnemies(dt, now) {
       if (Math.random() < .4) dust(e.pos, 1, .8, 1.5);
       continue;
     }
-    if (e.type === 'assassin') assassinTick(e, dt);
+    if (e.type === 'assassin' && !e.quarry) assassinTick(e, dt);
+    if (e.role === 'portal') { e.knock.set(0, 0, 0); e.pos.x = e.home.x; e.pos.z = e.home.z; e.g.userData.disc && (e.g.userData.disc.rotation.z += dt * 2); } // portal não sai do lugar
     if (e.air) { // arremessado ou no tornado
       e.vel.y -= 20 * dt; e.pos.addScaledVector(e.vel, dt); e.g.rotation.x += dt * 4;
       if (e.pos.y <= gy) {
@@ -462,7 +585,7 @@ export function updateEnemies(dt, now) {
     if ((e.think -= dt) <= 0) { e.think = .12 + rand(0, .04); think(e); }
     e.stun -= dt; e.knock.multiplyScalar(Math.pow(.04, dt));
     const tg = e.tg || player, dx = tg.x - e.pos.x, dz = tg.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
-    let speed = e.stun > 0 ? 0 : e.speed * (1 - Math.min(.7, (e.chill || 0) * .7)) * (e.enraged ? 1.35 : 1) * (1 - weather.k.snow * .25); // neve atrasa todo mundo
+    let speed = e.stun > 0 ? 0 : e.speed * (1 - Math.min(.7, (e.chill || 0) * .7)) * (e.enraged ? 1.35 : 1) * (1 - weather.k.snow * .25) * ((e.blindT -= dt) > 0 ? .6 : 1); // neve atrasa todo mundo; névoa cegante também
     if (e.state === 'dodge') speed *= 1.5; else if (e.state === 'flee') speed *= 1.2; else if (e.state === 'circle') speed *= .7;
     let want;
     if (e.state === 'charge') { // golem: investida em linha reta
@@ -500,13 +623,13 @@ export function updateEnemies(dt, now) {
       e.arms[1] && (e.arms[1].rotation.x = -Math.sin(t * Math.PI) * 2);
       if (e.type === 'boss' && e.arms[0]) e.arms[0].rotation.x = -Math.sin(t * Math.PI) * 2;
       if (!e.hit && t > .55) {
-        e.hit = true;
+        e.hit = true; if (e.ghost) e.vulnT = 1.6; // abriu a guarda
         if (e.type === 'boss') { bossSlam(e); }
         else if (d < e.reach + .8) hitTarget(e, e.dmg);
       }
     } else if (e.cdT <= 0 && e.stun <= 0) {
       if ((e.state === 'attack' || e.role === 'boss') && d < e.reach) { e.struck = true; e.cdT = e.cd; e.swingT = e.type === 'boss' ? 1.1 : .55; e.swing = e.swingT; e.hit = false; if (!e.huge) shockRing(V(e.pos.x, groundY(e.pos.x, e.pos.z), e.pos.z), [3, .3, .2], e.reach + 1.5, .6, e.swingT * .8, .2); e.flash = Math.max(e.flash, .6); if (e.type === 'boss') e.slamAt = V(player.x, 0, player.z); }
-      else if (e.state === 'shoot') { e.cdT = e.cd + rand(0, .8); shoot(e, 'arrow'); e.arms[1] && (e.arms[1].rotation.x = -1.5); }
+      else if (e.state === 'shoot') { e.cdT = e.cd + rand(0, .8); shoot(e, e.type === 'efire' ? 'fire' : e.type === 'estorm' ? 'spark' : 'arrow'); e.arms[1] && (e.arms[1].rotation.x = -1.5); }
       else if (e.state === 'cast') {
         e.cdT = e.cd + rand(0, 1);
         if (e.healTarget?.alive) { const h = e.healTarget; h.hp = Math.min(h.maxHp, h.hp + 3); for (let i = 0; i < 16; i++) { const p = e.pos.clone().lerp(h.pos, i / 16).add(V(0, 1.5, 0)); glow.add(p.x, p.y, p.z, 0, 1, 0, .6, .8, .1, [1, 4, 1.5], [.2, 1, .3], 1, 0, 0); } sound.heal(e.pos); }
@@ -527,7 +650,7 @@ export function updateEnemies(dt, now) {
     g.rotation.x += c.spin.x * dt; g.rotation.z += c.spin.z * dt;
     if (!c.noGround && e.pos.y < gy) { e.pos.y = gy; c.v.multiplyScalar(.35); c.spin.multiplyScalar(.5); }
     if (c.life < 1) e.pos.y -= 2 * dt;
-    if (c.life <= 0) { scene.remove(g); e.mats.forEach(m => m.dispose()); e.gone = true; }
+    if (c.life <= 0) { scene.remove(g); disposeEnemy(e); e.gone = true; }
   }
   prune(corpses, c => c.life > 0);
   prune(enemies, e => e.alive || !e.gone);
@@ -602,7 +725,8 @@ function bossSlam(e) {
 }
 export function clearEnemies() {
   rockRain.length = 0; waveRing.visible = false; slamRing.visible = false;
-  for (const e of enemies) { scene.remove(e.g); e.mats.forEach(m => m.dispose()); }
+  for (const e of enemies) { scene.remove(e.g); disposeEnemy(e); }
+  for (const c of corpses) if (!c.e.gone) { scene.remove(c.e.g); disposeEnemy(c.e); } corpses.length = 0;
   for (const s of shots) scene.remove(s.mesh);
   enemies.length = shots.length = 0; tokens.clear(); slamRing.visible = false; clearBossFx();
 }

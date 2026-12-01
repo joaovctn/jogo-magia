@@ -28,7 +28,7 @@ export function throwDebris(t, from, force, n) {
 }
 export function shatter(t, from, force = 1, burning = false) {
   const g = claim(t); if (!g) return;
-  scene.remove(g);
+  scene.remove(g); freeGroup(g);
   const c = t.pos.clone().setY(t.pos.y + t.height * .4), small = t.kind !== 'building';
   throwDebris(t, from, force, small ? 5 : 16);
   dust(c, small ? 3 : 12, small ? 2 : 5, small ? 2 : 4);
@@ -36,6 +36,8 @@ export function shatter(t, from, force = 1, burning = false) {
   else sound.crumble(c);
   if (burning) { fire(c, 10, 2, 4, 2); emitters.push({ p: V(t.pos.x, t.pos.y + .5, t.pos.z), life: rand(4, 8), spread: 2 }); }
 }
+// libera da placa de vídeo só as geometrias exclusivas (baked) de um grupo que saiu da cena
+export function freeGroup(g) { g.traverse(o => { if (o.geometry?.userData.baked) o.geometry.dispose(); }); }
 export function topple(t, from) {
   const g = claim(t); if (!g) return;
   const dir = t.pos.clone().sub(from).setY(0); if (dir.lengthSq() < .01) dir.set(rv(1), 0, rv(1));
@@ -62,6 +64,7 @@ function bakeSkinned(root) {
     const geo = s.geometry.clone(), p = geo.attributes.position, v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); s.applyBoneTransform(i, v); p.setXYZ(i, v.x, v.y, v.z); }
     geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); geo.computeVertexNormals();
+    geo.userData.baked = true; s.geometry.dispose(); s.skeleton.dispose(); // a malha com ossos original sai da cena: libera já
     const m = new THREE.Mesh(geo, s.material); m.position.copy(s.position); m.quaternion.copy(s.quaternion); m.scale.copy(s.scale);
     s.parent.add(m); s.parent.remove(s);
   }
@@ -110,7 +113,7 @@ export function updateDestruction(dt) {
     if (q.life < 1.5) q.pivot.position.y -= 8 * dt;
     q.pivot.updateMatrixWorld(true);
     q.live.copy(q.cut).applyMatrix4(tmpM.multiplyMatrices(q.pivot.matrixWorld, q.inverse)); // o plano de corte anda junto com o pedaço
-    if (q.life <= 0) { scene.remove(q.pivot); q.own.forEach(m => m.dispose()); }
+    if (q.life <= 0) { scene.remove(q.pivot); q.own.forEach(m => m.dispose()); q.pivot.traverse(o => { if (o.geometry?.userData.baked) o.geometry.dispose(); }); }
   }
   prune(pieces, q => q.life > 0);
   for (const f of fallers) {
@@ -121,7 +124,7 @@ export function updateDestruction(dt) {
       f.g.quaternion.setFromAxisAngle(f.axis, f.angle).multiply(f.q0);
     }
     if (f.life < 1.5) f.g.position.y -= 6 * dt;
-    if (f.life <= 0) scene.remove(f.g);
+    if (f.life <= 0) { scene.remove(f.g); freeGroup(f.g); }
   }
   prune(fallers, f => f.life > 0);
   for (const d of debris) {

@@ -14,7 +14,7 @@ import { banner } from '../ui/hud.js';
 import { sound } from '../core/audio.js';
 import { vibrate } from '../ui/feedback.js';
 import { groundY } from './buildings.js';
-import { damageEnemy, enemies } from '../enemies/enemies.js';
+import { damageEnemy, enemies, spawnEnemy } from '../enemies/enemies.js';
 import { near, pushOut } from './things.js';
 import { weather } from '../core/weather.js';
 import { damagePlayer } from '../player.js';
@@ -60,6 +60,11 @@ function updateChests(dt) {
     if (c.open) { if (c.t > 0) { c.t -= dt; c.lid.rotation.x = Math.max(-1.9, c.lid.rotation.x - dt * 5); } continue; }
     if (d < 40 && Math.random() < .35) glow.add(c.x + rv(.6), c.g.position.y + 1.2, c.z + rv(.6), rv(.3), rand(1, 2.5), rv(.3), .9, .35, .05, [5, 4, 1.2], [1, .6, .1], 1, 0, 0);
     if (d < 2.6 && S.playing) {
+      if (Math.random() < .18 && S.mode !== 'free') { // 18%: era um mímico! (o baú vira o inimigo; a recompensa sai quando ele cair)
+        c.open = true; c.g.visible = false; opened.add(c.id); save('reino-baus', [...opened]);
+        const m = spawnEnemy('mimic', { x: c.x, z: c.z }); if (m) { m.cdT = .6; m.g.rotation.y = Math.atan2(player.x - c.x, player.z - c.z); }
+        banner('😱 Era um MÍMICO!', 2.5); sound.roar?.(V(c.x, 0, c.z)); S.shake = .6; stat('mimics', 1); continue;
+      }
       c.open = true; c.t = 1; opened.add(c.id); save('reino-baus', [...opened]);
       const n = 3 + (c.id * 7 % 6), got = earn(0, n);
       const p = c.g.position.clone().add(V(0, 1, 0));

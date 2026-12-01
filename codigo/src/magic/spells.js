@@ -32,6 +32,7 @@ import { recCombo } from '../meta/replay.js';
 import { toast } from '../meta/achievements.js';
 import { mCast, match } from '../meta/matchstats.js';
 import { UNLOCKS, isLocked } from '../meta/grimoire.js';
+import { ALTS, altOf, castBlackHole, castClone, castEmbers, castIceWall, castPhoenix, castPrison, castTempest, castTotem, fireCombos } from './alts.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -55,7 +56,13 @@ export function launchMeteor(target) {
   shockRing(target, [4, .6, .2], 22, 4, 1.4, .4); // aviso no chão: o anel fecha até o ponto do impacto
   sound.meteor();
 }
-export function explode(p) {
+// marca o elemento da magia enquanto ela causa dano (elementais leem isso) e sempre desmarca
+export function withKind(k, fn) { const prev = hitKind.k; hitKind.k = k; try { return fn(); } finally { hitKind.k = prev; } }
+export const explode = p => withKind('fire', () => { // meteoro = fogo
+  const mult = fireCombos(p); // parede de gelo perto → névoa; dentro do buraco negro → supernova (dano ×2)
+  mods.dmg *= mult; try { explodeCore(p); } finally { mods.dmg /= mult; }
+});
+function explodeCore(p) {
   flashLight(p.clone().add(V(0, 8, 0)), '#ffb066', 2200, 1.2); S.screenFlash = .55; S.shake = 2.8;
   shockRing(p, [6, 5, 4], 2, 70, .5); shockRing(p, [5, 1.6, .4], 2, 38, 1.3); beam(p, [6, 2.2, .6], 90, 7, .9); embers(p, 60, 8); punch(.014, 1.1);
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; spike(p.x + Math.cos(a) * 9, p.z + Math.sin(a) * 9, rand(.8, 1.4), .6); }
@@ -229,7 +236,7 @@ export function notifyCast(id) {
   styleCast(id); mCast(id);
   const now = performance.now(), combo = COMBOS.find(c => c.b === id && lastCast.id === c.a && now - lastCast.t < 2500);
   lastCast = combo ? { id: null, t: 0 } : { id, t: now }; stat('casts', 1); if (combo) stat('combos', 1);
-  if (!combo) { spellPop(SPELL[id].icon, SPELL[id].name); return null; }
+  if (!combo) { const sp = SPELL[id] || ALTS[id]; spellPop(sp.icon, sp.name); return null; } // ALTS: variantes do Grimório
   spellPop(combo.icon, 'Combo: ' + combo.name, true); sound.perk(); S.score += 50; recCombo();
   { const g = V(player.x, groundY(player.x, player.z), player.z); shockRing(g, [5, 4, 1.2], 1, 30, .8, .4); punch(.022, 1.2); S.screenFlash = Math.max(S.screenFlash, .5); }
   if (combo.id === 'rain') { const base = aimPoint({ x: innerWidth / 2, y: innerHeight / 2 }); for (let i = 0; i < 6; i++) setTimeout(() => launchMeteor(base.clone().add(V(rv(18), 0, rv(18)))), i * 220); }
@@ -245,6 +252,21 @@ function nova(p) {
 export const cd = {}, forced = {}, dangers = [], quakes = [], tornados = [], thrown = [];
 export const now0 = () => performance.now();
 export const ready = id => now0() >= (cd[id] || 0);
+// ===== memória curta de gesto =====
+// Gesto feito nos últimos 0,7 s da recarga não se perde: fica na fila e a magia sai sozinha
+// quando a recarga acaba (até 0,9 s depois). Jogos de luta chamam isso de "input buffer" —
+// é o que faz o controle parecer que "entende" você, em vez de engolir comandos.
+export const queued = { id: null, fn: null, until: 0 };
+export function tryCast(id, fn) {
+  if (ready(id)) { fn(); return; }
+  const left = (cd[id] || 0) - now0();
+  if (left < 700) { queued.id = id; queued.fn = fn; queued.until = (cd[id] || 0) + 900; }
+}
+function runQueue() {
+  if (!queued.id) return;
+  if (now0() > queued.until) { queued.id = null; return; }
+  if (ready(queued.id)) { const f = queued.fn; queued.id = null; f(); }
+}
 export function cdFrac(id, now) { const s = SPELL[id]; return s.cd ? clamp(((cd[id] || 0) - now) / s.cd, 0, 1) : 0; }
 export const costOf = (id, amount) => (amount ?? SPELL[id].cost) * mods.cost;
 export function spend(id, amount) {
@@ -264,6 +286,7 @@ export const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 // ======================= lançamentos (mão, teclado e botões usam os mesmos) =======================
 export function launchMeteorAt(p) { launchMeteor(p); } // usado pela chuva de estrelas (sem custo)
 export function castMeteor(target) {
+  if (altOf('meteor') === 'embers') return castEmbers(target); // variante escolhida no Grimório
   if (!ready('meteor') || !spend('meteor')) return;
   cd.meteor = now0() + SPELL.meteor.cd;
   notifyCast('meteor'); launchMeteor(target); shareCast('meteor', target);
@@ -276,6 +299,7 @@ export function castWave() {
   if (mods.echo) setTimeout(shockwave, 600);
 }
 export function castQuake() {
+  if (altOf('quake') === 'blackhole') return castBlackHole(assist(aimPoint(center())));
   if (!ready('quake') || !spend('quake')) return;
   cd.quake = now0() + SPELL.quake.cd; notifyCast('quake');
   quakes.push({ o: V(player.x, 0, player.z), dir: flatForward(), d: 3, hit: new Set() });
@@ -295,6 +319,7 @@ export const tornadoMat = new THREE.ShaderMaterial({
 });
 export const tornadoGeo = new THREE.CylinderGeometry(10, 1.4, 42, 28, 10, true).translate(0, 21, 0);
 export function castTornado(sign) {
+  if (altOf('tornado') === 'tempest') return castTempest();
   if (!ready('tornado') || !spend('tornado')) return;
   cd.tornado = now0() + SPELL.tornado.cd; notifyCast('tornado');
   const f = flatForward(), r = camRight(), pos = V(player.x, 0, player.z).addScaledVector(f, 16);
@@ -302,8 +327,9 @@ export function castTornado(sign) {
   tornados.push({ pos, vel: r.multiplyScalar(sign * 7).addScaledVector(f, 4), life: mods.tornado, max: mods.tornado, mesh, orbit: [], dmgT: 0 });
   sound.tornado();
 }
-export function castStorm(target, dur = .3) { if (storm.on <= 0) notifyCast('storm'); storm.on = Math.max(storm.on, dur); storm.center.lerp(target, storm.on > dur ? .15 : 1); }
+export function castStorm(target, dur = .3) { if (altOf('storm') === 'totem') return castTotem(target); if (storm.on <= 0) notifyCast('storm'); storm.on = Math.max(storm.on, dur); storm.center.lerp(target, storm.on > dur ? .15 : 1); }
 export function castBlink(pt) {
+  if (altOf('blink') === 'phoenix') return castPhoenix();
   if (!ready('blink') || !spend('blink')) return;
   cd.blink = now0() + SPELL.blink.cd;
   const combo = notifyCast('blink');
@@ -378,6 +404,8 @@ export const bubble = new THREE.Mesh(new THREE.SphereGeometry(3.2, 40, 24), shie
 export const shellMat = new THREE.MeshStandardMaterial({ color: '#bfe9ff', emissive: '#2a6c9a', emissiveIntensity: .6, roughness: .08, metalness: .1, transparent: true, opacity: .55 });
 export const shellGeo = new THREE.IcosahedronGeometry(1, 1);
 export function freezeEnemy(e) {
+  if (e.element === 'ice') return; // imune ao próprio elemento
+  if (e.element === 'fire') { hitKind.k = 'ice'; damageEnemy(e, 3 * mods.dmg, e.pos, 0); hitKind.k = ''; steamBurst(e.pos); return; } // fogo + gelo = vapor
   const deep = e.wet > 0; // molhado congela mais fundo
   e.frozen = 3.5 * mods.freeze * (deep ? 1.8 : 1); e.chill = 0; e.wet = 0;
   if (deep) { popNumber(e.pos.clone().add(V(0, e.height + 1, 0)), 'CONGELADO!', '#bae6fd'); stat('reactions', 1); }
@@ -400,17 +428,21 @@ export function updateSpells(dt, now) {
     reticle.visible = true; reticle.position.copy(p).add(V(0, .3, 0)); reticle.scale.setScalar(16 * (1.2 - Math.min(1, S.fistTime / .7) * .2));
     if (S.fistTime > .7) { castMeteor(p); S.fistTime = 0; }
   }
-  if (hand?.motion === 'push') castWave();
-  else if (hand?.motion === 'down') castQuake();
-  else if (hand?.motion === 'left' || hand?.motion === 'right') castTornado(hand.motion === 'right' ? 1 : -1);
+  runQueue();
+  if (hand?.motion === 'push') tryCast('wave', castWave);
+  else if (hand?.motion === 'down') tryCast('quake', castQuake);
+  else if (hand?.motion === 'left' || hand?.motion === 'right') { const d = hand.motion === 'right' ? 1 : -1; tryCast('tornado', () => castTornado(d)); }
   if (g === 'bolt') castStorm(assist(aimPoint(hand.pts[8])), .3);
-  if (g === 'three' && S.lastGesture !== 'three') castBlink(hand.pts[8]);
-  if (g === 'shaka' && S.lastGesture !== 'shaka') castRoots(assist(aimPoint(hand.pts[9])));
+  if (g === 'three' && S.lastGesture !== 'three') { const p = { ...hand.pts[8] }; tryCast('blink', () => castBlink(p)); }
+  if (g === 'shaka' && S.lastGesture !== 'shaka') { const p = assist(aimPoint(hand.pts[9])); tryCast('roots', () => castRoots(p)); }
   updateRuneStroke(g, hand, now);
   updateTwoHands(now);
   S.lastGesture = g;
   const aimPt = hand && (g === 'horns') ? hand.pts[8] : center();
-  const iceOn = g === 'horns' || keys.Digit6 || forced.ice, shieldOn = g === 'thumb' || keys.Digit7 || forced.shield;
+  let iceOn = g === 'horns' || keys.Digit6 || forced.ice, shieldOn = g === 'thumb' || keys.Digit7 || forced.shield;
+  // variantes de magias "de segurar": disparam uma vez quando o gesto começa
+  if (altOf('ice') === 'icewall') { if (iceOn && !holding.icewall) castIceWall(); holding.icewall = iceOn; iceOn = false; }
+  if (altOf('shield') === 'clone') { if (shieldOn && !holding.clone) castClone(); holding.clone = shieldOn; shieldOn = false; }
 
   updateRoots(dt); updateTides(dt, now);
   // ---- telecinese: o objeto segue a mão com uma "mola" ----
@@ -502,7 +534,7 @@ export function updateSpells(dt, now) {
   prune(crescents, c => c.life > 0);
 
   // ---- terremoto: a fenda avança 75 m/s ----
-  for (const q of quakes) {
+  withKind('earth', () => { for (const q of quakes) { // terremoto = terra
     const list = [], end = Math.min(60, q.d + 75 * dt);
     for (; q.d < end; q.d += 3) {
       const p = V(q.o.x + q.dir.x * q.d, 0, q.o.z + q.dir.z * q.d); p.y = heightAt(p.x, p.z);
@@ -521,6 +553,7 @@ export function updateSpells(dt, now) {
     if (list.length) carve(list);
     if (q.d >= 60) q.done = true;
   }
+  });
   prune(quakes, q => !q.done);
 
   // ---- tornados ----
@@ -631,6 +664,7 @@ export function rootBurst(c, r, hold) {
   for (let i = 0; i < 40; i++) glow.add(c.x + rv(r), heightAt(c.x, c.z) + rand(0, 2), c.z + rv(r), rv(1.5), rand(1, 4), rv(1.5), rand(1, 2), .3, .1, [1.2, 4, 1], [.3, 1, .2], 1, .8, 2); // folhas e brilho verde
 }
 export function castRoots(target) {
+  if (altOf('roots') === 'prison') return castPrison(target);
   if (!ready('roots') || !spend('roots')) return;
   cd.roots = now0() + SPELL.roots.cd; notifyCast('roots');
   rootBurst(target, 10 * mods.rootSize, 4 * mods.freeze); shareCast('roots', target);
@@ -848,3 +882,9 @@ export const crescentMat = new THREE.ShaderMaterial({
     }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
 });
+
+// nuvem de vapor (fogo encontrou gelo)
+export function steamBurst(p) {
+  for (let i = 0; i < 12; i++) smk.add(p.x + rv(1), p.y + rand(.5, 2.5), p.z + rv(1), rv(3), rand(2, 5), rv(3), rand(1.5, 2.5), .55, .6, [.9, .95, 1], [.8, .85, .9], 1, 0, 5);
+  sound.freeze?.(p);
+}
