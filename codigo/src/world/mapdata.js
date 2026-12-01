@@ -102,7 +102,7 @@ export function heightFn(x, z) {
 // ---------- cor do terreno (pura, calculada nos workers) ----------
 export const hexLin = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255].map(c => { c /= 255; return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); }); };
 export const COL = Object.fromEntries(Object.entries({
-  grassA: '#4c7429', grassB: '#73923a', dry: '#9b9551', forest: '#38581f', dirt: '#7a6145', sand: '#c4b384', rock: '#7a766d',
+  grassA: '#4a7428', grassB: '#5f8c2d', dry: '#8e9a50', forest: '#38581f', dirt: '#7a6145', sand: '#c4b384', rock: '#7a766d',
   snow: '#eef3f7', mud: '#4a4232', field: '#b39a4c', fieldDark: '#7d6a35'
 }).map(([k, v]) => [k, hexLin(v)]));
 export const mix = (c, b, t) => { c[0] += (b[0] - c[0]) * t; c[1] += (b[1] - c[1]) * t; c[2] += (b[2] - c[2]) * t; };

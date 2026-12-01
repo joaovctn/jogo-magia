@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { addThing, batches, blocked, effR } from './things.js';
 import { EDGE, FIELDS, F_BUILD, F_FIELD, F_ROAD, F_WATER, HALF, LAKE, PASTURE, RIVERS, ROAD_SEGS, SITES, WATER, forestN, roadDist } from './mapdata.js';
-import { barn, boats, bridge, cart, castle, chimneys, church, house, spinners, stall, walkSurfaces, watchtower, well, windmill } from './buildings.js';
+import { barn, boats, bridge, cart, castle, chimneys, church, house, mound, spinners, stall, walkSurfaces, watchtower, well, windmill } from './buildings.js';
 import { pick, rand, rv } from '../core/math.js';
 import { KINDS, initGrass, plantTrees, trees } from './vegetation.js';
 import { flagAt, heightAt, markArea } from './terrain.js';
@@ -18,6 +18,7 @@ import { sound } from '../core/audio.js';
 import { distXZ } from '../core/util.js';
 import { player } from '../state.js';
 import { smk } from '../fx/particles.js';
+import { initGrassGPU } from './grassgpu.js';
 // @imports-end
 // @exported
 export function village(cx, cz, r, market) {
@@ -80,6 +81,14 @@ export function buildWorld() {
   farms();
   windmill(178, 268, -2.3); windmill(578, -322, 1.2);
   watchtower(150, -100); watchtower(-190, -150); watchtower(260, 120);
+  // morros gramados em campo aberto (dá para cortar o topo com a pinça)
+  for (let i = 0, made = 0; i < 1500 && made < 12; i++) {
+    const a = rand(0, Math.PI * 2), d = rand(90, 420), x = Math.cos(a) * d, z = Math.sin(a) * d, r = rand(9, 16);
+    if (Math.abs(x) > EDGE - 30 || Math.abs(z) > EDGE - 30 || forestN(x, z) > .45 || heightAt(x, z) < WATER + 2 || blocked(x, z, r + 6)) continue;
+    let bad = false; for (let j = 0; j < 8 && !bad; j++) { const b = j / 8 * Math.PI * 2; if (flagAt(x + Math.cos(b) * r, z + Math.sin(b) * r) & (F_ROAD | F_WATER | F_BUILD)) bad = true; }
+    if (bad) continue;
+    mound(x, z, r, r * rand(.55, .8)); made++;
+  }
   for (let i = 0; i < 12; i++) { // círculo de pedras
     const a = i / 12 * Math.PI * 2, k = new Kit(), h = rand(3.5, 5);
     k.add(boxGeo(1.3, h, .9), M.rock, 0, h / 2 - .3, 0, rv(.06), 0, rv(.06));
@@ -115,7 +124,7 @@ export function buildWorld() {
     const s = h > 60 ? rand(1.5, 6) : rand(.4, 2.4); KINDS.rock.add(x, z, rand(0, 7), s, null, h - s * .25);
   }
   Object.values(KINDS).forEach(k => k.build());
-  buildWater(); buildLife(); initGrass();
+  buildWater(); buildLife(); initGrass(); initGrassGPU();
 }
 // ---------- movimento do cenário a cada quadro ----------
 export let cullT = 0, birdT = 5;

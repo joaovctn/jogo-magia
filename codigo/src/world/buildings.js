@@ -9,6 +9,7 @@ import { KINDS } from './vegetation.js';
 import { heightAt } from './terrain.js';
 import { WATER, nearLake } from './mapdata.js';
 import { dungeonGround } from './dungeon.js';
+import { TEX } from '../core/textures.js';
 // @imports-end
 // @exported
 export const chimneys = [], spinners = [], boats = [];
@@ -192,4 +193,17 @@ export function groundY(x, z) {
     if (Math.abs(dx * c - dz * sn) < s.hw && Math.abs(dx * sn + dz * c) < s.hd) h = Math.max(h, s.y);
   }
   return h;
+}
+
+// morro gramado que pode ser cortado: um perfil de sino girado em volta do eixo (LatheGeometry).
+// Ao cortar com a pinça, o topo desliza com física de verdade e mostra a terra por dentro.
+const moundGrass = new THREE.MeshStandardMaterial({ color: '#5f8a3a', roughness: .95, map: TEX.ground });
+const moundDirt = new THREE.MeshStandardMaterial({ color: '#6b5134', roughness: 1 });
+export function mound(x, z, r, h) {
+  const pts = [];
+  for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector2(Math.max(.01, r * Math.pow(1 - t * t, .6) * (1 + (i % 3 - 1) * .02)), h * t)); } // da base ao topo
+  const k = new Kit();
+  k.add(new THREE.LatheGeometry(pts, 28), moundGrass, 0, -.3, 0);
+  k.add(new THREE.CylinderGeometry(r * 1.01, r * 1.04, .9, 28, 1, true), moundDirt, 0, -.2, 0); // barra de terra na base
+  return addThing(k.build(), x, z, rand(0, 6), { radius: r * .9, height: h, hp: 9999, mats: [moundGrass, moundDirt], big: true, kind: 'hill' });
 }

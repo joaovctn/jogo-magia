@@ -3,13 +3,14 @@
 // - Bibliotecas da CDN (three.js, MediaPipe): cache primeiro, porque a versão é fixa na URL e nunca muda.
 // Dois caches: o do JOGO muda a cada versão; o das BIBLIOTECAS (versão fixa na URL) fica para sempre.
 // Antes era um cache só, e cada versão nova apagava também as bibliotecas e o modelo da mão (~8 MB).
-const CACHE = 'reino-v11', LIBS = 'reino-libs-1';
+const CACHE = 'reino-v12', LIBS = 'reino-libs-1';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 // pré-baixadas em segundo plano: assim o jogo abre e reconhece a mão mesmo offline,
 // mesmo que a pessoa nunca tenha aberto a câmera com internet
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const WARM = [
   'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+  'https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js',
   MP + '/vision_bundle.mjs', MP + '/wasm/vision_wasm_internal.js', MP + '/wasm/vision_wasm_internal.wasm',
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
   'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js', 'https://unpkg.com/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js'

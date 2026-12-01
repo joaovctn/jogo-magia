@@ -42,10 +42,11 @@ export function updateWeather(dt) {
   // aplica por cima do que o dia/noite calculou neste quadro
   scene.fog.density *= 1 + k.fog * 1.8 + k.rain * .6;
   sun.intensity *= 1 - k.cloud * .65;
-  sky.material.uniforms.turbidity.value = 3.5 + k.cloud * 8;
-  sky.material.uniforms.rayleigh.value = 1.1 - k.cloud * .6;
+  // céu de desenho animado: mais azul (rayleigh alto) e mais limpo (turbidez baixa) no tempo bom
+  sky.material.uniforms.turbidity.value = 2.2 + k.cloud * 9;
+  sky.material.uniforms.rayleigh.value = 2.1 - k.cloud * 1.4;
   renderer.toneMappingExposure *= 1 - k.cloud * .1;
-  grade.uniforms.saturation.value = 1.08 - k.cloud * .25;
+  grade.uniforms.saturation.value = 1.2 - k.cloud * .3; // cores mais vivas (visual pintado), apagadas com nuvens
   terrainMat.roughness = .96 - k.rain * .45; // chão molhado brilha
   for (const c of clouds) { c.material.color.copy(cloudWhite).lerp(cloudGray, k.cloud); c.material.opacity = Math.min(1, c.userData.op + k.cloud * .4); }
   rainLevel(k.rain);

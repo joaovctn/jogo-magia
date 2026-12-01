@@ -2,7 +2,7 @@
 // @imports-begin
 import * as THREE from 'three';
 import { Q } from '../config.js';
-import { scene } from '../core/engine.js';
+import { camera, scene } from '../core/engine.js';
 import { rand, rv } from '../core/math.js';
 import { UP, V, distXZ, prune } from '../core/util.js';
 import { claim, effR, near } from '../world/things.js';
@@ -10,6 +10,7 @@ import { CUT, dust, fire, glow, smk, smoke } from './particles.js';
 import { sound } from '../core/audio.js';
 import { S } from '../state.js';
 import { heightAt } from '../world/terrain.js';
+import { addBox, removeBody } from './physics.js';
 // @imports-end
 // @exported
 export const pieces = [], debris = [], fallers = [], meteors = [], waves = [], bolts = [], crescents = [], emitters = [], corpses = [];
@@ -17,13 +18,17 @@ export const debrisGeo = new THREE.BoxGeometry(1, 1, 1);
 export function throwDebris(t, from, force, n) {
   const base = t.pos, s = t.kind === 'building' ? 1 : .45;
   for (let k = 0; k < n; k++) {
-    if (debris.length >= Q.debris) { const old = debris.shift(); scene.remove(old.m); }
+    if (debris.length >= Q.debris) { const old = debris.shift(); scene.remove(old.m); removeBody(old.body); }
     const m = new THREE.Mesh(debrisGeo, t.mats[Math.random() * t.mats.length | 0]);
     m.scale.set(rand(.5, 1.8) * s, rand(.4, 1.3) * s, rand(.5, 1.6) * s);
     m.position.set(base.x + rv(2.5), base.y + rand(.5, t.height * .8), base.z + rv(2.5));
     m.castShadow = !!Q.shadow;
     const v = m.position.clone().sub(from).setY(0).normalize().multiplyScalar(rand(6, 22) * force); v.y = rand(5, 18) * force;
-    scene.add(m); debris.push({ m, v, spin: V(rv(6), rv(6), rv(6)), life: rand(5, 8) });
+    const spin = V(rv(6), rv(6), rv(6));
+    scene.add(m);
+    // com física de verdade: o pedaço quica, rola morro abaixo e empilha; vive um pouco mais
+    const body = addBox(m, { half: m.scale.clone().multiplyScalar(.5), vel: v, spin, mass: 2 });
+    debris.push({ m, v, spin, body, life: body ? rand(8, 12) : rand(5, 8) });
   }
 }
 export function shatter(t, from, force = 1, burning = false) {
@@ -69,8 +74,28 @@ function bakeSkinned(root) {
     s.parent.add(m); s.parent.remove(s);
   }
 }
-export function cutGroup(g, center, floor, plane, r, h) {
+// direção (no chão) da câmera para um ponto: a metade cortada escorrega para longe de você, como no corte de uma espada
+const away = p => { const d = p.clone().sub(camera.position).setY(0); return d.lengthSq() > .01 ? d.normalize() : V(); };
+// pedaço grande (torre, casa) que bate forte no chão se despedaça em blocos
+function crumble(q, speed) {
+  const p = q.pivot.position, mats = q.mats.length ? q.mats : [q.cap];
+  const n = Math.min(26, Math.round(8 + q.h * 1.2));
+  for (let k = 0; k < n; k++) {
+    if (debris.length >= Q.debris) { const old = debris.shift(); scene.remove(old.m); removeBody(old.body); }
+    const m = new THREE.Mesh(debrisGeo, mats[k % mats.length]), s = Math.max(.5, q.r * .35);
+    m.scale.set(rand(.5, 1.5) * s, rand(.4, 1.1) * s, rand(.5, 1.4) * s);
+    m.position.set(p.x + rv(q.r), p.y + rand(0, q.h * .5), p.z + rv(q.r));
+    m.position.y = Math.max(m.position.y, heightAt(m.position.x, m.position.z) + m.scale.y * .5 + .15); // nunca nasce enterrado (cairia através do chão)
+    m.castShadow = !!Q.shadow; scene.add(m);
+    const v = V(rv(6), rand(2, 8), rv(6)).addScaledVector(q.b ? V(q.b.body.linvel().x, 0, q.b.body.linvel().z) : V(), .6), spin = V(rv(5), rv(5), rv(5));
+    debris.push({ m, v, spin, body: addBox(m, { half: m.scale.clone().multiplyScalar(.5), vel: v, spin, mass: 2 }), life: rand(8, 12) });
+  }
+  dust(p.clone(), 16, q.r + 3, 5); sound.crumble(p.clone()); S.shake = Math.max(S.shake, .9);
+  removeBody(q.b); q.b = null; q.life = Math.min(q.life, .01); // o pedaço inteiro some; ficam os blocos
+}
+export function cutGroup(g, center, floor, plane, r, h, kind = '') {
   bakeSkinned(g);
+  const mats = []; g.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (!mats.includes(m) && !m.transparent) mats.push(m); }); // para os blocos ao despedaçar
   for (const sign of [1, -1]) {
     const cut = plane.clone(); if (sign < 0) cut.negate();
     const live = cut.clone(), copy = g.clone(true), own = [];
@@ -91,7 +116,14 @@ export function cutGroup(g, center, floor, plane, r, h) {
     pieces.push({ pivot, own, cap, cut, live, fixed: lower, glowT: 1,
       v: cut.normal.clone().multiplyScalar(lower ? 0 : 5).add(V(0, lower ? 0 : 2, 0)),
       spin: lower ? V() : V(cut.normal.z, 0, -cut.normal.x).multiplyScalar(cut.normal.y > .25 ? .7 : 1.2),
-      floor, inverse: pivot.matrixWorld.clone().invert(), life: 9 });
+      floor, inverse: pivot.matrixWorld.clone().invert(), life: 9, mats, r, h });
+    const q = pieces[pieces.length - 1];
+    if (!lower) { // a metade que se solta ganha um corpo físico (caixa do lado de cima/fora do corte)
+      const n = cut.normal, k = Math.min(r, h) * .35;
+      q.b = addBox(pivot, { half: V(r * .6, Math.max(.3, h * .3), r * .6), offset: V(n.x * k, n.y * k + (n.y > .25 ? h * .1 : 0), n.z * k), vel: away(center).multiplyScalar(2.5).addScaledVector(n, 1.2), spin: q.spin.clone().multiplyScalar(.35), mass: 1.5,
+        onLand: h > 5 && kind !== 'hill' ? (b, sp) => { if (sp > 9) crumble(q, sp); } : null }); // morro não vira blocos: o topo inteiro escorrega e fica
+      if (q.b) q.life = kind === 'hill' ? 45 : 12; // o topo do morro fica no chão um bom tempo
+    }
   }
   scene.remove(g);
   for (let i = 0; i < 30; i++) {
@@ -105,7 +137,8 @@ export function updateDestruction(dt) {
     q.life -= dt; q.glowT = Math.max(0, q.glowT - dt * .8);
     q.own.forEach(m => m.emissive?.setRGB(.08 * q.glowT, .45 * q.glowT, .6 * q.glowT));
     q.cap.color.lerpColors(capCool, capHot, q.glowT);
-    if (!q.fixed) {
+    if (q.b && !q.b.gone) { if (q.life < 1.5) { removeBody(q.b); q.b = null; } } // a física move o pedaço
+    else if (!q.fixed) {
       q.v.y -= 14 * dt; q.pivot.position.addScaledVector(q.v, dt);
       q.pivot.rotation.x += q.spin.x * dt; q.pivot.rotation.z += q.spin.z * dt;
       if (q.pivot.position.y < q.floor) { q.pivot.position.y = q.floor; if (q.v.y < -6) dust(q.pivot.position, 6, 3, 3); q.v.set(0, 0, 0); q.spin.set(0, 0, 0); }
@@ -128,7 +161,9 @@ export function updateDestruction(dt) {
   }
   prune(fallers, f => f.life > 0);
   for (const d of debris) {
-    d.life -= dt; d.v.y -= 28 * dt; d.m.position.addScaledVector(d.v, dt);
+    d.life -= dt;
+    if (d.body && !d.body.gone) { if (d.life < 1) { removeBody(d.body); d.body = null; d.v.set(0, 0, 0); d.spin.set(0, 0, 0); } if (d.life <= 0) scene.remove(d.m); continue; }
+    d.v.y -= 28 * dt; d.m.position.addScaledVector(d.v, dt);
     d.m.rotation.x += d.spin.x * dt; d.m.rotation.y += d.spin.y * dt; d.m.rotation.z += d.spin.z * dt;
     const gy = heightAt(d.m.position.x, d.m.position.z) + .3;
     if (d.m.position.y < gy) { d.m.position.y = gy; d.v.multiplyScalar(.45); d.v.y = Math.abs(d.v.y) * .5; d.spin.multiplyScalar(.6); }

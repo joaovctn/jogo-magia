@@ -7,7 +7,7 @@ import { camera, scene } from '../core/engine.js';
 import { UP, V, d2, distXZ, prune } from '../core/util.js';
 import { clamp, lerp, rand, rv } from '../core/math.js';
 import { bolts, crescents, cutGroup, emitters, hitThings, meteors, shatter, throwDebris, topple, waves } from '../fx/destruction.js';
-import { sound } from '../core/audio.js';
+import { nz, sound } from '../core/audio.js';
 import { CUT, ELEC, ICE, SPARK, dust, fire, flashLight, glow, meteorLight, smk, smoke, sparks } from '../fx/particles.js';
 import { S, mods, player, stats } from '../state.js';
 import { carve, flagAt, heightAt } from '../world/terrain.js';
@@ -33,6 +33,7 @@ import { toast } from '../meta/achievements.js';
 import { mCast, match } from '../meta/matchstats.js';
 import { UNLOCKS, isLocked } from '../meta/grimoire.js';
 import { ALTS, altOf, castBlackHole, castClone, castEmbers, castIceWall, castPhoenix, castPrison, castTempest, castTotem, fireCombos } from './alts.js';
+import { bigHit, chargeSet, chargeStart, chargeStop, impact, runeBurst } from '../fx/impact.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -54,7 +55,7 @@ export function launchMeteor(target) {
   const tail = new THREE.Mesh(tailGeo, tailMat.clone()); scene.add(tail);
   meteors.push({ rock, tail, target: target.clone(), v: target.clone().sub(start).divideScalar(1.4 * (window.__fxSlow || 1)) });
   shockRing(target, [4, .6, .2], 22, 4, 1.4, .4); // aviso no chão: o anel fecha até o ponto do impacto
-  sound.meteor();
+  sound.meteor(); impact.darkT = Math.max(impact.darkT, 1.5); // o céu escurece enquanto ele cai
 }
 // marca o elemento da magia enquanto ela causa dano (elementais leem isso) e sempre desmarca
 export function withKind(k, fn) { const prev = hitKind.k; hitKind.k = k; try { return fn(); } finally { hitKind.k = prev; } }
@@ -86,6 +87,7 @@ function explodeCore(p) {
   if (distXZ(player, p) < 10) damagePlayer(15);
   for (let i = 0; i < 6; i++) emitters.push({ p: p.clone().add(V(rv(11), 0, rv(11))), life: rand(5, 10), spread: 2.5 });
   sound.boom(p);
+  bigHit(V(p.x, groundY(p.x, p.z) + .2, p.z), 1, { ground: true, size: 34, colors: ['#3b0d0a', '#ffd38a'], runeColor: [2.2, .9, .25], sound: false });
 }
 export const domeMat = new THREE.ShaderMaterial({
   uniforms: { color: { value: new THREE.Color(2, 5, 7) }, opacity: { value: 1 } },
@@ -147,15 +149,16 @@ export function slash(a, b) {
     }
     return false;
   };
+  let cuts = 0;
   for (const t of near(camera.position.x, camera.position.z, 170)) {
     if (t.dead || t.pos.distanceTo(camera.position) > 170) continue;
     let cols = [V()], r = effR(t);
     if (t.box && t.box.hw > 4) { const c = Math.cos(t.rot), s = Math.sin(t.rot); cols = [-1, -.5, 0, .5, 1].map(f => V(f * t.box.hw * c, 0, -f * t.box.hw * s)); r = Math.min(r, t.box.hd + 2); }
-    if (hits(t.pos, r, t.height, cols)) { const g = claim(t); if (g) cutGroup(g, t.pos.clone().setY(t.pos.y + t.height / 2), t.pos.y + t.height * .12, plane, effR(t), t.height); }
+    if (hits(t.pos, r, t.height, cols)) { const g = claim(t); cuts += t.height > 6 ? 2 : 1; if (g) cutGroup(g, t.pos.clone().setY(t.pos.y + t.height / 2), t.pos.y + t.height * .12, plane, effR(t), t.height, t.kind); }
   }
   for (const e of enemies) if (e.alive && e.pos.distanceTo(camera.position) < 170 && hits(e.pos, e.radius, e.height, [V()])) {
     if (e.huge) { damageEnemy(e, 25 * mods.dmg, camera.position, 0); continue; } // chefões não partem ao meio
-    killEnemy(e, camera.position, 0, true);
+    killEnemy(e, camera.position, 0, true); cuts++;
     cutGroup(e.g, e.pos.clone().setY(e.pos.y + e.height / 2), e.pos.y, plane, e.radius, e.height);
   }
   const marks = [];
@@ -174,8 +177,13 @@ export function slash(a, b) {
   mesh.quaternion.copy(camera.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), ang - Math.PI / 2));
   scene.add(mesh);
   crescents.push({ mesh, dir: mid.direction.clone(), origin: camera.position.clone(), d: 4, halfAng, life: .6 });
-  S.lastSlash = { a, b, t: .35 }; punch(.008, .3); S.shake = Math.max(S.shake, .7); S.screenFlash = Math.max(S.screenFlash, .25);
+  S.lastSlash = { a, b, t: .35 }; S.screenFlash = Math.max(S.screenFlash, .25);
   sound.slash();
+  // encenação: quanto maior o traço e mais coisas cortadas, maior o golpe (runas, tinta, pausa, respiro)
+  const len = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(innerWidth, innerHeight), k = Math.min(1, .25 + len * .9 + cuts * .2);
+  const hitP = camera.position.clone().addScaledVector(mid.direction, 18);
+  bigHit(hitP, k, { size: 7 + 11 * k });
+  return cuts;
 }
 
 // raios em corrente (melhoria "Corrente"): saltam do alvo para inimigos próximos
@@ -296,6 +304,7 @@ export function castMeteor(target) {
 export function castWave() {
   if (!ready('wave') || !spend('wave')) return;
   cd.wave = now0() + SPELL.wave.cd; notifyCast('wave'); shareCast('wave', V(player.x, 0, player.z)); shockwave();
+  bigHit(V(player.x, groundY(player.x, player.z) + .2, player.z), .55, { ground: true, size: 26, ink: false, runeColor: [.6, 1.4, 2.4], sound: false });
   if (mods.echo) setTimeout(shockwave, 600);
 }
 export function castQuake() {
@@ -304,6 +313,7 @@ export function castQuake() {
   cd.quake = now0() + SPELL.quake.cd; notifyCast('quake');
   quakes.push({ o: V(player.x, 0, player.z), dir: flatForward(), d: 3, hit: new Set() });
   S.shake = Math.max(S.shake, 1.5); sound.quake(); punch(.008, .5);
+  { const f = flatForward(), c = V(player.x + f.x * 9, 0, player.z + f.z * 9); bigHit(V(c.x, groundY(c.x, c.z) + .2, c.z), .75, { ground: true, size: 20, colors: ['#1c0d05', '#ffb067'], runeColor: [2, 1, .35], sound: false }); }
 }
 export const tornadoMat = new THREE.ShaderMaterial({
   uniforms: { time: { value: 0 }, opacity: { value: 0 } },
@@ -325,7 +335,7 @@ export function castTornado(sign) {
   const f = flatForward(), r = camRight(), pos = V(player.x, 0, player.z).addScaledVector(f, 16);
   const mesh = new THREE.Mesh(tornadoGeo, tornadoMat.clone()); scene.add(mesh);
   tornados.push({ pos, vel: r.multiplyScalar(sign * 7).addScaledVector(f, 4), life: mods.tornado, max: mods.tornado, mesh, orbit: [], dmgT: 0 });
-  sound.tornado();
+  sound.tornado(); runeBurst(V(pos.x, groundY(pos.x, pos.z) + .2, pos.z), { ground: true, size: 18, color: [1, 1.3, 1.1] });
 }
 export function castStorm(target, dur = .3) { if (altOf('storm') === 'totem') return castTotem(target); if (storm.on <= 0) notifyCast('storm'); storm.on = Math.max(storm.on, dur); storm.center.lerp(target, storm.on > dur ? .15 : 1); }
 export function castBlink(pt) {
@@ -365,9 +375,12 @@ export function strokeMove(p, now) {
     if (d2(p, ptr.pts[ptr.pts.length - 1]) > 8) ptr.pts.push(p);
     if (ptr.pts.length > 60) ptr.pts.shift();
     S.stroke = ptr.pts;
+    // preparação do golpe: som subindo e cores se separando conforme o traço cresce
+    if (ptr.pts.length > 2 && ready('slash')) { chargeStart(); chargeSet(Math.min(1, Math.sqrt(d2(ptr.pts[0], p)) / (Math.max(innerWidth, innerHeight) * .45))); }
   }
 }
 export function strokeUp() {
+  chargeStop();
   if (!ptr.active) return;
   if (ptr.held) throwHeld();
   else if (!ptr.still && ptr.pts.length > 1 && d2(ptr.pts[0], ptr.pts[ptr.pts.length - 1]) > 70 && ready('slash') && spend('slash')) {
@@ -599,7 +612,8 @@ export function updateSpells(dt, now) {
   frost.t = Math.max(0, frost.t - dt);
   if (style.t > 0 && (style.t -= dt) <= 0) styleBreak('time'); style.pop = Math.max(0, style.pop - dt * 3);
   const iceActive = iceOn && spend('ice', SPELL.ice.cost * dt);
-  if (iceActive && !holding.ice) notifyCast('ice');
+  if (iceActive && !holding.ice) { notifyCast('ice'); sound.freeze(); }
+  impact.frost += ((iceActive ? 1 : 0) - impact.frost) * Math.min(1, dt * (iceActive ? 2.5 : 1.2)); // geada nas bordas da tela
   holding.ice = iceActive;
   if (iceActive) {
     const r = rayAt(aimPt.x, aimPt.y), dir = r.direction, o = camera.position.clone().addScaledVector(dir, 2.5).addScaledVector(camRight(), .4).add(V(0, -.6, 0));
@@ -618,7 +632,7 @@ export function updateSpells(dt, now) {
   // ---- escudo ----
   stats.shield = false;
   const shieldActive = shieldOn && spend('shield', SPELL.shield.cost * dt);
-  if (shieldActive && !holding.shield) notifyCast('shield');
+  if (shieldActive && !holding.shield) { notifyCast('shield'); sound.shield(); }
   holding.shield = shieldActive;
   if (shieldActive) {
     stats.shield = true; bubble.visible = true;
@@ -668,6 +682,7 @@ export function castRoots(target) {
   if (!ready('roots') || !spend('roots')) return;
   cd.roots = now0() + SPELL.roots.cd; notifyCast('roots');
   rootBurst(target, 10 * mods.rootSize, 4 * mods.freeze); shareCast('roots', target);
+  sound.roots(target); runeBurst(V(target.x, groundY(target.x, target.z) + .2, target.z), { ground: true, size: 16, color: [.5, 1.8, .4] });
   dangers.push({ x: target.x, z: target.z, r: 12, t: 1 });
 }
 export function thornRing(c, r) {
@@ -777,6 +792,7 @@ export function castClap() {
   const g = V(player.x, groundY(player.x, player.z), player.z);
   hurtArea(g, 18, 10 * mods.dmg, 28, true, true);
   shockRing(g, [4, 2.4, 6.5], 3, 45, .7, .4); shockRing(g, [2, 1, 4], 3, 25, 1.1, .2);
+  bigHit(V(g.x, g.y + .2, g.z), .85, { ground: true, size: 30, colors: ['#120a2e', '#e9d5ff'], runeColor: [1.6, 1, 2.6] });
   for (let i = 0; i < 70; i++) { const a = rand(0, 7), d = V(Math.cos(a), 0, Math.sin(a)); glow.add(g.x + d.x * 3, g.y + rand(.5, 2.5), g.z + d.z * 3, d.x * rand(15, 30), rand(0, 6), d.z * rand(15, 30), rand(.5, 1), .35, .08, [4, 2, 7], [1, .3, 2], 1, .4, 0); }
   flashLight(g.clone().add(V(0, 3, 0)), '#c4a0ff', 1500, .5); S.screenFlash = .35; S.shake = 2; punch(.025, 1.3); sound.wave(); scare(g, 60);
 }
@@ -801,6 +817,7 @@ export function castTidal() {
   const pos = V(player.x, 0, player.z).addScaledVector(f, 4);
   m.rotation.y = Math.atan2(f.x, f.z); scene.add(m);
   tides.push({ m, pos, f, life: 2.2, hit: new Set() }); S.shake = 1.4; punch(.015, .9); sound.wave();
+  bigHit(null, .7, { colors: ['#04213b', '#bae6fd'], runes: false }); nz(2.5, { f0: 900, f1: 120, gain: .5, attack: .2, rev: .6 }); // rugido de água
 }
 export function updateTides(dt, now) {
   for (const t of tides) {
@@ -877,7 +894,7 @@ export const crescentMat = new THREE.ShaderMaterial({
       float a = abs(atan(vP.y, vP.x)) / 1.15;                          // 0 = meio, 1 = ponta
       float ends = 1.0 - pow(clamp(a, 0.0, 1.0), 3.0);
       float edge = pow(t, 14.0) * 3.0, trail = pow(t, 2.2) * .9;
-      vec3 c = vec3(6.0, 8.0, 10.0) * edge + vec3(.4, 1.6, 3.2) * trail;
+      vec3 c = vec3(10.0, 8.5, 5.0) * edge + vec3(3.2, 1.7, .35) * trail; // fio branco-dourado, rastro âmbar
       gl_FragColor = vec4(c * ends * opacity, 1.0);
     }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide

@@ -52,11 +52,15 @@ export function startMusic() {
   }, 100);
 }
 // intensidade 0 (explorando) a 1 (batalha forte): decide o volume de cada camada
+// "respiro" depois de um golpe enorme: a música abaixa quase até o silêncio e volta devagar
+const duck = { k: 0, t: 0 };
+export function duckMusic(k, sec) { duck.k = Math.max(duck.k, k); duck.t = Math.max(duck.t, sec); }
 export function updateMusic(dt, intensity) {
+  if (duck.t > 0) duck.t -= dt; else duck.k = Math.max(0, duck.k - dt * .9);
   if (!M.ctx) return;
   M.level += (intensity - M.level) * Math.min(1, dt * .8);
   const vol = SFX.on ? settings.music * .9 : 0;
-  M.out.gain.value = vol;
+  M.out.gain.value = vol * (1 - duck.k);
   M.calm.gain.value = 1 - M.level * .85;
   M.fight.gain.value = M.level;
 }
