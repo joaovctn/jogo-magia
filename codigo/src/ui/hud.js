@@ -28,7 +28,7 @@ import { renderGear } from '../meta/gear.js';
 import { renderQuests } from '../meta/quests.js';
 import { deleteProfile, hasCalib, profileList, profileName, switchProfile } from '../magic/calib.js';
 import { wakeApi } from '../net/rtc.js';
-import { ALTS, altOf } from '../magic/alts.js';
+import { ALTS, altHow, altOf } from '../magic/alts.js';
 import { mods } from '../state.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
@@ -144,7 +144,10 @@ export function initMenus(actions) {
   $('spelllist').innerHTML = Object.values(RUNES).map(r => `<div class="card rune"><b>${r.icon} Runa: ${r.name}</b><span>${r.how}</span><small>Mana ${r.cost}</small></div>`).join('') +
     `<div class="card two"><b>👏 Duas mãos: Explosão arcana</b><span>Bata palmas com as duas mãos abertas: explosão em volta de você.</span><small>Mana 45</small></div><div class="card two"><b>🌊 Duas mãos: Maremoto</b><span>Empurre as duas mãos abertas para a câmera ao mesmo tempo: uma onda gigante varre tudo à frente.</span><small>Mana 50</small></div>` +
     (voice.supported ? `<div class="card"><b>🎤 Comandos de voz</b><span>${VOICE_HELP}</span><small>Ligue em Configurações</small></div>` : '') +
-    COMBOS.map(c => `<div class="card combo"><b>${c.icon} Combo: ${c.name}</b><span>${c.how}</span></div>`).join('') + SPELLS.map(s => `<div class="card"><b>${s.icon} ${s.name}</b><span>${s.how}</span><small>Mana ${s.cost}${s.hold ? '/s' : ''} · teclado: ${s.key}</small></div>`).join('') +
+    COMBOS.map(c => `<div class="card combo"><b>${c.icon} Combo: ${c.name}</b><span>${c.how}</span></div>`).join('') +
+    '<div class="card combo"><b>🌫️ Combo: Névoa cegante</b><span>Lance fogo (meteoro, brasas ou fênix) na Parede de gelo: vira névoa e os inimigos dentro erram os golpes.</span></div>' +
+    '<div class="card combo"><b>💫 Combo: Supernova</b><span>Lance um meteoro dentro do Buraco negro: a explosão causa o dobro de dano.</span></div>' +
+    Object.keys(ALTS).map(id => { const a = ALTS[id], h = altHow(id); return `<div class="card alt"><b>${a.icon} Variante: ${a.name}</b><span>${h.gesture} — mesmo gesto de ${h.base.icon} ${h.base.name}. ${h.effect}</span><small>Ative no 📖 Grimório · teclado: ${h.key}</small></div>`; }).join('') + SPELLS.map(s => `<div class="card"><b>${s.icon} ${s.name}</b><span>${s.how}</span><small>Mana ${s.cost}${s.hold ? '/s' : ''} · teclado: ${s.key}</small></div>`).join('') +
     '<div class="card"><b>☝️ Andar</b><span>Só o indicador levantado anda para frente; mova a mão para os lados para virar.</span><small>teclado: WASD</small></div>';
   // barra de magias: no celular sem câmera, tocar no ícone lança a magia
   $('spells').innerHTML = SPELLS.map(s => `<div class="sp" id="sp-${s.id}" title="${s.name}">${s.icon}<b></b><small></small></div>`).join('');

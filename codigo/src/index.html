@@ -49,7 +49,7 @@
   <div class="who">🧙 <b>Mestre Aldric</b></div>
   <p id="dlgtext"></p>
   <div id="dlgchoices" class="row"></div>
-  <small class="tap">toque para continuar</small>
+  <small class="tap">clique, toque ou Espaço para continuar</small>
 </div>
 <div id="diag" hidden>
   <canvas id="diagcam" width="240" height="180"></canvas>
@@ -67,7 +67,7 @@
 <div id="menu" class="overlay">
   <h1 id="title">Reino Arcano</h1>
   <p id="result" class="small"></p>
-  <p class="small">Controle o mago com a sua mão pela câmera.<br>Abra o grimório para ver os 10 gestos de magia.</p>
+  <p class="small">Controle o mago com a sua mão pela câmera.<br>Abra o ✋ Guia de gestos para aprender a lançar as magias.</p>
   <p class="small only-touch">Dedo na metade esquerda: andar · direita: olhar · ícones: lançar magia</p>
   <p class="small only-pc">WASD: andar · Shift: correr · Espaço: pular · clique no jogo e mexa o mouse: olhar · Q: esquivar · Esc: pausar</p>
   <div class="row">
@@ -97,7 +97,7 @@
     <button id="accbtn" class="alt">👤 Conta</button>
   </div>
   <div class="row">
-    <button id="book" class="alt">📖 Grimório</button>
+    <button id="book" class="alt">✋ Guia de gestos</button>
     <button id="quality" class="alt"></button>
     <button id="sound" class="alt"></button>
     <button id="daycycle" class="alt"></button>
@@ -105,7 +105,8 @@
   <p id="status" class="small">Gerando o reino...</p>
 </div>
 <div id="grimoire" class="overlay" hidden>
-  <h2>📖 Grimório</h2>
+  <h2>✋ Guia de gestos</h2>
+  <p class="small">Como lançar cada magia com a mão (ou pelo teclado). Para conquistar magias e variantes, use o 📖 Grimório.</p>
   <div id="spelllist"></div>
   <button id="closebook">Fechar</button>
 </div>
@@ -222,6 +223,7 @@
 </div>
 <div id="evoov" class="overlay" hidden>
   <h2>📖 Grimório</h2>
+  <p class="small">Aqui você conquista magias, variantes e evoluções com os pontos de nível. Para aprender os gestos, abra o ✋ Guia de gestos.</p>
   <p id="evolvl" class="small"></p>
   <p class="small">Cada inimigo derrotado dá experiência e cada nível dá 1 ponto. Use os pontos para conquistar magias novas (no modo batalha, história e masmorra) ou evoluir as que você já tem.</p>
   <div id="evolist"></div>

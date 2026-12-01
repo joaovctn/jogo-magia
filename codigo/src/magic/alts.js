@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { meta, saveMeta } from '../meta/talents.js';
 import { S, mods, player, stats } from '../state.js';
 import { settings } from '../core/settings.js';
-import { boltMat, cd, crystalCluster, flatForward, freezeEnemy, notifyCast, now0, ready, steamBurst, tube, withKind, zigzag } from './spells.js';
+import { SPELL, boltMat, cd, crystalCluster, flatForward, freezeEnemy, notifyCast, now0, ready, steamBurst, tube, withKind, zigzag } from './spells.js';
 import { sound } from '../core/audio.js';
 import { std } from '../core/materials.js';
 import { V, distXZ, prune } from '../core/util.js';
@@ -17,6 +17,7 @@ import { popNumber } from '../ui/hud.js';
 import { bolts } from '../fx/destruction.js';
 import { fire, glow, smk, sparks } from '../fx/particles.js';
 import { stat } from '../meta/stats.js';
+import { toast } from '../meta/achievements.js';
 // @imports-end
 // Assim dá para montar um estilo de mago (gelo controla, fogo explode, raio encadeia, arcano engana)
 // sem decorar gestos novos. Os combos entre estilos estão no fim do arquivo.
@@ -40,6 +41,22 @@ export function altOf(slot) {
 export const canUnlockAlt = id => { const a = ALTS[id]; return a && !meta.lvl.spells.includes(id) && meta.lvl.level >= a.level && meta.lvl.points >= a.pts; };
 export function unlockAlt(id) { if (!canUnlockAlt(id)) return false; meta.lvl.points -= ALTS[id].pts; meta.lvl.spells.push(id); meta.lvl.alt[ALTS[id].slot] = id; saveMeta(); return true; }
 export function chooseAlt(slot, id) { meta.lvl.alt[slot] = id; saveMeta(); }
+// como lançar uma variante: ela usa o MESMO gesto (e a mesma tecla) da magia original do encaixe
+export function altHow(id) {
+  const a = ALTS[id], b = SPELL[a.slot];
+  return { base: b, gesture: b.how.split('.')[0], key: b.key.replace(' (segure)', ', segurando'), effect: a.how.replace(/^[^:]+:\s*/, '') };
+}
+// aviso único na primeira partida com a variante ativa (para ninguém ficar sem saber como usar)
+meta.altSeen ??= {};
+export function announceAlts() {
+  for (const id of Object.values(meta.lvl.alt || {})) {
+    if (!id || meta.altSeen[id] || !ALTS[id]) continue;
+    meta.altSeen[id] = true; saveMeta();
+    const h = altHow(id);
+    toast(`${ALTS[id].icon} ${ALTS[id].name} está no lugar de ${h.base.icon} ${h.base.name}`, `Gesto: ${h.gesture} · tecla ${h.key}. ${h.effect}`);
+    return; // um por partida, para não encher a tela
+  }
+}
 
 // pagar mana e recarga das variantes (mesmas regras das magias normais)
 function pay(id) {

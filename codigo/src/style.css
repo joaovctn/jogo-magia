@@ -144,3 +144,8 @@ body.desktop #dashbtn{display:none}
 .ginv{display:flex;flex-direction:column;gap:4px}.ginv .sell{font-size:11px;padding:4px}
 .quest{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#ffffff10;margin:6px 0;max-width:620px;width:100%}.quest .bar{flex:1;height:8px}.quest.done{border:1px solid #4ade80}
 .sp.queued{animation:queuedPulse .25s ease-in-out infinite alternate;box-shadow:0 0 0 2px #fde68a,0 0 14px #fde68a}@keyframes queuedPulse{to{transform:scale(1.12)}}
+/* variantes de magia: cartão com "como lançar" e "o que faz" */
+.card.alt{background:#a855f71a;box-shadow:0 0 0 1px #a855f766}
+.cards.alts .card.alt{width:min(100%,280px)}.cards.alts .card.alt.on{box-shadow:0 0 0 2px #4ade80}
+.cards.alts .card.alt button{margin-top:6px}
+#evolist>p,#evolist>.cards.alts{grid-column:1/-1;margin:4px 0}

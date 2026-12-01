@@ -56,7 +56,7 @@ import { RtcConn } from './net/rtc.js';
 import { VERSION } from './config.js';
 import { resetDirector, updateDirector } from './enemies/director.js';
 import { updateObjectives } from './meta/objectives.js';
-import { altCounts, resetAlts, updateAlts } from './magic/alts.js';
+import { altCounts, announceAlts, resetAlts, updateAlts } from './magic/alts.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -109,7 +109,7 @@ let startedAt = 0;
 function prepare(mode) {
   if (mode !== 'free') toggleAR(false);
   resetDaily(); S.daily = false; S.duel = false; stopReplay(); dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
-  clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); resetRegions(); resetDirector(); resetAlts(); S.survival = null; abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
+  clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); resetRegions(); resetDirector(); resetAlts(); setTimeout(announceAlts, 3500); S.survival = null; abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
   Object.assign(stats, { hp: 100, maxHp: 100, mp: 100, hurtT: 0 });
   applyTalents(); applyEvolutions(); applyGear(); // talentos e evoluções valem em toda partida
   startMusic(); if (settings.voice && !voice.on) setVoice(true);
@@ -286,6 +286,11 @@ export function stepWorld(dt, real, now) {
   });
   sys('ambiente', () => updateAmbient(dt, now)); sys('destruição', () => updateDestruction(dt)); sys('partículas', () => updateFx(dt));
   sys('regiões', () => { updateRegions(dt, now); survivalTick(); }); sys('céu', () => { updateDayNight(dt); updateWeather(dt); updateWater(dt); });
+  // estes rodam mesmo com o jogo pausado (o diálogo do Aldric pausa o jogo e precisa continuar escrevendo)
+  if (S.playing && !S.paused) sys('elementos', () => updateElements(dt));
+  sys('mestre', () => updateNpc(real, now)); sys('diagnóstico', () => updateDiag(real)); voice.heardT -= real;
+  sys('toque', () => updateTouch()); sys('gravação', () => updateClip(real)); sys('controle', () => updateGamepad(real));
+  sys('acessibilidade', () => updateAccess(real)); sys('cooperativo', () => { updateCoop(real); updateCoopNet(real); }); sys('ar', () => updateAR(real));
 }
 function frame(now) {
   const real = Math.min((now - last) / 1000, .05); last = now;

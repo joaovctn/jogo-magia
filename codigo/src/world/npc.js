@@ -49,6 +49,7 @@ export const dialogOpen = () => !$('dialog').hidden;
 export function say(lines, choices = null, after = null) {
   Object.assign(dlg, { lines: Array.isArray(lines) ? lines : [lines], i: 0, shown: 0, choices, after }); speak(dlg.lines[0]);
   $('dialog').hidden = false; $('dlgchoices').innerHTML = ''; S.paused = true;
+  if (document.pointerLockElement) document.exitPointerLock?.(); // com o mouse travado no jogo, o clique não chegaria na caixa de fala
 }
 const lineDone = () => dlg.shown >= (dlg.lines[dlg.i] || '').length;
 function next() {
@@ -96,7 +97,11 @@ export function updateNpc(dt, now) {
     for (const b of $('dlgchoices').querySelectorAll('button')) b.onclick = e => { e.stopPropagation(); dlg.choices[+b.dataset.i][1](); };
   }
 }
-export function initDialog() { $('dialog').onclick = () => next(); }
+export function initDialog() {
+  $('dialog').onclick = () => next();
+  // teclado também avança a fala: Espaço, Enter ou E
+  addEventListener('keydown', e => { if (!dialogOpen() || !['Space', 'Enter', 'KeyE'].includes(e.code)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!dlg.choices || dlg.i < dlg.lines.length - 1 || !lineDone()) next(); }, true);
+}
 // voz do mestre: o próprio navegador fala (síntese de voz). Voz mais grave e devagar = velho sábio.
 function speak(text) {
   if (!settings.npcVoice && settings.npcVoice !== undefined || !window.speechSynthesis) return;
