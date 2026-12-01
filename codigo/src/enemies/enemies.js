@@ -398,10 +398,16 @@ export function hurtArea(p, r, dmg, knock, area = true, sky = false) {
     corpses.push({ e: { g: s.g, pos: s.pos, mats: [], sheep: true }, v: V(s.pos.x - p.x, 0, s.pos.z - p.z).normalize().multiplyScalar(knock).add(V(0, knock * .6, 0)), spin: V(rv(5), rv(3), rv(5)), life: 4 });
   }
 }
-const orbGeo = new THREE.IcosahedronGeometry(.35, 2);
+const orbGeo = new THREE.IcosahedronGeometry(.42, 2), beamGeo = new THREE.CylinderGeometry(.09, .22, 7, 10, 1, true).translate(0, 3.5, 0), haloGeo = new THREE.RingGeometry(.55, .75, 32);
+// orbe de vida/mana: esfera brilhante + feixe de luz subindo + anel girando. O feixe aparece de longe,
+// por cima da grama, para ninguém confundir com outra luz do cenário.
 export function dropOrb(p, kind) {
-  const m = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: kind === 'hp' ? new THREE.Color(1, 5, 1.5) : new THREE.Color(1, 2.5, 6) }));
-  m.position.copy(p); scene.add(m); orbs.push({ m, kind, life: 30, t: rand(0, 7) });
+  const col = kind === 'hp' ? new THREE.Color(1, 5, 1.5) : new THREE.Color(1, 2.5, 6);
+  const m = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: col }));
+  const fx = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
+  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(.25), opacity: .7, ...fx }));
+  const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(.6), opacity: .9, ...fx }));
+  m.add(beam, halo); m.position.copy(p); scene.add(m); orbs.push({ m, beam, halo, kind, life: 30, t: rand(0, 7) });
 }
 
 // ---------- projéteis inimigos ----------
@@ -657,11 +663,12 @@ export function updateEnemies(dt, now) {
   for (const o of orbs) {
     o.life -= dt; o.t += dt;
     const me = V(player.x, camera.position.y - .8, player.z), d = o.m.position.distanceTo(me);
-    if (d < 10) o.m.position.lerp(me, Math.min(1, dt * (12 - d) * .6));
+    o.halo.quaternion.copy(camera.quaternion); o.halo.scale.setScalar(1 + Math.sin(o.t * 5) * .15); o.beam.material.opacity = (.45 + Math.sin(o.t * 4) * .25) * Math.min(1, d / 6); // feixe some quando chega perto
+    if (d < 14) o.m.position.lerp(me, Math.min(1, dt * (16 - d) * .5)); // ímã mais forte e de mais longe
     else o.m.position.y = groundY(o.m.position.x, o.m.position.z) + 1 + Math.sin(o.t * 3) * .2;
     if (Math.random() < .4) glow.add(o.m.position.x, o.m.position.y, o.m.position.z, rv(.5), rand(.5, 1.5), rv(.5), .6, .5, .1, o.kind === 'hp' ? [1, 4, 1.2] : [1, 2, 5], [.2, .5, .2], 1, 0, 0);
     if (d < 1.4) { o.life = 0; if (o.kind === 'hp') stats.hp = Math.min(stats.maxHp, stats.hp + 20); else stats.mp = Math.min(100, stats.mp + 30); sound.pickup(); }
-    if (o.life <= 0) { scene.remove(o.m); o.m.material.dispose(); }
+    if (o.life <= 0) { scene.remove(o.m); o.m.material.dispose(); o.beam.material.dispose(); o.halo.material.dispose(); }
   }
   prune(orbs, o => o.life > 0);
   for (const r of rockRain) if ((r.t -= dt) <= 0) {

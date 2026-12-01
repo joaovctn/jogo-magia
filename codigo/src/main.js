@@ -1,6 +1,6 @@
 // Ponto de entrada: carrega o mundo (com workers), mostra o menu e roda o laço do jogo.
 // @imports-begin
-import { damageEnemy, enemies, killEnemy, makeElite, spawnEnemy } from './enemies/enemies.js';
+import { damageEnemy, dropOrb, enemies, killEnemy, makeElite, orbs, spawnEnemy } from './enemies/enemies.js';
 import { aimPoint } from './aim.js';
 import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, explode, forced, freezeEnemy, roots, rune, slash, strike, styleBreak, updateShards, withKind } from './magic/spells.js';
 import { things } from './world/things.js';
@@ -15,7 +15,7 @@ import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
 import { buff, buildExtras, chests, clearBuff, clearFires, igniteArea, shrines, updateExtras } from './world/extras.js';
 import { day } from './core/daynight.js';
 import { applyDaily, resetDaily, saveDaily } from './meta/daily.js';
-import { startMusic, updateMusic } from './core/music.js';
+import { scheduleOffline, startMusic, updateMusic } from './core/music.js';
 import { distXZ } from './core/util.js';
 import { photo, takePhotoNow } from './ui/photo.js';
 import { stat, statMax, stats2 } from './meta/stats.js';
@@ -58,7 +58,7 @@ import { resetDirector, updateDirector } from './enemies/director.js';
 import { updateObjectives } from './meta/objectives.js';
 import { altCounts, announceAlts, resetAlts, updateAlts } from './magic/alts.js';
 import { bigHit, impact, impactCounts, inkFrame, updateImpact } from './fx/impact.js';
-import { sound } from './core/audio.js';
+import { SFX, epic, renderSound, sound } from './core/audio.js';
 import { addBox, loadPhysics, physCounts, updatePhysics } from './fx/physics.js';
 import { heightAt } from './world/terrain.js';
 import { gpuGrass, refreshGrassGPU, updateGrassGPU } from './world/grassgpu.js';
@@ -227,7 +227,7 @@ function setTier(t) {
   perf.tier = t;
   fxq.keep = [1, .6, .45, .35][t]; fxq.maxPx = [300, 190, 150, 120][t];
   sun.castShadow = Q.shadow > 0 && t < 2;
-  gpuGrass.rings.forEach((r, i) => { r.mesh.visible = i === 0 ? t < 3 : t < 2; }); // grama: o anel de longe sai primeiro
+  gpuGrass.rings.forEach((r, i) => { r.want = (i === 0 ? t < 3 : t < 2) ? 1 : 0; }); // grama: o anel de longe sai primeiro (encolhendo devagar)
   if (bloom) bloom.enabled = t < 3;
   if (t > 0 && S.playing) toast(`⚙️ Gráfico ajustado (nível ${t})`, 'para manter a fluidez');
 }
@@ -285,7 +285,7 @@ export function stepWorld(dt, real, now) {
       sys('ritmo', () => updateDirector(dt)); sys('objetivos', () => updateObjectives(dt, now)); sys('variantes', () => updateAlts(dt, now));
     }
   }
-  sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); updateGrassGPU(); });
+  sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); updateGrassGPU(real); });
   sys('vida', () => updateLife(dt, now)); sys('aldeões', () => updateExtras(dt, now)); sys('efeitos', () => updateSpellFx(dt, now));
   sys('chefes', () => updateBossFx(dt)); sys('montaria', () => updateMount(dt, now)); sys('masmorra', () => updateDungeon(dt, now)); sys('eventos', () => updateEvents(dt));
   if (S.playing && !S.paused) sys('construções', () => updateBuilds(dt, now));
@@ -368,7 +368,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, renderSound, scheduleOffline, epic, SFX, dropOrb, orbs, startEvent, stopEvent, abortMission, makeElite, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

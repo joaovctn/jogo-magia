@@ -262,14 +262,16 @@ const ffPos = new Float32Array(NF * 3), ffBase = new Float32Array(NF * 3), ffPh 
 const ffGeo = new THREE.BufferGeometry();
 ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3).setUsage(THREE.DynamicDrawUsage));
 ffGeo.setAttribute('phase', new THREE.BufferAttribute(ffPh, 1));
+// vaga-lumes: cor âmbar (bem diferente do verde e do azul dos orbes de vida e mana), pequenos,
+// fracos e com pulso suave (acendem e apagam devagar, sem "piscar" do nada)
 const ffMat = new THREE.ShaderMaterial({
   uniforms: { time: { value: 0 }, alpha: { value: 0 }, map: { value: TEX.dot } },
-  vertexShader: 'attribute float phase; uniform float time; varying float vB; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vB = pow(max(0.0, sin(time*1.7 + phase*6.28)), 3.0); gl_PointSize = 260.0 / -mv.z; gl_Position = projectionMatrix * mv; }',
-  fragmentShader: 'uniform sampler2D map; uniform float alpha; varying float vB; void main(){ float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(vec3(2.2, 3.0, .6) * a * vB * alpha, 1.0); }',
+  vertexShader: 'attribute float phase; uniform float time; varying float vB; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); float s = sin(time*.9 + phase*6.28) * .5 + .5; vB = s * s; gl_PointSize = 120.0 / -mv.z; gl_Position = projectionMatrix * mv; }',
+  fragmentShader: 'uniform sampler2D map; uniform float alpha; varying float vB; void main(){ float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(vec3(1.1, .62, .2) * a * vB * alpha * .55, 1.0); }',
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
 });
 const flies = new THREE.Points(ffGeo, ffMat); flies.frustumCulled = false; scene.add(flies);
-let ffCenter = null;
+let ffCenter = null, ffScan = 0;
 function placeFly(i) {
   for (let k = 0; k < 6; k++) {
     const a = rand(0, 7), d = rand(4, 55), x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d;
@@ -284,8 +286,13 @@ function updateNight(dt, now) {
   const n = day.night;
   flies.visible = n > .3; ffMat.uniforms.alpha.value = clamp((n - .3) * 2, 0, 1); ffMat.uniforms.time.value = now / 1000;
   if (flies.visible) {
-    if (!ffCenter || Math.hypot(player.x - ffCenter.x, player.z - ffCenter.z) > 40) { ffCenter = { x: player.x, z: player.z }; for (let i = 0; i < NF; i++) placeFly(i); ffGeo.attributes.phase.needsUpdate = true; }
     const t = now / 1000;
+    if (!ffCenter) { ffCenter = true; for (let i = 0; i < NF; i++) placeFly(i); ffGeo.attributes.phase.needsUpdate = true; }
+    // quem ficou longe é trocado de lugar um de cada vez, e só enquanto está apagado (ninguém some aceso)
+    for (let k = 0; k < 8; k++) {
+      const i = (ffScan = (ffScan + 1) % NF), o = i * 3;
+      if (Math.hypot(ffBase[o] - player.x, ffBase[o + 2] - player.z) > 58 && Math.sin(t * .9 + ffPh[i] * 6.28) < -.85) { placeFly(i); ffGeo.attributes.phase.needsUpdate = true; }
+    }
     for (let i = 0; i < NF; i++) { const o = i * 3, ph = ffPh[i] * 6.28; ffPos[o] = ffBase[o] + Math.sin(t * .5 + ph) * 1.5; ffPos[o + 1] = ffBase[o + 1] + Math.sin(t * .9 + ph * 2) * .4; ffPos[o + 2] = ffBase[o + 2] + Math.cos(t * .4 + ph) * 1.5; }
     ffGeo.attributes.position.needsUpdate = true;
   }

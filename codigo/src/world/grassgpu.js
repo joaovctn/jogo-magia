@@ -23,7 +23,7 @@ import { windU } from '../core/materials.js';
 // São dois anéis: perto, tufos de 3 folhas curvas (3 segmentos); longe, folhas simples e mais largas.
 
 export const gpuGrass = { on: false, rings: [], hTex: null, fTex: null };
-const PROFILES = [null, [{ R: 18, S: .5, seg: 3, blades: 3 }, { R: 42, S: 1.25, seg: 1, blades: 3 }], [{ R: 24, S: .4, seg: 3, blades: 3 }, { R: 62, S: 1.05, seg: 1, blades: 3 }]];
+const PROFILES = [null, [{ R: 18, S: .55, seg: 3, blades: 3 }, { R: 42, S: 1.3, seg: 1, blades: 3 }], [{ R: 24, S: .45, seg: 3, blades: 3 }, { R: 62, S: 1.1, seg: 1, blades: 3 }]];
 
 // tufo: folhas finas e curvas, cada uma com "seg" segmentos (mais segmentos = curva mais suave)
 function clumpGeo(blades, seg) {
@@ -48,7 +48,7 @@ function clumpGeo(blades, seg) {
 
 const VERT = /* glsl */`
   uniform sampler2D hTex, fTex; uniform vec2 center; uniform float S, R, N, time, G, HALF, STEP, GN, GF, inner;
-  uniform vec3 me; uniform vec3 reg[3];
+  uniform vec3 me; uniform vec3 reg[3]; uniform float fadeK;
   varying float vT, vTint, vField, vLight; varying vec3 vRegion;
   #include <common>
   #include <fog_pars_vertex>
@@ -68,7 +68,7 @@ const VERT = /* glsl */`
     float blocked = mod(floor(fl / ${F_ROAD}.0), 2.0) + mod(floor(fl / ${F_WATER}.0), 2.0) + mod(floor(fl / ${F_BUILD}.0), 2.0) + mod(floor(fl / ${F_BURN}.0), 2.0);
     vField = mod(floor(fl / ${F_FIELD}.0), 2.0);
     float fade = 1.0 - smoothstep(R * .72, R, d);
-    float scl = (blocked > .5 || vField > .5 || d < inner) ? 0.0 : fade * (.75 + hsh(cell + 3.1) * .7);
+    float scl = (blocked > .5 || vField > .5 || d < inner) ? 0.0 : fade * fadeK * (.75 + hsh(cell + 3.1) * .7); // fadeK: some/volta devagar quando o desempenho ajusta
     float rot = hsh(cell + 9.7) * 6.2832, cr = cos(rot), sr = sin(rot);
     vec3 p = position; p.xz = mat2(cr, -sr, sr, cr) * p.xz;
     float hgt = (.26 + hsh(cell + 5.5) * .32) * scl; // 26 a 58 cm: na altura do joelho
@@ -119,33 +119,35 @@ export function initGrassGPU() {
   const reg = REGIONS.map(r => new THREE.Vector3(r.x, r.z, r.r));
   let inner = 0;
   for (const ring of prof) {
-    const N = Math.ceil(ring.R * 1.6 / ring.S); // grade quadrada um pouco à frente da câmera (veja center)
+    const N = Math.ceil(ring.R * 1.9 / ring.S); // grade quadrada um pouco à frente da câmera (veja center); larga o bastante para os lados da tela
     const geo = clumpGeo(ring.blades, ring.seg); geo.instanceCount = N * N;
     const mat = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         hTex: { value: gpuGrass.hTex }, fTex: { value: gpuGrass.fTex }, center: { value: new THREE.Vector2() }, S: { value: ring.S }, R: { value: ring.R }, N: { value: N },
         G: { value: G }, HALF: { value: HALF }, STEP: { value: STEP }, GN: { value: GN }, GF: { value: GF }, inner: { value: inner },
-        me: { value: new THREE.Vector3() }, reg: { value: reg }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color('#9fb7d8') }, sunK: { value: 1 }, time: windU
+        fadeK: { value: 1 }, me: { value: new THREE.Vector3() }, reg: { value: reg }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color('#9fb7d8') }, sunK: { value: 1 }, time: windU
       }]),
       vertexShader: VERT, fragmentShader: FRAG, fog: true, side: THREE.DoubleSide
     });
     mat.uniforms.time = windU; // mesmo relógio de vento das árvores
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = -1;
-    scene.add(mesh); gpuGrass.rings.push({ mesh, mat, ring, N });
+    scene.add(mesh); gpuGrass.rings.push({ mesh, mat, ring, N, want: 1 });
     inner = ring.R * .62; // o anel de fora começa onde o de dentro já está sumindo
   }
   gpuGrass.on = true;
   return true;
 }
 const fwd = new THREE.Vector3();
-export function updateGrassGPU() {
+export function updateGrassGPU(dt = .016) {
   if (!gpuGrass.on) return;
   camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
   const night = Math.min(1, sun.intensity / 3.2);
   for (const r of gpuGrass.rings) {
     const u = r.mat.uniforms;
     // centro da grade adiantado para a frente da câmera: menos tufos gastos atrás de você
-    u.center.value.set(camera.position.x + fwd.x * r.ring.R * .3, camera.position.z + fwd.z * r.ring.R * .3);
+    u.center.value.set(camera.position.x + fwd.x * r.ring.R * .2, camera.position.z + fwd.z * r.ring.R * .2);
+    // aparece/some suave (2 s) em vez de ligar e desligar de uma vez
+    u.fadeK.value += (r.want - u.fadeK.value) * Math.min(1, dt * 1.5); r.mesh.visible = u.fadeK.value > .01;
     u.me.value.set(player.x, 0, player.z);
     u.sunCol.value.copy(sun.color); u.sunK.value = .25 + night * .75;
     u.skyCol.value.setRGB(.35 + .3 * night, .42 + .3 * night, .55 + .25 * night);
