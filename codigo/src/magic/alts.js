@@ -18,7 +18,6 @@ import { bolts } from '../fx/destruction.js';
 import { fire, glow, smk, sparks } from '../fx/particles.js';
 import { stat } from '../meta/stats.js';
 import { toast } from '../meta/achievements.js';
-import { bigHit, inkFrame, runeBurst } from '../fx/impact.js';
 // @imports-end
 // Assim dá para montar um estilo de mago (gelo controla, fogo explode, raio encadeia, arcano engana)
 // sem decorar gestos novos. Os combos entre estilos estão no fim do arquivo.
@@ -79,7 +78,7 @@ export function castIceWall() {
     const p = c.clone().addScaledVector(r, i * 1.05), h = rand(2.6, 3.6), b = new THREE.Mesh(blockGeo, iceMat);
     b.position.set(p.x, groundY(p.x, p.z) + h / 2 - .2, p.z); b.scale.set(1.1, h, 1.2); b.rotation.y = Math.atan2(r.x, r.z) + rv(.15); b.castShadow = true; g.add(b);
     if (i % 3 === 0) crystalCluster(p, .4, 10); // cristais pequenos na base
-  } shockRing(V(c.x, groundY(c.x, c.z), c.z), [1.5, 3, 5], 1, 8, .6, .3); sound.icewall(c); S.shake = .7; S.hitStop = Math.max(S.hitStop, .06);
+  } shockRing(V(c.x, groundY(c.x, c.z), c.z), [1.5, 3, 5], 1, 8, .6, .3); sound.freeze?.(c); S.shake = .5;
   live.walls.push({ g, c, r, f, life: 10, grow: 0 });
 }
 export function castPrison(target) {
@@ -88,20 +87,20 @@ export function castPrison(target) {
   let n = 0;
   for (const e of enemies) if (e.alive && distXZ(e.pos, target) < 9) { freezeEnemy(e); crystalCluster(e.pos, e.radius + .5, e.frozen || 2); n++; }
   if (n >= 3) popNumber(target.clone().add(V(0, 3, 0)), `${n} CONGELADOS!`, '#bae6fd');
-  sound.freeze(target); sound.icewall(target); runeBurst(V(target.x, groundY(target.x, target.z) + .2, target.z), { ground: true, size: 20, color: [.8, 1.6, 2.6] });
+  sound.freeze?.(target);
 }
 // ---------- FOGO ----------
 export function castEmbers(target) {
   if (!pay('embers')) return;
   live.zones.push({ p: target.clone(), r: 9, life: 5, tick: 0 });
-  shockRing(target, [5, 2, .4], 2, 9, .5, .3); sound.burn(target); runeBurst(V(target.x, groundY(target.x, target.z) + .2, target.z), { ground: true, size: 20, color: [2.4, .8, .2] });
+  shockRing(target, [5, 2, .4], 2, 9, .5, .3); sound.burn?.(target);
 }
 export function castPhoenix() {
   if (!pay('phoenix')) return;
   const f = flatForward();
   live.phoenix = { f, t: .5, hit: new Set() };
   player.pushX = f.x * 48; player.pushZ = f.z * 48; player.invuln = Math.max(player.invuln, .7);
-  sound.whoosh(); punch(.012, .7); inkFrame(.06, '#3a0c02', '#ffcf7a');
+  sound.whoosh?.(); punch(.01, .6);
 }
 // ---------- RAIO ----------
 const totemMat = std({ color: '#3b3346', roughness: .8 });
@@ -113,14 +112,14 @@ export function castTotem(target) {
   const top = new THREE.Mesh(new THREE.OctahedronGeometry(.4, 0), crystalTop); top.position.y = 2.6; g.add(top);
   g.position.set(target.x, y, target.z); scene.add(g);
   live.totems.push({ g, top, life: 10, zap: 0 });
-  shockRing(V(target.x, y, target.z), [2, 2, 6], 1, 5, .5, .3); sound.thunder(target); runeBurst(V(target.x, y + .2, target.z), { ground: true, size: 12, color: [.8, 1.1, 2.8] });
+  shockRing(V(target.x, y, target.z), [2, 2, 6], 1, 5, .5, .3); sound.thunder?.(target);
 }
 export function castTempest() {
   if (!pay('tempest')) return;
   live.clouds.push({ life: 12, zap: .5 }); sound.thunder?.(V(player.x, 0, player.z));
 }
 // raio pequeno de A até B (reaproveita o visual do raio em cadeia)
-function zap(from, to) { sound.zap(to);
+function zap(from, to) {
   const geo = tube(zigzag(from, to, 8, 1.2), .1), m = new THREE.Mesh(geo, boltMat); scene.add(m); bolts.push({ mesh: m, life: .14 });
   sparks(to, 8, [2.5, 2.5, 7], 5);
 }
@@ -135,7 +134,7 @@ export function castClone() {
   const hat = new THREE.Mesh(new THREE.ConeGeometry(.3, .6, 14), mat); hat.position.y = 2.2; g.add(hat);
   g.position.set(p.x, groundY(p.x, p.z), p.z); scene.add(g);
   Object.assign(decoy, { alive: true, x: p.x, z: p.z, y: g.position.y, g, life: 8, hp: 60, hit(d) { this.hp -= d; sparks(V(this.x, this.y + 1, this.z), 6, [2, 1.2, 4], 4); if (this.hp <= 0) this.life = 0; } });
-  implode(V(p.x, g.position.y + 1, p.z), [1.5, 1, 3], 30, 3); sound.clone();
+  implode(V(p.x, g.position.y + 1, p.z), [1.5, 1, 3], 30, 3); sound.blink?.();
 }
 const holeMat = new THREE.MeshBasicMaterial({ color: '#000000' });
 const holeRing = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, .8, 4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -144,7 +143,7 @@ export function castBlackHole(target) {
   const p = target.clone().add(V(0, 2.5, 0));
   const core = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), holeMat); core.position.copy(p); scene.add(core);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.3, 2.4, 48), holeRing); ring.position.copy(p); scene.add(ring);
-  live.holes.push({ p, core, ring, life: 3.5 }); sound.implode(p); S.shake = .8; inkFrame(.05, '#05010d', '#d8b4fe');
+  live.holes.push({ p, core, ring, life: 3.5 }); sound.quake?.(); S.shake = .8;
 }
 
 // ---------- atualização de tudo que fica no mundo ----------
@@ -220,7 +219,7 @@ export function updateAlts(dt, now) {
       scene.remove(h.core, h.ring); h.core.geometry.dispose(); h.ring.geometry.dispose();
       withKind('arcane', () => hurtArea(h.p, 6, 4 * mods.dmg, 16)); shockRing(V(h.p.x, groundY(h.p.x, h.p.z), h.p.z), [3, 1.5, 5], 1, 14, .6, .3);
       for (let i = 0; i < 40; i++) glow.add(h.p.x, h.p.y, h.p.z, rv(20), rv(14), rv(20), rand(.4, .8), .5, .1, [3, 1.4, 5], [.8, .3, 1.4], 1, .5, 10);
-      S.screenFlash = .4; bigHit(h.p, .9, { colors: ['#05010d', '#e9d5ff'], runeColor: [1.6, .7, 2.6], sound: false });
+      S.shake = 1.2; S.screenFlash = .4; sound.boom?.(h.p);
     }
   }
   prune(live.holes, h => h.life > 0);
@@ -241,7 +240,7 @@ export function fireCombos(p) {
     w.life = 0; live.fogs.push({ p: w.c.clone().setY(groundY(w.c.x, w.c.z)), r: 12, life: 6 });
     popNumber(w.c.clone().add(V(0, 4, 0)), 'NÉVOA CEGANTE!', '#e2e8f0'); stat('combos', 1); steamBurst(w.c);
   }
-  for (const h of live.holes) if (h.p.distanceTo(p) < 9) { mult = 2; popNumber(h.p.clone().add(V(0, 3, 0)), 'SUPERNOVA!', '#f0abfc'); S.screenFlash = .7; stat('combos', 1); sound.supernova(); inkFrame(.18, '#000000', '#ffffff'); S.slowmo = Math.max(S.slowmo || 0, .8); }
+  for (const h of live.holes) if (h.p.distanceTo(p) < 9) { mult = 2; popNumber(h.p.clone().add(V(0, 3, 0)), 'SUPERNOVA!', '#f0abfc'); S.screenFlash = .7; stat('combos', 1); }
   return mult;
 }
 export function resetAlts() {

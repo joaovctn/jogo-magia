@@ -20,7 +20,6 @@ const server = http.createServer((req, res) => {
 }).listen(0);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
-if (process.env.RAPIER_LOCAL) await page.route('**/rapier3d-compat@0.14.0/**', r => r.fulfill({ path: process.env.RAPIER_LOCAL + r.request().url().split('rapier3d-compat@0.14.0/')[1], contentType: 'text/javascript' }));
 if (process.env.THREE_LOCAL) await page.route('**/three@0.160.0/**', r => r.fulfill({ path: process.env.THREE_LOCAL + r.request().url().split('three@0.160.0/')[1], contentType: 'text/javascript' }));
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));

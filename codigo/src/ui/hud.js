@@ -30,8 +30,6 @@ import { deleteProfile, hasCalib, profileList, profileName, switchProfile } from
 import { wakeApi } from '../net/rtc.js';
 import { ALTS, altHow, altOf } from '../magic/alts.js';
 import { mods } from '../state.js';
-import { impact } from '../fx/impact.js';
-import { composer } from '../core/engine.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -363,42 +361,18 @@ function drawOverlay(dt) {
     for (let i = 0; i < 7; i++) { const x = ((i * 397) % 100) / 100 * fx.width, y = ((i * 211) % 100) / 100 * fx.height + (3.5 - S.ink) * 20; g2d.beginPath(); g2d.ellipse(x, y, 90 + i * 20, 70 + i * 14, i, 0, 7); g2d.fill(); }
     g2d.restore();
   }
-  if (impact.frost > .02) { // geada: bordas brancas-azuladas com cristais, mais fortes nos cantos
-    const w = fx.width, h = fx.height, gr = g2d.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .35, w / 2, h / 2, Math.hypot(w, h) * .55);
-    gr.addColorStop(0, 'rgba(200,235,255,0)'); gr.addColorStop(1, `rgba(220,242,255,${.55 * impact.frost})`);
-    g2d.fillStyle = gr; g2d.fillRect(0, 0, w, h);
-    // cristais de gelo (flocos com galhos) presos nas quatro bordas, em posições fixas
-    g2d.strokeStyle = `rgba(245,252,255,${.6 * impact.frost})`; g2d.lineWidth = 1.2;
-    for (let i = 0; i < 28; i++) {
-      const side = i % 4, u = ((i * 97) % 100) / 100, inset = 8 + (i * 29) % 40;
-      const cx = side === 0 ? inset : side === 1 ? w - inset : u * w, cy = side < 2 ? u * h : side === 2 ? inset : h - inset;
-      const L = (10 + (i * 37) % 22) * impact.frost;
-      for (let j = 0; j < 6; j++) {
-        const a = j / 6 * Math.PI * 2 + i * .7, ex = cx + Math.cos(a) * L, ey = cy + Math.sin(a) * L;
-        g2d.beginPath(); g2d.moveTo(cx, cy); g2d.lineTo(ex, ey);
-        for (const sgn of [-1, 1]) { const mx = cx + Math.cos(a) * L * .55, my = cy + Math.sin(a) * L * .55, b2 = a + sgn * .7; g2d.moveTo(mx, my); g2d.lineTo(mx + Math.cos(b2) * L * .35, my + Math.sin(b2) * L * .35); }
-        g2d.stroke();
-      }
-    }
-  }
-  if (impact.ink && !composer) { g2d.fillStyle = impact.inkA; g2d.globalAlpha = .82; g2d.fillRect(0, 0, fx.width, fx.height); g2d.globalAlpha = 1; }
   if (S.screenFlash > 0) { g2d.fillStyle = `rgba(255,244,230,${S.screenFlash * .45})`; g2d.fillRect(0, 0, fx.width, fx.height); }
   g2d.lineCap = g2d.lineJoin = 'round';
   const line = (pts, width, color) => { g2d.lineWidth = width; g2d.strokeStyle = color; g2d.beginPath(); pts.forEach((p, i) => i ? g2d.lineTo(p.x, p.y) : g2d.moveTo(p.x, p.y)); g2d.stroke(); };
   const trail = S.stroke;
   if (trail && trail.length > 1) {
-    // traço dourado com brilho e uma estrela na ponta do dedo (como uma lâmina de luz sendo desenhada)
-    line(trail, 26, '#f59e0b2a'); line(trail, 10, '#fbbf24aa'); line(trail, 4, '#fde68a'); line(trail, 1.6, '#fff');
-    g2d.setLineDash([6, 8]); line([trail[0], trail[trail.length - 1]], 1.5, '#fde68a99'); g2d.setLineDash([]);
-    const tip = trail[trail.length - 1], s = 16 + Math.sin(performance.now() / 60) * 4;
-    g2d.fillStyle = '#fff8e1'; g2d.beginPath();
-    for (let i = 0; i < 8; i++) { const r = i % 2 ? s * .18 : s, a = i / 8 * Math.PI * 2; g2d.lineTo(tip.x + Math.cos(a) * r, tip.y + Math.sin(a) * r); }
-    g2d.fill();
+    line(trail, 22, '#22d3ee33'); line(trail, 8, '#67e8f9'); line(trail, 2.5, '#fff');
+    g2d.setLineDash([6, 8]); line([trail[0], trail[trail.length - 1]], 1.5, '#ffffffaa'); g2d.setLineDash([]);
   }
   if (S.lastSlash) {
     const k = S.lastSlash.t / .35, { a, b } = S.lastSlash, dx = b.x - a.x, dy = b.y - a.y, ext = .6 * (1 - k);
     const p0 = { x: a.x - dx * ext, y: a.y - dy * ext }, p1 = { x: b.x + dx * ext, y: b.y + dy * ext };
-    line([p0, p1], 34 * k, `rgba(251,191,36,${k * .35})`); line([p0, p1], 5 * k + 1, `rgba(255,248,225,${k})`);
+    line([p0, p1], 30 * k, `rgba(103,232,249,${k * .4})`); line([p0, p1], 4 * k + 1, `rgba(255,255,255,${k})`);
     if ((S.lastSlash.t -= dt) <= 0) S.lastSlash = null;
   }
   if (S.fistTime > 0 && S.hand) { const p = S.hand.pts[9]; g2d.lineWidth = 5; g2d.strokeStyle = '#fb923c'; g2d.beginPath(); g2d.arc(p.x, p.y, 60, -Math.PI / 2, -Math.PI / 2 + Math.min(1, S.fistTime / .7) * Math.PI * 2); g2d.stroke(); }

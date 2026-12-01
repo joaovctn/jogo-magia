@@ -22,7 +22,6 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 // three.js local (útil em máquina sem acesso à CDN): THREE_LOCAL=/caminho/node_modules/three/
-if (process.env.RAPIER_LOCAL) await page.route('**/rapier3d-compat@0.14.0/**', r => r.fulfill({ path: process.env.RAPIER_LOCAL + r.request().url().split('rapier3d-compat@0.14.0/')[1], contentType: 'text/javascript' }));
 if (process.env.THREE_LOCAL) {
   await page.route('**/three@0.160.0/**', r => r.fulfill({ path: process.env.THREE_LOCAL + r.request().url().split('three@0.160.0/')[1], contentType: 'text/javascript' }));
 }
@@ -82,10 +81,9 @@ await step('v15: regiões, sobrevivência, itens, missões e perfis', async () =
   const res = await page.evaluate(() => {
     const r = window.__reino, out = {};
     r.player.x = -540; r.player.z = -600; // dentro dos Picos Gelados
-    for (let i = 0; i < 6; i++) r.stepWorld(.05, .05, performance.now() + i * 50); // não depende da velocidade da máquina
     return out;
   });
-  await wait(300);
+  await wait(1200);
   const out = await page.evaluate(() => {
     const r = window.__reino, m = r.meta, out = {};
     out.region = document.getElementById('banner').textContent.includes('Picos');
@@ -105,22 +103,6 @@ await step('v15: regiões, sobrevivência, itens, missões e perfis', async () =
 await step('missões 1 a 11 começam sem erro', async () => {
   for (let id = 1; id <= 11; id++) { await page.evaluate(i => { const r = window.__reino; r.clearEnemies?.(); r.S.mode = 'story'; r.startMission(i); }, id); await wait(700); }
   await page.evaluate(() => { const r = window.__reino, d = document.getElementById('dialog'); for (let i = 0; i < 20 && !d.hidden; i++) d.click(); r.abortMission?.(); r.S.paused = false; r.S.mode = 'free'; });
-});
-await step('v17: impacto, sons, física de verdade, grama na GPU e morros', async () => {
-  const out = await page.evaluate(async () => {
-    const r = window.__reino, out = {}, step = n => { for (let i = 0; i < n; i++) r.stepWorld(.05, .05, performance.now() + i * 50); };
-    r.audioInit(); const bad = []; for (const k of Object.keys(r.sound)) { if (k === 'shoot') continue; try { r.sound[k](r.player.pos || undefined, 1); } catch (e) { bad.push(k); } }
-    out.sons = !bad.length || bad.join(',');
-    r.bigHit(new (r.scene.position.constructor)(r.player.x, 1, r.player.z - 10), 1); out.runas = r.impactCounts().bursts > 0;
-    await Promise.race([r.loadPhysics(), new Promise(o => setTimeout(o, 15000))]);
-    out.fisica = r.physCounts().ready;
-    if (out.fisica) { const W = innerWidth, H = innerHeight; r.slash({ x: W * .1, y: H * .4 }, { x: W * .9, y: H * .45 }); step(10); out.corpos = r.physCounts().bodies >= 0; }
-    out.grama = r.gpuGrass.on || !r.renderer.shadowMap.enabled; // no gráfico Baixo a grama da GPU fica desligada
-    out.morros = r.things.some(t => t.kind === 'hill');
-    out.semErros = !Object.keys(r.sysErr).length || JSON.stringify(r.sysErr);
-    return out;
-  });
-  if (Object.values(out).some(v => v !== true)) throw new Error(JSON.stringify(out));
 });
 await step('v16: inimigos novos, elites, variantes, combos, eventos e robustez', async () => {
   const out = await page.evaluate(() => {

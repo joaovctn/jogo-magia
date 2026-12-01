@@ -8,7 +8,6 @@ import { S } from '../state.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dungeonCollide } from './dungeon.js';
 import { recBreak } from '../meta/replay.js';
-import { dropStatic } from '../fx/physics.js';
 // @imports-end
 // @exported
 export const things = [], HASH = new Map(), HC = 20, buildings = [];
@@ -75,7 +74,7 @@ export function claim(t) {
   if (t.dead) return null;
   t.dead = true;
   const i = things.indexOf(t); if (i >= 0) { things[i] = things[things.length - 1]; things.pop(); }
-  hashRemove(t); t.onDestroy?.(); dropStatic(t); // a caixa de colisão da física sai junto
+  hashRemove(t); t.onDestroy?.();
   S.score += t.kind === 'building' ? 25 : t.kind === 'tree' ? 2 : 1; recBreak(t.kind);
   return t.take();
 }
