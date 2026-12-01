@@ -17,6 +17,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; // comprime luz forte como u
 renderer.toneMappingExposure = .62;
 renderer.shadowMap.enabled = Q.shadow > 0;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// sombras redesenhadas a cada 2 quadros: o mapa de sombra desenha a cena inteira de novo (vista do sol),
+// então isso corta quase metade desse custo. A 30 vezes por segundo a diferença não aparece.
+renderer.shadowMap.autoUpdate = false;
+let shadowTick = 0;
 renderer.localClippingEnabled = true; // necessário para o corte dimensional
 
 export const scene = new THREE.Scene();
@@ -28,7 +32,7 @@ export const sky = new Sky();
 sky.scale.setScalar(10000);
 // limita o brilho do céu: o sol não "vaza" no efeito de brilho e não embaça a cena
 sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( min( retColor, vec3( 2.2 ) ), 1.0 );');
-Object.entries({ turbidity: 3.5, rayleigh: 1.1, mieCoefficient: .004, mieDirectionalG: .86 }).forEach(([k, v]) => sky.material.uniforms[k].value = v);
+Object.entries({ turbidity: 2.2, rayleigh: 2.1, mieCoefficient: .003, mieDirectionalG: .86 }).forEach(([k, v]) => sky.material.uniforms[k].value = v);
 scene.add(sky);
 scene.fog = new THREE.FogExp2('#a9bfd6', .0011);
 
@@ -99,14 +103,18 @@ export const handCam = new THREE.PerspectiveCamera(50, 1, .1, 100);
 // ---------- pós-processamento ----------
 // correção de cor: um pouco mais de contraste e saturação, mais vinheta nas bordas
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, cmat: { value: new THREE.Matrix3() }, aberr: { value: 0 }, vig: { value: .32 }, grain: { value: .022 }, time: { value: 0 }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, tint: { value: new THREE.Vector3(1.02, 1, .97) } },
+  uniforms: { dark: { value: 0 }, ink: { value: 0 }, inkA: { value: new THREE.Color('#2b1259') }, inkB: { value: new THREE.Color('#ffe6b0') }, tDiffuse: { value: null }, cmat: { value: new THREE.Matrix3() }, aberr: { value: 0 }, vig: { value: .32 }, grain: { value: .022 }, time: { value: 0 }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, tint: { value: new THREE.Vector3(1.02, 1, .97) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform mat3 cmat; uniform float aberr; uniform float vig; uniform float grain; uniform float time; uniform float contrast; uniform float saturation; uniform vec3 tint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform mat3 cmat; uniform float aberr; uniform float vig; uniform float grain; uniform float time; uniform float contrast; uniform float saturation; uniform vec3 tint; uniform float dark; uniform float ink; uniform vec3 inkA; uniform vec3 inkB; varying vec2 vUv;
     void main() { vec4 c = texture2D(tDiffuse, vUv);
       if (aberr > .0005) { vec2 d = (vUv - .5) * aberr; c.r = texture2D(tDiffuse, vUv + d).r; c.b = texture2D(tDiffuse, vUv - d).b; } // cores separadas nas bordas
       vec3 col = (c.rgb - .5) * contrast + .5;
       float l = dot(col, vec3(.299, .587, .114)); col = mix(vec3(l), col, saturation) * tint;
       col = cmat * col; // correção para daltonismo (identidade = sem mudança)
+      col *= mix(vec3(1.0), vec3(.5, .4, .48) * (1.0 + .5 * smoothstep(.6, 1.0, dot(col, vec3(.33)))), dark); // céu escurece; o que brilha continua brilhando
+      if (ink > .5) { // quadro de impacto: cada pixel vira uma de duas cores pelo brilho (borda serrilhada de tinta)
+        float l2 = dot(col, vec3(.299, .587, .114)), n = fract(sin(dot(floor(vUv * vec2(220., 124.)), vec2(12.9898, 78.233))) * 43758.5453);
+        gl_FragColor = vec4(l2 > .8 + (n - .5) * .08 ? inkB : inkA, 1.0); return; }
       col *= mix(1.0, smoothstep(.95, .3, length((vUv - .5) * vec2(1.25, 1.0))), vig); // vinheta: bordas um pouco mais escuras
       col += (fract(sin(dot(vUv * 1000.0 + time, vec2(12.9898, 78.233))) * 43758.5453) - .5) * grain; // granulação de filme
       gl_FragColor = vec4(clamp(col, 0., 1.), c.a); }`
@@ -151,6 +159,7 @@ export function resize() {
 }
 addEventListener('resize', resize);
 export function render() {
+  if (renderer.shadowMap.enabled && (shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
   if (composer) { composer.render(); return; }
   renderer.autoClear = true; renderer.render(scene, camera);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam);

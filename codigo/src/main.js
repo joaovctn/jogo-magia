@@ -57,6 +57,11 @@ import { VERSION } from './config.js';
 import { resetDirector, updateDirector } from './enemies/director.js';
 import { updateObjectives } from './meta/objectives.js';
 import { altCounts, announceAlts, resetAlts, updateAlts } from './magic/alts.js';
+import { bigHit, impact, impactCounts, inkFrame, updateImpact } from './fx/impact.js';
+import { sound } from './core/audio.js';
+import { addBox, loadPhysics, physCounts, updatePhysics } from './fx/physics.js';
+import { heightAt } from './world/terrain.js';
+import { gpuGrass, refreshGrassGPU, updateGrassGPU } from './world/grassgpu.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -94,7 +99,7 @@ export function showError(where, err) {
 addEventListener('error', e => showError('página', e.error || e.message));
 addEventListener('unhandledrejection', e => showError('carregamento', e.reason));
 onResize(r => { resizeParticles(r, camera, handCam, handFx); resizeOverlay(); });
-onCarve(() => updateGrass(true));
+onCarve(() => { updateGrass(true); refreshGrassGPU(); });
 
 // ---------- partidas ----------
 async function ensureCamera() {
@@ -107,6 +112,7 @@ async function ensureCamera() {
 }
 let startedAt = 0;
 function prepare(mode) {
+  loadPhysics(); // baixa o motor de física em segundo plano na primeira partida
   if (mode !== 'free') toggleAR(false);
   resetDaily(); S.daily = false; S.duel = false; stopReplay(); dismount(); S.ink = 0; leaveDungeon(); clearBuilds(); stopEvent(); S.eventScore = 1;
   clearEnemies(); resetSpells(); resetMods(); resetMatch(stats2.best); styleBreak(); resetRegions(); resetDirector(); resetAlts(); setTimeout(announceAlts, 3500); S.survival = null; abortMission(); resetFamiliar(); clearFires(); clearBuff(); stat('games', 1);
@@ -221,6 +227,7 @@ function setTier(t) {
   perf.tier = t;
   fxq.keep = [1, .6, .45, .35][t]; fxq.maxPx = [300, 190, 150, 120][t];
   sun.castShadow = Q.shadow > 0 && t < 2;
+  gpuGrass.rings.forEach((r, i) => { r.mesh.visible = i === 0 ? t < 3 : t < 2; }); // grama: o anel de longe sai primeiro
   if (bloom) bloom.enabled = t < 3;
   if (t > 0 && S.playing) toast(`⚙️ Gráfico ajustado (nível ${t})`, 'para manter a fluidez');
 }
@@ -246,10 +253,12 @@ let loopFailed = false, handErr = false;
 // Um sistema que erra 5 vezes seguidas descansa 10 s e tenta de novo (às vezes era um estado
 // passageiro, como um inimigo que sumiu no meio da conta). Tudo fica anotado no diagnóstico.
 export const sysErr = {};
+export const sysTime = {}; // custo médio de cada sistema em ms (diagnóstico de desempenho)
 function sys(name, fn) {
   const st = sysErr[name];
   if (st && st.off > performance.now()) return;
-  try { fn(); if (st && st.n > 0) st.n -= .02; }
+  const t0 = performance.now();
+  try { fn(); sysTime[name] = (sysTime[name] || 0) * .9 + (performance.now() - t0) * .1; if (st && st.n > 0) st.n -= .02; }
   catch (err) {
     const s = sysErr[name] ??= { n: 0, off: 0, total: 0, last: '' };
     s.n++; s.total++; s.last = String(err?.message || err).slice(0, 160);
@@ -276,7 +285,7 @@ export function stepWorld(dt, real, now) {
       sys('ritmo', () => updateDirector(dt)); sys('objetivos', () => updateObjectives(dt, now)); sys('variantes', () => updateAlts(dt, now));
     }
   }
-  sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); });
+  sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); updateGrassGPU(); });
   sys('vida', () => updateLife(dt, now)); sys('aldeões', () => updateExtras(dt, now)); sys('efeitos', () => updateSpellFx(dt, now));
   sys('chefes', () => updateBossFx(dt)); sys('montaria', () => updateMount(dt, now)); sys('masmorra', () => updateDungeon(dt, now)); sys('eventos', () => updateEvents(dt));
   if (S.playing && !S.paused) sys('construções', () => updateBuilds(dt, now));
@@ -284,10 +293,11 @@ export function stepWorld(dt, real, now) {
     let n = 0; if (S.playing) for (const e of enemies) if (e.alive && distXZ(e.pos, player) < 70) n++;
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
   });
-  sys('ambiente', () => updateAmbient(dt, now)); sys('destruição', () => updateDestruction(dt)); sys('partículas', () => updateFx(dt));
+  sys('ambiente', () => updateAmbient(dt, now)); sys('física', () => updatePhysics(dt)); sys('destruição', () => updateDestruction(dt)); sys('partículas', () => updateFx(dt));
   sys('regiões', () => { updateRegions(dt, now); survivalTick(); }); sys('céu', () => { updateDayNight(dt); updateWeather(dt); updateWater(dt); });
   // estes rodam mesmo com o jogo pausado (o diálogo do Aldric pausa o jogo e precisa continuar escrevendo)
   if (S.playing && !S.paused) sys('elementos', () => updateElements(dt));
+  sys('impacto', () => updateImpact(dt, real));
   sys('mestre', () => updateNpc(real, now)); sys('diagnóstico', () => updateDiag(real)); voice.heardT -= real;
   sys('toque', () => updateTouch()); sys('gravação', () => updateClip(real)); sys('controle', () => updateGamepad(real));
   sys('acessibilidade', () => updateAccess(real)); sys('cooperativo', () => { updateCoop(real); updateCoopNet(real); }); sys('ar', () => updateAR(real));
@@ -358,7 +368,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, startEvent, stopEvent, abortMission, makeElite, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));
