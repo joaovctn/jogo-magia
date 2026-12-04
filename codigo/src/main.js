@@ -225,9 +225,12 @@ function adapt() {
     if (perf.tier > 0) setTier(perf.tier - 1); else if (r < max) setRatio(Math.min(max, r + .1));
   }
 }
-// nível 0: tudo ligado · 1: menos partículas · 2: sem sombras · 3: sem brilho (bloom)
+// nível 0: tudo ligado · 1: menos partículas e vegetação sem sombra · 2: sem sombras · 3: sem brilho (bloom)
+let vegShadow = null; // árvores/pedras/arbustos instanciados que fazem sombra (a maior parte do custo do passe de sombra)
 function setTier(t) {
   perf.tier = t;
+  if (!vegShadow) { vegShadow = []; scene.traverse(o => { if (o.isInstancedMesh && o.castShadow) vegShadow.push(o); }); }
+  for (const o of vegShadow) o.castShadow = t < 1; // casas, personagens e chefes continuam com sombra até o nível 2
   fxq.keep = [1, .6, .45, .35][t]; fxq.maxPx = [300, 190, 150, 120][t];
   sun.castShadow = Q.shadow > 0 && t < 2;
   gpuGrass.rings.forEach((r, i) => { r.want = (i === 0 ? t < 3 : t < 2) ? 1 : 0; }); // grama: o anel de longe sai primeiro, encolhendo devagar (grassgpu.js)

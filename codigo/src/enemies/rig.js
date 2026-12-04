@@ -17,10 +17,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // geometrias reaproveitadas: criar uma vez e compartilhar economiza memória de vídeo
 const cache = new Map();
 const geo = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
-export const capsule = (r, len) => geo(`c${r}|${len}`, () => new THREE.CapsuleGeometry(r, len, 6, 14));
-export const ball = (r) => geo(`b${r}`, () => new THREE.SphereGeometry(r, 22, 14));
+// divisões baixas de propósito: um boneco ocupa poucos pixels na tela, e ~30 peças com 22×14 divisões
+// davam ~16 mil triângulos por personagem (desenhados duas vezes: imagem e sombra). Com estes valores
+// cai para menos da metade e a diferença não aparece nessa distância (o sombreamento suave esconde).
+export const capsule = (r, len) => geo(`c${r}|${len}`, () => new THREE.CapsuleGeometry(r, len, 3, 9));
+export const ball = (r) => geo(`b${r}`, () => new THREE.SphereGeometry(r, 12, 8));
 // superfície de revolução: gira um perfil 2D em volta do eixo Y (bom para túnicas, capuzes, elmos)
-export const lathe = (key, pts, seg = 24) => geo(`l${key}`, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg));
+export const lathe = (key, pts, seg = 14) => geo(`l${key}`, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg));
 
 // spec: { mats: { torso, arm, leg, boot, head, hand }, s, bulk, robe, hood, ... }
 // helpers: { own, part } vindos de model() — own() clona material para piscar sozinho ao levar dano
@@ -140,8 +143,13 @@ export function skinRig(g, rig, keep = []) {
   const mats = [...byMat.keys()], parts = mats.map(m => { const list = byMat.get(m), one = mergeGeometries(list); list.forEach(x => x.dispose()); return one; });
   const geo = mergeGeometries(parts, true); parts.forEach(x => x.dispose());
   const mesh = new THREE.SkinnedMesh(geo, mats);
-  mesh.castShadow = true; mesh.frustumCulled = false; // a caixa de colisão da pose de repouso não acompanha a animação
+  mesh.castShadow = true;
   g.add(mesh); g.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones), g.matrixWorld);
+  // recorte por visão: antes era frustumCulled = false (a esfera da pose de repouso não acompanha
+  // braços e pernas animados), e TODO boneco era desenhado mesmo atrás da câmera. Agora uma esfera
+  // fixa, 60% maior que a da pose de repouso, cobre qualquer pose: o three.js pula quem está fora
+  // da câmera (e fora da área da sombra), sem recalcular nada por quadro.
+  geo.computeBoundingSphere(); mesh.boundingSphere = geo.boundingSphere.clone(); mesh.boundingSphere.radius *= 1.6;
   return mesh;
 }
