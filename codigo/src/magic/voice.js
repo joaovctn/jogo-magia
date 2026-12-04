@@ -12,6 +12,11 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const voice = { supported: !!SR, on: false, heard: '', heardT: 0 };
 const aim = () => assist(aimPoint(S.hand ? S.hand.pts[9] : center()));
 const COMMANDS = [
+  [/tempo|ampulheta|time/, '⌛ Parar o tempo', () => castRune('hourglass')],
+  [/pilar|pilares|coluna/, '🔺 Pilares de fogo', () => castRune('triangle')],
+  [/f[uú]ria|tempestade de raios/, '⚡ Fúria do trovão', () => castRune('zigzag')],
+  [/muralha|parede|espinho/, '🧱 Muralha', () => castRune('square')],
+  [/horizonte|horizon/, '🌅 Corte do Horizonte', () => { forced.horizon = true; setTimeout(() => { forced.horizon = false; }, 1500); }],
   [/meteoro|fogo|bola de fogo|meteor|fire/, '☄️ Meteoro', () => castMeteor(aim())],
   [/onda|empurra|wave|push/, '💥 Onda', () => castWave()],
   [/terremoto|terra|tremor|quake|earth/, '🌋 Terremoto', () => castQuake()],

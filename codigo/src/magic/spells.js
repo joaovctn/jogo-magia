@@ -35,6 +35,8 @@ import { UNLOCKS, isLocked } from '../meta/grimoire.js';
 import { ALTS, altOf, castBlackHole, castClone, castEmbers, castIceWall, castPhoenix, castPrison, castTempest, castTotem, fireCombos } from './alts.js';
 import { bigHit, chargeSet, chargeStart, chargeStop, impact, runeBurst } from '../fx/impact.js';
 import { castTimeStop, storeCut, timeStop } from './timestop.js';
+import { updateHorizon } from './horizon.js';
+import { settings } from '../core/settings.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -136,7 +138,7 @@ export function strike(target) {
   shockRing(target, [3, 4, 9], 1, 10, .35, .3); beam(target, [3, 4, 9], 60, 1.8, .22); punch(.004, .12);
   for (let i = 0; i < 14; i++) glow.add(target.x, target.y + .5, target.z, rv(5), rand(6, 16), rv(5), rand(.3, .6), .3, .05, ELEC, [.5, .6, 1.5], 1, .2, 12);
 }
-export function slash(a, b) {
+export function slash(a, b, max = 0) { // max: limite de objetos cortados (o Corte do Horizonte usa 20, os mais perto)
   const A = rayAt(a.x, a.y), B = rayAt(b.x, b.y);
   const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(A.direction.clone().cross(B.direction).normalize(), camera.position);
   const side = V().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -150,12 +152,15 @@ export function slash(a, b) {
     }
     return false;
   };
-  let cuts = 0;
-  for (const t of near(camera.position.x, camera.position.z, 170)) {
+  let cuts = 0, n = 0;
+  let list = near(camera.position.x, camera.position.z, 170);
+  if (max) list = list.filter(t => !t.dead).sort((p, q) => p.pos.distanceToSquared(camera.position) - q.pos.distanceToSquared(camera.position));
+  for (const t of list) {
+    if (max && n >= max) break;
     if (t.dead || t.pos.distanceTo(camera.position) > 170) continue;
     let cols = [V()], r = effR(t);
     if (t.box && t.box.hw > 4) { const c = Math.cos(t.rot), s = Math.sin(t.rot); cols = [-1, -.5, 0, .5, 1].map(f => V(f * t.box.hw * c, 0, -f * t.box.hw * s)); r = Math.min(r, t.box.hd + 2); }
-    if (hits(t.pos, r, t.height, cols)) { const g = claim(t); cuts += t.height > 6 ? 2 : 1; if (g) cutGroup(g, t.pos.clone().setY(t.pos.y + t.height / 2), t.pos.y + t.height * .12, plane, effR(t), t.height, t.kind); }
+    if (hits(t.pos, r, t.height, cols)) { n++; const g = claim(t); cuts += t.height > 6 ? 2 : 1; if (g) cutGroup(g, t.pos.clone().setY(t.pos.y + t.height / 2), t.pos.y + t.height * .12, plane, effR(t), t.height, t.kind); }
   }
   for (const e of enemies) if (e.alive && e.pos.distanceTo(camera.position) < 170 && hits(e.pos, e.radius, e.height, [V()])) {
     if (e.huge) { damageEnemy(e, 25 * mods.dmg, camera.position, 0); continue; } // chefões não partem ao meio
@@ -215,7 +220,8 @@ export const SPELLS = [
   { id: 'ice', icon: '❄️', name: 'Nevasca', how: 'Chifrinho (🤘, indicador e mindinho). Congela quem estiver no cone.', cost: 14, key: '6 (segure)', hold: true },
   { id: 'shield', icon: '🛡️', name: 'Escudo', how: 'Joinha (👍) segurado. Bloqueia dano e devolve flechas.', cost: 12, key: '7 (segure)', hold: true },
   { id: 'blink', icon: '✨', name: 'Teleporte', how: 'Três dedos (indicador, médio e anelar). Teleporta para onde aponta.', cost: 20, cd: 3000, key: '8' },
-  { id: 'roots', icon: '🌿', name: 'Raízes', how: 'Hang loose (🤙, polegar e mindinho). Raízes brotam onde você mira e prendem os inimigos.', cost: 25, cd: 4000, key: '9' }
+  { id: 'roots', icon: '🌿', name: 'Raízes', how: 'Hang loose (🤙, polegar e mindinho). Raízes brotam onde você mira e prendem os inimigos.', cost: 25, cd: 4000, key: '9' },
+  { id: 'horizon', icon: '🌅', name: 'Corte do Horizonte', how: 'As DUAS mãos em pinça ao mesmo tempo: segure até brilhar e solte. Corta tudo na altura dos olhos até 170 m; chefões levam dano extra.', cost: 60, cd: 15000, key: 'R (segure e solte)' }
 ];
 export const SPELL = Object.fromEntries(SPELLS.map(s => [s.id, s]));
 // combos: duas magias em sequência rápida viram uma terceira, mais forte
@@ -434,11 +440,18 @@ const holding = { ice: false, shield: false };
 export function updateSpells(dt, now) {
   const hand = S.hand, g = hand ? hand.gesture : 'none';
   // ---- entrada pela mão ----
-  if (g === 'pinch') { const tip = { x: (hand.pts[4].x + hand.pts[8].x) / 2, y: (hand.pts[4].y + hand.pts[8].y) / 2 }; if (!ptr.active) strokeDown(tip, now, 'hand'); else strokeMove(tip, now); }
+  const bothPinch = g === 'pinch' && S.hand2?.gesture === 'pinch';
+  if (bothPinch) { if (ptr.active && ptr.src === 'hand') { ptr.active = false; chargeStop(); } } // duas pinças = Corte do Horizonte (magic/horizon.js)
+  else if (g === 'pinch') { const tip = { x: (hand.pts[4].x + hand.pts[8].x) / 2, y: (hand.pts[4].y + hand.pts[8].y) / 2 }; if (!ptr.active) strokeDown(tip, now, 'hand'); else strokeMove(tip, now); }
   else if (ptr.active && ptr.src === 'hand') strokeUp();
-  S.fistTime = g === 'fist' ? S.fistTime + dt : 0;
+  const bothFist = g === 'fist' && S.hand2?.gesture === 'fist';
+  // dois punhos fechados juntos por 0,6 s = Parar o tempo (um punho só continua sendo o meteoro)
+  S.twoFistT = bothFist ? (S.twoFistT || 0) + dt : 0;
+  if (S.twoFistT > .6 && !S.twoFistDone) { S.twoFistDone = true; castRune('hourglass'); }
+  if (!bothFist) S.twoFistDone = false;
+  S.fistTime = g === 'fist' && !bothFist ? S.fistTime + dt : 0;
   reticle.visible = false;
-  if (g === 'fist') {
+  if (g === 'fist' && !bothFist) {
     const p = assist(aimPoint(hand.pts[9]));
     reticle.visible = true; reticle.position.copy(p).add(V(0, .3, 0)); reticle.scale.setScalar(16 * (1.2 - Math.min(1, S.fistTime / .7) * .2));
     if (S.fistTime > .7) { castMeteor(p); S.fistTime = 0; }
@@ -452,6 +465,7 @@ export function updateSpells(dt, now) {
   if (g === 'shaka' && S.lastGesture !== 'shaka') { const p = assist(aimPoint(hand.pts[9])); tryCast('roots', () => castRoots(p)); }
   updateRuneStroke(g, hand, now);
   updateTwoHands(now);
+  updateHorizon(dt, bothPinch || !!keys.KeyR || !!forced.horizon);
   S.lastGesture = g;
   const aimPt = hand && (g === 'horns') ? hand.pts[8] : center();
   let iceOn = g === 'horns' || keys.Digit6 || forced.ice, shieldOn = g === 'thumb' || keys.Digit7 || forced.shield;
@@ -716,14 +730,17 @@ export function updateRoots(dt) {
 // Com o gesto "apontar" (☝️) o jogo grava o caminho da ponta do dedo. Ao baixar o dedo,
 // o reconhecedor $1 compara o desenho com os modelos; se parecer o bastante, lança a runa.
 export const RUNES = {
-  circle: { icon: '⭕', name: 'Anel de cura', how: 'Desenhe um círculo com o indicador: cura 35 de vida.', cost: 30 },
-  triangle: { icon: '🔺', name: 'Pilares de fogo', how: 'Desenhe um triângulo: colunas de fogo explodem onde você mira.', cost: 35 },
-  zigzag: { icon: '⚡', name: 'Fúria do trovão', how: 'Desenhe um Z: raios caem nos 8 inimigos mais perto.', cost: 40 },
-  square: { icon: '🧱', name: 'Muralha de pedra', how: 'Desenhe um quadrado: uma muralha de espinhos sobe na sua frente.', cost: 35 },
-  hourglass: { icon: '⌛', name: 'Parar o tempo', how: 'Desenhe uma ampulheta (um Z que volta ao começo) ou aperte T: os inimigos congelam por 4 s. Golpes nesse tempo ficam guardados e explodem juntos quando o tempo volta. Recarga de 20 s.', cost: 50 }
+  circle: { icon: '⭕', name: 'Anel de cura', how: 'Diga "cura", aperte C ou desenhe um círculo na tela: cura 35 de vida.', cost: 30 },
+  triangle: { icon: '🔺', name: 'Pilares de fogo', how: 'Diga "pilares", aperte V ou desenhe um triângulo na tela: colunas de fogo onde você mira.', cost: 35 },
+  zigzag: { icon: '⚡', name: 'Fúria do trovão', how: 'Diga "fúria", aperte B ou desenhe um Z na tela: raios caem nos 8 inimigos mais perto.', cost: 40 },
+  square: { icon: '🧱', name: 'Muralha de pedra', how: 'Diga "muralha", aperte N ou desenhe um quadrado na tela: uma muralha de espinhos sobe na sua frente.', cost: 35 },
+  hourglass: { icon: '⌛', name: 'Parar o tempo', how: 'Feche os DOIS punhos juntos por meio segundo, diga "tempo" ou aperte T: os inimigos congelam por 4 s. Golpes nesse tempo ficam guardados e explodem juntos quando o tempo volta. Recarga de 20 s.', cost: 50 }
 };
 export const rune = { pts: [], t: 0, last: null };
 function updateRuneStroke(g, hand, now) {
+  // desenhar runa com a mão foi desligado: o indicador levantado é o gesto de ANDAR, e a câmera
+  // não pegava bem o desenho. Runas agora: voz, teclas, toque na tela; ampulheta = dois punhos.
+  if (!settings.handRunes) { rune.pts.length = 0; return; }
   if (g === 'point') {
     const p = hand.pts[8], last = rune.pts[rune.pts.length - 1];
     if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 3) rune.pts.push({ x: p.x, y: p.y, t: now });
