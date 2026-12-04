@@ -24,6 +24,7 @@ import { ddaDmg, ddaHp } from './director.js';
 import { earn, meta, saveMeta } from '../meta/talents.js';
 import { decoy } from '../magic/alts.js';
 import { storeHit, timeStop } from '../magic/timestop.js';
+import { titanDeath } from './titan.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -86,7 +87,7 @@ function hitTarget(e, dmg) {
 export const sphereG = new THREE.SphereGeometry(1, 20, 14);
 // pedra arredondada do golem: esfera bem subdividida + "ruído" suave nos vértices + normais recalculadas.
 // O ruído é de baixa frequência (ondas largas), então a pedra fica irregular mas sem quinas de triângulo.
-const boulderGeo = (() => {
+export const boulderGeo = (() => {
   const g = new THREE.IcosahedronGeometry(1, 4), p = g.attributes.position, v = new THREE.Vector3();
   for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); const n = 1 + .13 * Math.sin(v.x * 3.1 + 1.3) * Math.cos(v.y * 2.7) + .08 * Math.sin(v.z * 4.3 + v.x * 2) + .04 * Math.sin(v.y * 9 + v.z * 7); p.setXYZ(k, v.x * n, v.y * n, v.z * n); }
   g.computeVertexNormals(); return g;
@@ -148,7 +149,7 @@ const TYPES = {
   dragon: { hp: 320, speed: 16, dmg: 20, reach: 7, cd: 3, points: 1000, role: 'dragon', dodge: 0, height: 5, radius: 5, huge: true }
 };
 
-function model(type) {
+export function model(type) {
   const g = new THREE.Group(), mats = [];
   const own = m => { const c = m.clone(); if (c.isMeshStandardMaterial) addRim(c); mats.push(c); return c; };
   const part = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !!Q.shadow; parent.add(m); return m; };
@@ -382,6 +383,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
   if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }
   if (silentBody) { e.gone = true; return; }
+  if (e.type === 'titan') { for (const p of [...(e.armsE || []), ...(e.platesE || [])]) if (p.alive) killEnemy(p, e.pos, 0); titanDeath(e); e.gone = true; return; } // desmorona (enemies/titan.js)
   if (e.type === 'tentacle' || e.type === 'kraken') { // afunda no lago, espirrando água
     for (let i = 0; i < 30; i++) glow.add(e.pos.x + rv(3), WATER + .3, e.pos.z + rv(3), rv(4), rand(4, 10), rv(4), 1, .7, .2, [1.8, 2, 2.2], [.6, .7, .8], .8, .3, 12);
     corpses.push({ e, v: V(0, -4, 0), spin: V(rv(.4), 0, rv(.4)), life: 3, noGround: true }); return;

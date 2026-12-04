@@ -63,6 +63,8 @@ import { addBox, loadPhysics, physCounts, updatePhysics } from './fx/physics.js'
 import { heightAt } from './world/terrain.js';
 import { gpuGrass, refreshGrassGPU, updateGrassGPU } from './world/grassgpu.js';
 import { timeStop, updateTimeStop } from './magic/timestop.js';
+import { updateGolem } from './magic/golem.js';
+import { buildAncient, updateAncient } from './world/ancient.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -282,12 +284,12 @@ export function stepWorld(dt, real, now) {
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
       sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
-      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now));
+      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt));
       sys('ritmo', () => updateDirector(dt)); sys('objetivos', () => updateObjectives(dt, now)); sys('variantes', () => updateAlts(dt, now));
     }
   }
   sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); updateGrassGPU(dt); });
-  sys('vida', () => updateLife(dt, now)); sys('aldeões', () => updateExtras(dt, now)); sys('efeitos', () => updateSpellFx(dt, now));
+  sys('vida', () => updateLife(dt, now)); sys('santuários', () => updateAncient(dt, now)); sys('aldeões', () => updateExtras(dt, now)); sys('efeitos', () => updateSpellFx(dt, now));
   sys('chefes', () => updateBossFx(dt)); sys('montaria', () => updateMount(dt, now)); sys('masmorra', () => updateDungeon(dt, now)); sys('eventos', () => updateEvents(dt));
   if (S.playing && !S.paused) sys('construções', () => updateBuilds(dt, now));
   sys('música', () => { // quanto mais inimigos perto, mais intensa
@@ -362,7 +364,7 @@ async function boot() {
   await generateTerrain(setProgress);
   setProgress(.8, 'Construindo vilas e castelos...');
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
-  initQuests(); startLive(); initChunks(); buildWorld(); buildExtras(); buildRegions(); buildMapBase(); applyCosmetics(); initDialog(); initAccountUi(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
+  initQuests(); startLive(); initChunks(); buildWorld(); buildExtras(); buildRegions(); buildAncient(); buildMapBase(); applyCosmetics(); initDialog(); initAccountUi(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
   warmUp();
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');

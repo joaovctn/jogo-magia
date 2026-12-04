@@ -71,7 +71,8 @@ export function updateRegions(dt, now) {
 export function regionKill(e) {
   if (!e.regionBoss) return;
   const R = REGIONS.find(r => r.id === e.regionBoss); meta.regions[R.id] = true; meta.crystals += R.reward; saveMeta(); syncAltars();
-  banner(`🏆 ${R.bossName} derrotado! +${R.reward} 💎`, 4); toast(`${R.icon} ${R.name}`, 'Região libertada!');
+  const nf = ['snow', 'swamp', 'forest'].filter(id => meta.regions[id]).length; // cada guardião guardava um fragmento do selo do Titã
+  banner(`🏆 ${R.bossName} derrotado! +${R.reward} 💎 · 🔹 Fragmento do selo ${nf}/3`, 4.5); toast(`${R.icon} ${R.name}`, nf >= 3 ? 'Selo completo: o Titã vai enfrentar você enfraquecido' : 'Região libertada! Cada fragmento enfraquece o Titã');
   for (const a of region.altars) a.spawned = false;
 }
 // inimigos da região aparecem mais quando você luta dentro dela

@@ -37,6 +37,8 @@ import { bigHit, chargeSet, chargeStart, chargeStop, impact, runeBurst } from '.
 import { castTimeStop, storeCut, timeStop } from './timestop.js';
 import { updateHorizon } from './horizon.js';
 import { settings } from '../core/settings.js';
+import { summonGolem } from './golem.js';
+import { lockedMsg } from '../world/ancient.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -734,6 +736,7 @@ export const RUNES = {
   triangle: { icon: '🔺', name: 'Pilares de fogo', how: 'Diga "pilares", aperte V ou desenhe um triângulo na tela: colunas de fogo onde você mira.', cost: 35 },
   zigzag: { icon: '⚡', name: 'Fúria do trovão', how: 'Diga "fúria", aperte B ou desenhe um Z na tela: raios caem nos 8 inimigos mais perto.', cost: 40 },
   square: { icon: '🧱', name: 'Muralha de pedra', how: 'Diga "muralha", aperte N ou desenhe um quadrado na tela: uma muralha de espinhos sobe na sua frente.', cost: 35 },
+  golem: { icon: '🗿', name: 'Golem aliado', how: 'Diga "golem" ou aperte G: um golem de pedra sobe da terra e luta do seu lado por 25 s. Recarga de 30 s.', cost: 45 },
   hourglass: { icon: '⌛', name: 'Parar o tempo', how: 'Feche os DOIS punhos juntos por meio segundo, diga "tempo" ou aperte T: os inimigos congelam por 4 s. Golpes nesse tempo ficam guardados e explodem juntos quando o tempo volta. Recarga de 20 s.', cost: 50 }
 };
 export const rune = { pts: [], t: 0, last: null };
@@ -761,6 +764,9 @@ const centroidOf = pts => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y
 export function castRune(name, screenPt) {
   const R = RUNES[name];
   if (name === 'hourglass' && (timeStop.t > 0 || now0() < (cd.timestop || 0))) { spellPop('⌛', 'Ampulheta recarregando', false); return; }
+  if ((name === 'golem' || name === 'hourglass') && lockedMsg(name)) return; // magias dos Santuários Antigos (world/ancient.js)
+  if (name === 'golem' && now0() < (cd.golem || 0)) { spellPop('🗿', 'Golem recarregando', false); return; }
+  if (name === 'golem') { if (!spend('rune', R.cost)) return; cd.golem = now0() + 30000; summonGolem(); spellPop(R.icon, R.name, false); stat('casts', 1); return; }
   if (!ready('rune') || !spend('rune', R.cost)) return;
   if (name === 'hourglass') { cd.timestop = now0() + 20000; castTimeStop(); cd.rune = now0() + 1500; return; }
   cd.rune = now0() + 5000; rune.last = { name, t: .8 };

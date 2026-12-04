@@ -12,6 +12,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const voice = { supported: !!SR, on: false, heard: '', heardT: 0 };
 const aim = () => assist(aimPoint(S.hand ? S.hand.pts[9] : center()));
 const COMMANDS = [
+  [/golem|gigante de pedra/, '🗿 Golem', () => castRune('golem')],
   [/tempo|ampulheta|time/, '⌛ Parar o tempo', () => castRune('hourglass')],
   [/pilar|pilares|coluna/, '🔺 Pilares de fogo', () => castRune('triangle')],
   [/f[uú]ria|tempestade de raios/, '⚡ Fúria do trovão', () => castRune('zigzag')],

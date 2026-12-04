@@ -16,6 +16,7 @@ import { enemies, shots, spawnEnemy, sphereG } from './enemies.js';
 import { banner } from '../ui/hud.js';
 import { EDGE, LAKE, WATER } from '../world/mapdata.js';
 import { pushOut } from '../world/things.js';
+import { clearTitanFx, titanModel, updateTitan, updateTitanFx, updateTitanPart } from './titan.js';
 // @imports-end
 // Cada fase muda o jeito de lutar, então o jogador precisa "ler" o chefe:
 //   Lich   F1 rajadas de almas + esqueletos · F2 três filactérias o deixam imune até você quebrá-las
@@ -26,13 +27,17 @@ export const BOSS_TYPES = {
   lich: { hp: 260, speed: 3, dmg: 12, reach: 40, cd: 2, points: 500, role: 'lich', dodge: 0, height: 3.4, radius: 1, huge: true },
   phylactery: { hp: 8, speed: 0, dmg: 0, reach: 0, cd: 9, points: 30, role: 'phyl', dodge: 0, height: 1.2, radius: .7 },
   kraken: { hp: 380, speed: 0, dmg: 15, reach: 60, cd: 2.5, points: 700, role: 'kraken', dodge: 0, height: 7, radius: 5, huge: true },
+  titan: { hp: 520, speed: 2.2, dmg: 25, reach: 14, cd: 3, points: 3000, role: 'titan', dodge: 0, height: 42, radius: 7, huge: true },
+  titanArm: { hp: 55, speed: 0, dmg: 18, reach: 30, cd: 3, points: 200, role: 'tpart', dodge: 0, height: 26, radius: 3, huge: true },
+  titanPlate: { hp: 10, speed: 0, dmg: 0, reach: 0, cd: 99, points: 60, role: 'tpart', dodge: 0, height: 2.4, radius: 2.4 },
   tentacle: { hp: 25, speed: 0, dmg: 18, reach: 22, cd: 3, points: 40, role: 'tentacle', dodge: 0, height: 10, radius: 1.3, huge: true }
 };
-export const BOSS_NAMES = { lich: 'O Lich', kraken: 'O Kraken', dragon: 'O Dragão', boss: 'O Colosso' };
+export const BOSS_NAMES = { titan: 'O Titã Partido', lich: 'O Lich', kraken: 'O Kraken', dragon: 'O Dragão', boss: 'O Colosso' };
 const glowMat = c => new THREE.MeshBasicMaterial({ color: c, fog: false });
 
 export function bossModel(type, own) {
   const g = new THREE.Group(), add = (geo, mat, x, y, z, p = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !!Q.shadow; p.add(m); return m; };
+  if (type.startsWith('titan')) return titanModel(type, own); // enemies/titan.js
   if (type === 'lich') {
     const robe = own(new THREE.MeshStandardMaterial({ color: '#1d1430', roughness: .8, emissive: new THREE.Color(.05, 0, .1) }));
     const bone = own(new THREE.MeshStandardMaterial({ color: '#d8d0bc', roughness: .6 }));
@@ -79,12 +84,12 @@ export function bossModel(type, own) {
 
 // ---------- projéteis e perigos dos chefes ----------
 const hazards = []; // {x,z,r,t,dmg,kind}
-function telegraph(x, z, r, delay, dmg, kind = 'skull') {
+export function telegraph(x, z, r, delay, dmg, kind = 'skull') {
   const y = groundY(x, z);
   shockRing(V(x, y, z), kind === 'slam' ? [4, .8, .3] : [3, .4, 3], r * 2.2, r, delay, .3);
   hazards.push({ x, z, r, t: delay, dmg, kind });
 }
-export function clearBossFx() { hazards.length = 0; }
+export function clearBossFx() { hazards.length = 0; clearTitanFx(); }
 function updateHazards(dt) {
   for (const h of hazards) {
     h.t -= dt;
@@ -208,12 +213,14 @@ function updateTentacle(t, dt, now) {
   }
 }
 export function updateBoss(e, dt, now) {
+  if (e.type === 'titan') { updateTitan(e, dt, now); return true; }
+  if (e.type === 'titanArm' || e.type === 'titanPlate') return updateTitanPart(e, dt, now);
   if (e.type === 'lich') { updateLich(e, dt, now); return true; }
   if (e.type === 'kraken') { updateKraken(e, dt, now); return true; }
   if (e.type === 'tentacle') { updateTentacle(e, dt, now); return true; }
   if (e.type === 'phylactery') return true; // quem move é o Lich
   return false;
 }
-export function updateBossFx(dt) { updateHazards(dt); }
+export function updateBossFx(dt) { updateHazards(dt); updateTitanFx(dt); }
 // o Lich não sofre dano com as filactérias de pé; o Kraken só pelos tentáculos na fase 1
-export function bossImmune(e) { return (e.type === 'lich' && e.shielded) || (e.type === 'kraken' && e.invuln); }
+export function bossImmune(e) { return (e.type === 'titan' && e.immune) || (e.type === 'lich' && e.shielded) || (e.type === 'kraken' && e.invuln); }

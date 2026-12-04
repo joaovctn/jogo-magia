@@ -9,6 +9,7 @@ import { glow } from '../fx/particles.js';
 import { spellPop } from '../ui/feedback.js';
 import { damageEnemy, enemies } from '../enemies/enemies.js';
 import { punch } from '../fx/spellfx.js';
+import { lockedMsg } from '../world/ancient.js';
 // @imports-end
 // Reaproveita o Corte dimensional: um traço que atravessa a tela inteira na altura dos olhos vira
 // um plano quase horizontal passando pela câmera. Tudo que ele atravessa até 170 m é cortado
@@ -19,8 +20,10 @@ import { punch } from '../fx/spellfx.js';
 export const horizon = { on: false, t: 0, need: 1.2 };
 
 export function updateHorizon(dt, holding) {
+  if (horizon.lockT > 0) { horizon.lockT -= dt; if (holding) return; } // não repete o aviso a cada quadro
   if (holding && !horizon.on) {
     if (!ready('horizon')) return;
+    if (lockedMsg('horizon')) { horizon.lockT = 2; return; }
     if (stats.mp < costOf('horizon')) { spend('horizon'); return; } // mostra o aviso de mana
     horizon.on = true; horizon.t = 0; chargeStart();
   }
@@ -49,7 +52,7 @@ export function updateHorizon(dt, holding) {
   const f = flatForward();
   for (const e of enemies) if (e.alive && e.huge) {
     const dx = e.pos.x - camera.position.x, dz = e.pos.z - camera.position.z, d = Math.hypot(dx, dz);
-    if (d < 170 && (dx * f.x + dz * f.z) / (d || 1) > .3) damageEnemy(e, 45 * mods.dmg, camera.position, 0, true);
+    if (d < 170 && (dx * f.x + dz * f.z) / (d || 1) > .3) damageEnemy(e, 45 * mods.dmg * (e.type === 'titan' ? 3 : 1), camera.position, 0, true); // Titã: golpe final, dano triplo
   }
   inkFrame(.16); S.shake = Math.max(S.shake, 1.6); punch(.03, .9);
   runeBurst(camera.position.clone().addScaledVector(f, 20), { size: 46, life: 1.6 });

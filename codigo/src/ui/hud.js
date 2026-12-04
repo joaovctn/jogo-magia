@@ -32,6 +32,7 @@ import { ALTS, altHow, altOf } from '../magic/alts.js';
 import { mods } from '../state.js';
 import { impact } from '../fx/impact.js';
 import { composer } from '../core/engine.js';
+import { ancientMarks } from '../world/ancient.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -291,6 +292,11 @@ function drawMap(dt) {
   { // portal da masmorra (roxo)
     let px = (worldPortalAt.x - player.x) * k, pz = (worldPortalAt.z - player.z) * k; const l = Math.hypot(px, pz), R = W / 2 - 8;
     if (!S.dungeon && l < R * 3) { if (l > R) { px *= R / l; pz *= R / l; } g.fillStyle = '#c084fc'; g.beginPath(); g.arc(W / 2 + px, W / 2 + pz, 5, 0, 7); g.fill(); }
+  }
+  for (const a of ancientMarks()) { // Santuários Antigos (◆ dourado, preso na borda)
+    let ax = (a.x - player.x) * k, az = (a.z - player.z) * k; const l = Math.hypot(ax, az), R = W / 2 - 9;
+    if (l > R) { ax *= R / l; az *= R / l; }
+    g.fillStyle = a.color; g.font = 'bold 16px system-ui'; g.textAlign = 'center'; g.fillText('◆', W / 2 + ax, W / 2 + az + 6);
   }
   if (mission.marker) { // alvo da missão no minimapa (preso na borda se estiver longe)
     let mx = (mission.marker.x - player.x) * k, mz = (mission.marker.z - player.z) * k; const l = Math.hypot(mx, mz), R = W / 2 - 10;
