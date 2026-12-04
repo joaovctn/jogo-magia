@@ -57,7 +57,11 @@ export function hitThings(p, radius, dmg, how) {
   }
 }
 
-export const capHot = new THREE.Color(.5, 1.6, 2.2), capCool = new THREE.Color('#2a2420');
+// miolo do corte: nasce dourado e quente (a cor do traço) e esfria até a cor do material de dentro.
+// Antes era ciano esfriando para quase preto; no vídeo de referência o corte é dourado e o morro mostra terra.
+export const capHot = new THREE.Color(2.4, 1.55, .45), capCool = new THREE.Color('#2a2420');
+const CAP_COOL = { hill: new THREE.Color('#5b3b22'), tree: new THREE.Color('#8a6a3c'), building: new THREE.Color('#6e655b'), wall: new THREE.Color('#7a7268') };
+const GOLD = [2.2, 1.5, .5];
 // Personagem com ossos (SkinnedMesh): a cópia de uma malha com ossos continua presa aos ossos do
 // ORIGINAL, então as metades não acompanhariam o voo. Antes de cortar, "congelo" a pose atual:
 // calculo onde cada vértice está agora (applyBoneTransform) e troco por uma malha comum, sem ossos.
@@ -113,7 +117,7 @@ export function cutGroup(g, center, floor, plane, r, h, kind = '') {
     const pivot = new THREE.Group(); pivot.position.copy(center); copy.position.sub(center); pivot.add(copy);
     scene.add(pivot); pivot.updateMatrixWorld(true);
     const lower = cut.normal.y < -.25;
-    pieces.push({ pivot, own, cap, cut, live, fixed: lower, glowT: 1,
+    pieces.push({ pivot, own, cap, cut, live, fixed: lower, glowT: 1, cool: CAP_COOL[kind] || capCool,
       v: cut.normal.clone().multiplyScalar(lower ? 0 : 5).add(V(0, lower ? 0 : 2, 0)),
       spin: lower ? V() : V(cut.normal.z, 0, -cut.normal.x).multiplyScalar(cut.normal.y > .25 ? .7 : 1.2),
       floor, inverse: pivot.matrixWorld.clone().invert(), life: 9, mats, r, h });
@@ -121,22 +125,29 @@ export function cutGroup(g, center, floor, plane, r, h, kind = '') {
     if (!lower) { // a metade que se solta ganha um corpo físico (caixa do lado de cima/fora do corte)
       const n = cut.normal, k = Math.min(r, h) * .35;
       q.b = addBox(pivot, { half: V(r * .6, Math.max(.3, h * .3), r * .6), offset: V(n.x * k, n.y * k + (n.y > .25 ? h * .1 : 0), n.z * k), vel: away(center).multiplyScalar(2.5).addScaledVector(n, 1.2), spin: q.spin.clone().multiplyScalar(.35), mass: 1.5,
-        onLand: h > 5 && kind !== 'hill' ? (b, sp) => { if (sp > 9) crumble(q, sp); } : null }); // morro não vira blocos: o topo inteiro escorrega e fica
+        // ao bater no chão: sempre levanta poeira (proporcional ao tamanho e à força da batida);
+        // pedaço grande batendo forte despedaça — menos o morro: o topo inteiro escorrega e fica
+        onLand: (b, sp) => {
+          if (h > 5 && kind !== 'hill' && sp > 9) { crumble(q, sp); return; }
+          const big = Math.min(1, (r + h) / 14);
+          dust(pivot.position.clone().setY(Math.max(floor, pivot.position.y - h * .3)), Math.round(6 + 14 * big), 2 + r, 2 + 3 * big);
+          if (big > .4) S.shake = Math.max(S.shake, .25 + .35 * big);
+        } });
       if (q.b) q.life = kind === 'hill' ? 45 : 12; // o topo do morro fica no chão um bom tempo
     }
   }
   scene.remove(g);
   for (let i = 0; i < 30; i++) {
     const p = V(rv(r), rv(h / 2), rv(r)).add(center); p.addScaledVector(plane.normal, -plane.distanceToPoint(p));
-    glow.add(p.x, p.y, p.z, rv(3), rv(3), rv(3), rand(.5, 1.2), 1, .2, CUT, [.3, 1, 2], 1, 1, 0);
+    glow.add(p.x, p.y, p.z, rv(3), rv(3), rv(3), rand(.5, 1.2), 1, .2, GOLD, [1, .5, .15], 1, 1, 0);
   }
 }
 export const tmpM = new THREE.Matrix4();
 export function updateDestruction(dt) {
   for (const q of pieces) {
     q.life -= dt; q.glowT = Math.max(0, q.glowT - dt * .8);
-    q.own.forEach(m => m.emissive?.setRGB(.08 * q.glowT, .45 * q.glowT, .6 * q.glowT));
-    q.cap.color.lerpColors(capCool, capHot, q.glowT);
+    q.own.forEach(m => m.emissive?.setRGB(.6 * q.glowT, .35 * q.glowT, .08 * q.glowT)); // brilho dourado esfriando
+    q.cap.color.lerpColors(q.cool, capHot, q.glowT);
     if (q.b && !q.b.gone) { if (q.life < 1.5) { removeBody(q.b); q.b = null; } } // a física move o pedaço
     else if (!q.fixed) {
       q.v.y -= 14 * dt; q.pivot.position.addScaledVector(q.v, dt);

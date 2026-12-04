@@ -399,9 +399,20 @@ export function hurtArea(p, r, dmg, knock, area = true, sky = false) {
   }
 }
 const orbGeo = new THREE.IcosahedronGeometry(.35, 2);
+// Feixe de luz vertical sobre cada orbe, para achar no meio do mato e dos vaga-lumes.
+// É um cilindro aberto, aditivo, que some para o alto (uv.y) e ignora a neblina: dá para ver de longe.
+// depthTest ligado: grama e casas na frente escondem a base, mas o feixe sobe acima delas.
+const beamGeo = new THREE.CylinderGeometry(.16, .32, 9, 10, 1, true); beamGeo.translate(0, 4.5, 0);
+const beamMat = c => new THREE.ShaderMaterial({
+  uniforms: { col: { value: new THREE.Color(...c) }, a: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+  vertexShader: 'varying float vY; void main() { vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 col; uniform float a; varying float vY; void main() { gl_FragColor = vec4(col * pow(1.0 - vY, 1.6) * a, 1.0); }'
+});
+const BEAM = { hp: beamMat([.25, 1.1, .35]), mp: beamMat([.25, .55, 1.3]) };
 export function dropOrb(p, kind) {
   const m = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: kind === 'hp' ? new THREE.Color(1, 5, 1.5) : new THREE.Color(1, 2.5, 6) }));
-  m.position.copy(p); scene.add(m); orbs.push({ m, kind, life: 30, t: rand(0, 7) });
+  const beam = new THREE.Mesh(beamGeo, (BEAM[kind] || BEAM.mp).clone()); beam.frustumCulled = false; beam.renderOrder = 2; // cópia do material: cada feixe pisca no seu ritmo
+  m.position.copy(p); scene.add(m, beam); orbs.push({ m, beam, kind, life: 30, t: rand(0, 7) });
 }
 
 // ---------- projéteis inimigos ----------
@@ -659,9 +670,14 @@ export function updateEnemies(dt, now) {
     const me = V(player.x, camera.position.y - .8, player.z), d = o.m.position.distanceTo(me);
     if (d < 10) o.m.position.lerp(me, Math.min(1, dt * (12 - d) * .6));
     else o.m.position.y = groundY(o.m.position.x, o.m.position.z) + 1 + Math.sin(o.t * 3) * .2;
+    // feixe: fica no chão embaixo do orbe; nos últimos 6 s pisca cada vez mais rápido (vai sumir!)
+    o.beam.position.set(o.m.position.x, groundY(o.m.position.x, o.m.position.z), o.m.position.z);
+    const blink = o.life < 6 ? (Math.sin(o.t * (10 + (6 - o.life) * 3)) > 0 ? 1 : .15) : 1;
+    o.beam.visible = d > 2.5; o.beam.scale.set(1, .85 + Math.sin(o.t * 4) * .15, 1); o.m.visible = blink > .5 || o.life >= 6;
+    o.beam.material.uniforms.a.value = blink;
     if (Math.random() < .4) glow.add(o.m.position.x, o.m.position.y, o.m.position.z, rv(.5), rand(.5, 1.5), rv(.5), .6, .5, .1, o.kind === 'hp' ? [1, 4, 1.2] : [1, 2, 5], [.2, .5, .2], 1, 0, 0);
     if (d < 1.4) { o.life = 0; if (o.kind === 'hp') stats.hp = Math.min(stats.maxHp, stats.hp + 20); else stats.mp = Math.min(100, stats.mp + 30); sound.pickup(); }
-    if (o.life <= 0) { scene.remove(o.m); o.m.material.dispose(); }
+    if (o.life <= 0) { scene.remove(o.m, o.beam); o.m.material.dispose(); o.beam.material.dispose(); }
   }
   prune(orbs, o => o.life > 0);
   for (const r of rockRain) if ((r.t -= dt) <= 0) {
