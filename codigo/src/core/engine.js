@@ -103,14 +103,15 @@ export const handCam = new THREE.PerspectiveCamera(50, 1, .1, 100);
 // ---------- pós-processamento ----------
 // correção de cor: um pouco mais de contraste e saturação, mais vinheta nas bordas
 const GradeShader = {
-  uniforms: { dark: { value: 0 }, ink: { value: 0 }, inkA: { value: new THREE.Color('#2b1259') }, inkB: { value: new THREE.Color('#ffe6b0') }, tDiffuse: { value: null }, cmat: { value: new THREE.Matrix3() }, aberr: { value: 0 }, vig: { value: .32 }, grain: { value: .022 }, time: { value: 0 }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, tint: { value: new THREE.Vector3(1.02, 1, .97) } },
+  uniforms: { still: { value: 0 }, dark: { value: 0 }, ink: { value: 0 }, inkA: { value: new THREE.Color('#2b1259') }, inkB: { value: new THREE.Color('#ffe6b0') }, tDiffuse: { value: null }, cmat: { value: new THREE.Matrix3() }, aberr: { value: 0 }, vig: { value: .32 }, grain: { value: .022 }, time: { value: 0 }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, tint: { value: new THREE.Vector3(1.02, 1, .97) } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform mat3 cmat; uniform float aberr; uniform float vig; uniform float grain; uniform float time; uniform float contrast; uniform float saturation; uniform vec3 tint; uniform float dark; uniform float ink; uniform vec3 inkA; uniform vec3 inkB; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform mat3 cmat; uniform float aberr; uniform float vig; uniform float grain; uniform float time; uniform float contrast; uniform float saturation; uniform vec3 tint; uniform float dark; uniform float still; uniform float ink; uniform vec3 inkA; uniform vec3 inkB; varying vec2 vUv;
     void main() { vec4 c = texture2D(tDiffuse, vUv);
       if (aberr > .0005) { vec2 d = (vUv - .5) * aberr; c.r = texture2D(tDiffuse, vUv + d).r; c.b = texture2D(tDiffuse, vUv - d).b; } // cores separadas nas bordas
       vec3 col = (c.rgb - .5) * contrast + .5;
       float l = dot(col, vec3(.299, .587, .114)); col = mix(vec3(l), col, saturation) * tint;
       col = cmat * col; // correção para daltonismo (identidade = sem mudança)
+      { float ls = dot(col, vec3(.299, .587, .114)); col = mix(col, vec3(ls) * vec3(.72, .9, 1.3), still * .85); } // tempo parado: azulado e quase sem cor
       col *= mix(vec3(1.0), vec3(.5, .4, .48) * (1.0 + .5 * smoothstep(.6, 1.0, dot(col, vec3(.33)))), dark); // céu escurece; o que brilha continua brilhando
       if (ink > .5) { // quadro de impacto: cada pixel vira uma de duas cores pelo brilho (borda serrilhada de tinta)
         float l2 = dot(col, vec3(.299, .587, .114)), n = fract(sin(dot(floor(vUv * vec2(220., 124.)), vec2(12.9898, 78.233))) * 43758.5453);

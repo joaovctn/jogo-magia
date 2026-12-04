@@ -23,6 +23,7 @@ import { gearDrop } from '../meta/gear.js';
 import { ddaDmg, ddaHp } from './director.js';
 import { earn, meta, saveMeta } from '../meta/talents.js';
 import { decoy } from '../magic/alts.js';
+import { storeHit, timeStop } from '../magic/timestop.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -328,6 +329,7 @@ export function spawnEnemy(type, at) {
 
 export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (!e.alive) return;
+  if (timeStop.t > 0 && !e.puppet) { storeHit(e, dmg, from, knock, area); return; } // aplicado quando o tempo voltar
   if (e.puppet) { puppetHit(e, dmg, knock); if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, '#ffd36b'); return; } // dano vai para o servidor
   if (bossImmune(e)) { if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#c4b5fd'); sparks(from?.clone?.() || e.pos.clone(), 6, [2, 1, 4], 4); return; }
   // cavaleiro com escudo: bloqueia parte do dano que vem de frente (menos de área)
@@ -436,6 +438,7 @@ function shoot(e, kind) {
   sound.shoot(kind, e.pos);
 }
 function updateShots(dt) {
+  if (timeStop.t > 0) return; // flechas e bolas de fogo param no ar
   for (const s of shots) {
     s.life -= dt;
     if ((s.kind === 'fire' || s.kind === 'soul') && !s.friendly) { // bola de fogo e alma perseguem um pouco
@@ -560,6 +563,7 @@ function steer(e, dir) {
 export function updateEnemies(dt, now) {
   for (const e of enemies) {
     if (!e.alive) continue;
+    if (timeStop.t > 0 && !e.puppet) continue; // tempo parado: congela no meio do movimento
     e.flash = Math.max(0, e.flash - dt * 4); e.cdT -= dt; e.special -= dt;
     if (e.ward) { const b = e.g.userData.bubble; b.rotation.y += dt * .8; b.rotation.x += dt * .3; b.material.opacity = .4 + Math.sin(now / 200) * .15; }
     if (e.g.userData.body) { const k = 1 + Math.sin(now / 150 + e.phase) * .08; e.g.userData.body.scale.set(k, .8 / k, k); } // gosma pulsando

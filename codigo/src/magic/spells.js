@@ -34,6 +34,7 @@ import { mCast, match } from '../meta/matchstats.js';
 import { UNLOCKS, isLocked } from '../meta/grimoire.js';
 import { ALTS, altOf, castBlackHole, castClone, castEmbers, castIceWall, castPhoenix, castPrison, castTempest, castTotem, fireCombos } from './alts.js';
 import { bigHit, chargeSet, chargeStart, chargeStop, impact, runeBurst } from '../fx/impact.js';
+import { castTimeStop, storeCut, timeStop } from './timestop.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -158,6 +159,7 @@ export function slash(a, b) {
   }
   for (const e of enemies) if (e.alive && e.pos.distanceTo(camera.position) < 170 && hits(e.pos, e.radius, e.height, [V()])) {
     if (e.huge) { damageEnemy(e, 25 * mods.dmg, camera.position, 0); continue; } // chefões não partem ao meio
+    if (timeStop.t > 0) { storeCut(e, plane); cuts++; continue; } // tempo parado: o corte fica guardado (magic/timestop.js)
     killEnemy(e, camera.position, 0, true); cuts++;
     cutGroup(e.g, e.pos.clone().setY(e.pos.y + e.height / 2), e.pos.y, plane, e.radius, e.height);
   }
@@ -717,7 +719,8 @@ export const RUNES = {
   circle: { icon: '⭕', name: 'Anel de cura', how: 'Desenhe um círculo com o indicador: cura 35 de vida.', cost: 30 },
   triangle: { icon: '🔺', name: 'Pilares de fogo', how: 'Desenhe um triângulo: colunas de fogo explodem onde você mira.', cost: 35 },
   zigzag: { icon: '⚡', name: 'Fúria do trovão', how: 'Desenhe um Z: raios caem nos 8 inimigos mais perto.', cost: 40 },
-  square: { icon: '🧱', name: 'Muralha de pedra', how: 'Desenhe um quadrado: uma muralha de espinhos sobe na sua frente.', cost: 35 }
+  square: { icon: '🧱', name: 'Muralha de pedra', how: 'Desenhe um quadrado: uma muralha de espinhos sobe na sua frente.', cost: 35 },
+  hourglass: { icon: '⌛', name: 'Parar o tempo', how: 'Desenhe uma ampulheta (um Z que volta ao começo) ou aperte T: os inimigos congelam por 4 s. Golpes nesse tempo ficam guardados e explodem juntos quando o tempo volta. Recarga de 20 s.', cost: 50 }
 };
 export const rune = { pts: [], t: 0, last: null };
 function updateRuneStroke(g, hand, now) {
@@ -740,7 +743,9 @@ function updateRuneStroke(g, hand, now) {
 const centroidOf = pts => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
 export function castRune(name, screenPt) {
   const R = RUNES[name];
+  if (name === 'hourglass' && (timeStop.t > 0 || now0() < (cd.timestop || 0))) { spellPop('⌛', 'Ampulheta recarregando', false); return; }
   if (!ready('rune') || !spend('rune', R.cost)) return;
+  if (name === 'hourglass') { cd.timestop = now0() + 20000; castTimeStop(); cd.rune = now0() + 1500; return; }
   cd.rune = now0() + 5000; rune.last = { name, t: .8 };
   spellPop(R.icon, R.name, false); stat('casts', 1); stat('runes', 1); vibrate(50);
   const target = assist(aimPoint(screenPt || center())), g = V(player.x, groundY(player.x, player.z), player.z);

@@ -36,7 +36,8 @@ export function updateMount(dt, now) {
   mount.speed += (want - mount.speed) * Math.min(1, dt * 1.2);
   const gy = groundY(player.x, player.z);
   if (mount.landing) { mount.alt = Math.max(0, mount.alt - 14 * dt); if (mount.alt <= 0) { dismount(); dust(V(player.x, gy, player.z), 30, 5, 6); return; } }
-  else mount.alt = clamp(mount.alt + (-player.pitch * 38 + (mount.alt < 12 ? 6 : 0)) * dt, 3, 140);
+  // pitch > 0 = olhando para cima (mesmo sinal da câmera): sobe. Antes o sinal estava invertido.
+  else mount.alt = clamp(mount.alt + (player.pitch * 38 + (mount.alt < 12 ? 6 : 0)) * dt, 3, 140);
   player.x = clamp(player.x + f.x * mount.speed * dt, -EDGE, EDGE); player.z = clamp(player.z + f.z * mount.speed * dt, -EDGE, EDGE);
   player.fly = mount.alt;
   // o dragão fica embaixo da câmera, inclinando nas curvas

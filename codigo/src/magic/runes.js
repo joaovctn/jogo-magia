@@ -46,7 +46,9 @@ const SHAPES = {
   circle: Array.from({ length: 49 }, (_, i) => ({ x: Math.cos(-Math.PI / 2 + i / 48 * Math.PI * 2), y: Math.sin(-Math.PI / 2 + i / 48 * Math.PI * 2) })),
   triangle: poly([{ x: 0, y: -1 }, { x: .9, y: .7 }, { x: -.9, y: .7 }, { x: 0, y: -1 }]),
   zigzag: poly([{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: -1, y: 1 }, { x: 1, y: 1 }]),
-  square: poly([{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }, { x: -1, y: -1 }])
+  square: poly([{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }, { x: -1, y: -1 }]),
+  // ampulheta: um Z que volta ao começo pela diagonal (fechado, ao contrário do zigue-zague)
+  hourglass: poly([{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: -1, y: 1 }, { x: 1, y: 1 }, { x: -1, y: -1 }])
 };
 const TEMPLATES = [];
 for (const [name, pts] of Object.entries(SHAPES)) {
