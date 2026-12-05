@@ -36,6 +36,7 @@ import { ancientMarks } from '../world/ancient.js';
 import { startNgPlus } from '../meta/ngplus.js';
 import { wfx } from '../core/weatherfx.js';
 import { highlightCount, highlightsStop, shareHighlights } from './highlights.js';
+import { awaken, masteryLvl } from '../magic/power.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -203,6 +204,13 @@ async function renderBoard(el) {
 }
 export function showEnd({ title, text, score, wave, mode, duration, crystals, canSave }) {
   highlightsStop(); $('endclips').hidden = true;
+  { // nota da partida: inimigos por minuto e maior combo (só em partidas de verdade, com 1 min ou mais)
+    const min = Math.max(1, (duration || 60) / 60), kpm = match.kills / min, c = match.maxCombo || 0;
+    const r = kpm >= 14 && c >= 12 ? 'S' : kpm >= 9 && c >= 7 ? 'A' : kpm >= 4 ? 'B' : 'C';
+    let st = $('endrank'); if (!st) { st = document.createElement('div'); st.id = 'endrank'; $('endtitle').before(st); }
+    st.className = 'rank r' + r; st.textContent = r; st.hidden = !match.kills;
+    st.style.animation = 'none'; void st.offsetWidth; st.style.animation = '';
+  }
   setTimeout(() => { const n = highlightCount(); $('endclips').hidden = !n; $('endclips').textContent = `🎬 Melhores momentos (${n})`; }, 500); // o último trecho fecha um instante depois
   $('endtitle').textContent = title; $('endtext').textContent = text;
   $('endcrystals').textContent = crystals ? `+ 💎 ${crystals} cristais` : '';
@@ -331,6 +339,7 @@ export function updateHud(dt, now) {
   $('map').style.visibility = S.dungeon ? 'hidden' : '';
   if (weather.k.rain > .45) lines.push('🌧️ Chuva: raio +50%, fogo −40%, inimigos molhados'); else if (weather.k.fog > .5) lines.push('🌫️ Neblina: arqueiros erram mais');
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
+  if (S.playing && (awaken.meter > 0 || awaken.t > 0)) lines.push(awaken.t > 0 ? `✨ DESPERTAR ${Math.ceil(awaken.t)}s` : awaken.meter >= 100 ? '⚡ DESPERTAR PRONTO (X)' : `⚡ Despertar ${Math.floor(awaken.meter)}%`);
   if (wfx.cur && S.playing) lines.push(wfx.cur.txt.split(':')[0]); // ícone e nome do clima que está mudando as magias
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
@@ -364,7 +373,7 @@ export function updateHud(dt, now) {
     const alt = altOf(s.id), A = alt && ALTS[alt]; // com variante ativa, mostra a recarga e o custo DELA
     el.querySelector('b').style.height = (A ? clamp(((cd[alt] || 0) - now) / A.cd, 0, 1) : cdFrac(s.id, now)) * 100 + '%';
     const cost = A ? A.cost * mods.cost : costOf(s.id);
-    el.querySelector('small').textContent = S.ar ? '' : Math.round(cost); // custo de mana em todos os modos
+    { const lv = masteryLvl(s.id); el.querySelector('small').textContent = S.ar ? '' : (lv ? '★'.repeat(lv) + ' ' : '') + Math.round(cost); } // custo de mana + estrelas de maestria
     el.classList.toggle('off', !S.ar && stats.mp < cost);
     el.classList.toggle('on', !!(act === s.id || forced[s.id]));
     el.classList.toggle('locked', isLocked(s.id));

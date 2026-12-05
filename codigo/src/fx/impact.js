@@ -10,6 +10,7 @@ import { duckMusic } from '../core/music.js';
 import { V, prune } from '../core/util.js';
 import { epicMoment } from '../ui/highlights.js';
 import { rumble } from '../ui/feedback.js';
+import { grassWave } from '../world/grassgpu.js';
 // @imports-end
 // Um golpe que parece enorme tem quatro tempos:
 //   1. preparação  — a tela "segura o fôlego": cores se separam, som agudo subindo (charge)
@@ -89,7 +90,7 @@ export function bigHit(pos, k = 1, { ink = true, colors, runes = true, size, gro
   // golpes em sequência (chuva de meteoros, várias magias juntas): só o primeiro congela e pinta a tela,
   // senão vira um pisca-pisca cansativo. Os outros ganham só câmera, runas e som.
   const now = performance.now(), fresh = now - impact.last > 450; if (fresh) impact.last = now;
-  if (fresh) { epicMoment(k * 10, 'golpe'); rumble(k); } // nota para os melhores momentos + vibração proporcional
+  if (fresh) { epicMoment(k * 10, 'golpe'); rumble(k); if (pos) grassWave(pos, k); } // + onda na grama (world/grassgpu.js) // nota para os melhores momentos + vibração proporcional
   if (fresh) S.hitStop = Math.max(S.hitStop, .05 + .1 * k);
   S.shake = Math.max(S.shake, .6 + .8 * k);
   punch(.006 + .018 * k, .25 + .5 * k);

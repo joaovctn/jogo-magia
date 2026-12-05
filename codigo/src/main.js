@@ -12,7 +12,7 @@ import { gameOver, showEnd, togglePause } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
 import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
-import { buff, buildExtras, chests, clearBuff, clearFires, igniteArea, shrines, updateExtras } from './world/extras.js';
+import { buff, buildExtras, cheerPeople, chests, clearBuff, clearFires, igniteArea, shrines, updateExtras } from './world/extras.js';
 import { day } from './core/daynight.js';
 import { applyDaily, resetDaily, saveDaily } from './meta/daily.js';
 import { startMusic, updateMusic } from './core/music.js';
@@ -61,7 +61,7 @@ import { CUTCOL, bigHit, impact, impactCounts, inkFrame, updateImpact } from './
 import { sound } from './core/audio.js';
 import { addBox, loadPhysics, physCounts, updatePhysics } from './fx/physics.js';
 import { heightAt } from './world/terrain.js';
-import { gpuGrass, refreshGrassGPU, updateGrassGPU } from './world/grassgpu.js';
+import { gpuGrass, refreshGrassGPU, updateGrassGPU, updateGrassWave } from './world/grassgpu.js';
 import { timeStop, updateTimeStop } from './magic/timestop.js';
 import { golem, updateGolem } from './magic/golem.js';
 import { ANCIENT, buildAncient, updateAncient } from './world/ancient.js';
@@ -75,6 +75,8 @@ import { clearIce, updateIce } from './fx/icefloor.js';
 import { introSeek, playIntro, updateIntro } from './ui/intro.js';
 import { highlightsStart, highlightsStop } from './ui/highlights.js';
 import { skyLife, updateSky } from './world/sky.js';
+import { updateCine } from './fx/cinema.js';
+import { awaken, masteryLvl, perfectCut, tryAwaken, updatePower } from './magic/power.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -304,7 +306,7 @@ export function stepWorld(dt, real, now) {
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
       sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
-      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('gelo', () => updateIce(dt));
+      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('gelo', () => updateIce(dt));
   sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
     const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
     shadowCalm.last.copy(c); shadowCalm.lastY = camera.rotation.y;
@@ -313,7 +315,7 @@ export function stepWorld(dt, real, now) {
       sys('ritmo', () => updateDirector(dt)); sys('objetivos', () => updateObjectives(dt, now)); sys('variantes', () => updateAlts(dt, now));
     }
   }
-  sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); updateGrassGPU(dt); });
+  sys('terreno', () => { updateTerrain(); updateTrees(); updateGrass(); updateGrassGPU(dt); updateGrassWave(dt); });
   sys('vida', () => updateLife(dt, now)); sys('santuários', () => updateAncient(dt, now)); sys('aldeões', () => updateExtras(dt, now)); sys('efeitos', () => updateSpellFx(dt, now));
   sys('chefes', () => updateBossFx(dt)); sys('montaria', () => updateMount(dt, now)); sys('masmorra', () => updateDungeon(dt, now)); sys('eventos', () => updateEvents(dt));
   if (S.playing && !S.paused) sys('construções', () => updateBuilds(dt, now));
@@ -343,7 +345,7 @@ function frame(now) {
   sys('luz', () => { dungeonLight(); arAfterLight(); updatePostFx(); grade.uniforms.time.value = now % 1000; });
   sys('mão 3D', () => updateHand(real, now));
   sys('lotes', () => rebuildBatches());
-  sys('abertura', () => updateIntro(real)); // depois do jogador: a abertura comanda a câmera
+  sys('abertura', () => { updateIntro(real); updateCine(real); }); // depois do jogador: abertura e finalização comandam a câmera
   sys('desenho', () => render());
   sys('foto', () => { if (photo.want) takePhotoNow(renderer.domElement); if (clip.want) { clip.want = false; recordClip(renderer.domElement); } });
   sys('interface', () => updateHud(real, now));
@@ -399,7 +401,7 @@ async function boot() {
   if (!meta.introSeen && !window.__fakeLandmarks && !navigator.webdriver) playIntro(() => showMenu('Reino Arcano')); // primeira visita: abertura (testes automáticos pulam)
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

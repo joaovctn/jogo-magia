@@ -21,6 +21,7 @@ import { scene } from '../core/engine.js';
 import { toast } from '../meta/achievements.js';
 import { epicMoment } from '../ui/highlights.js';
 import { rumble } from '../ui/feedback.js';
+import { killCam } from '../fx/cinema.js';
 // @imports-end
 // Um gigante de pedra e runas de uns 40 m. Ele não morre só com dano: é preciso desmontá-lo.
 //   Fase 1 — os BRAÇOS: dois inimigos separados presos aos ombros. Cada um levanta e esmaga onde
@@ -216,7 +217,7 @@ export function updateTitanFx(dt) {
 export function clearTitanFx() { for (const r of titanFx.rocks) scene.remove(r.m); titanFx.rocks.length = 0; }
 // morte: o Titã desmorona em pedaços
 export function titanDeath(e) {
-  epicMoment(100, 'Titã'); rumble(1, 600);
+  epicMoment(100, 'Titã'); rumble(1, 600); killCam(e, true);
   S.hitStop = .8; S.slowmo = 2; inkFrame(.25); bigHit(e.pos.clone().setY(e.pos.y + 25), 1, { size: 50 });
   banner('🏆 O Titã Partido caiu! O reino está salvo!', 5); toast('🗿 Titã derrotado', 'Você selou o Titã para sempre');
   e.g.updateMatrixWorld(true);

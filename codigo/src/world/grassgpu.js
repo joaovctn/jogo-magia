@@ -22,6 +22,10 @@ import { windU } from '../core/materials.js';
 //   • longe: os tufos encolhem até sumir no raio máximo (sem "borda" visível).
 // São dois anéis: perto, tufos de 3 folhas curvas (3 segmentos); longe, folhas simples e mais largas.
 
+// onda na grama (golpes grandes): bigHit chama grassWave; updateGrassWave faz o anel crescer e enfraquecer
+export const grassWaveU = new THREE.Vector4(0, 0, 0, 0);
+export function grassWave(p, k = 1) { if (k < grassWaveU.w * .7) return; grassWaveU.set(p.x, p.z, 1, Math.min(1.2, k)); }
+export function updateGrassWave(dt) { if (grassWaveU.w <= 0) return; grassWaveU.z += 38 * dt; grassWaveU.w = Math.max(0, grassWaveU.w - dt * .9); }
 export const gpuGrass = { on: false, rings: [], hTex: null, fTex: null };
 const PROFILES = [null, [{ R: 18, S: .5, seg: 3, blades: 3 }, { R: 42, S: 1.25, seg: 1, blades: 3 }], [{ R: 24, S: .4, seg: 3, blades: 3 }, { R: 62, S: 1.05, seg: 1, blades: 3 }]];
 
@@ -48,7 +52,7 @@ function clumpGeo(blades, seg) {
 
 const VERT = /* glsl */`
   uniform sampler2D hTex, fTex; uniform vec2 center; uniform float S, R, N, time, G, HALF, STEP, GN, GF, inner;
-  uniform vec3 me; uniform vec3 reg[3]; uniform vec2 fwd;
+  uniform vec3 me; uniform vec3 reg[3]; uniform vec2 fwd; uniform vec4 wave; // wave: centro xz, raio, força
   varying float vT, vTint, vField, vLight; varying vec3 vRegion;
   #include <common>
   #include <fog_pars_vertex>
@@ -84,6 +88,8 @@ const VERT = /* glsl */`
     // o jogador empurra as folhas para longe
     vec2 away = w - me.xz; float dm = length(away);
     bend += (dm < 2.2 && dm > .01) ? normalize(away) * (1.0 - dm / 2.2) * .9 * t * hgt : vec2(0.0);
+    // onda de impacto: um anel que se espalha a partir do golpe e deita a grama para fora
+    if (wave.w > .01) { vec2 aw = w - wave.xy; float dw = length(aw), ringW = exp(-pow((dw - wave.z) / 2.5, 2.0)); if (dw > .01) bend += normalize(aw) * ringW * wave.w * 1.6 * t * hgt; }
     p.xz += bend; p.y -= dot(bend, bend) * .35; // folha dobrada fica mais baixa
     vec3 wp = vec3(w.x + p.x, hAt(w) + p.y - .04, w.y + p.z);
     vTint = hsh(cell + 1.7);
@@ -130,7 +136,7 @@ export function initGrassGPU() {
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         hTex: { value: gpuGrass.hTex }, fTex: { value: gpuGrass.fTex }, center: { value: new THREE.Vector2() }, S: { value: ring.S }, R: { value: ring.R }, N: { value: N },
         G: { value: G }, HALF: { value: HALF }, STEP: { value: STEP }, GN: { value: GN }, GF: { value: GF }, inner: { value: inner },
-        me: { value: new THREE.Vector3() }, fwd: { value: new THREE.Vector2(0, -1) }, reg: { value: reg }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color('#9fb7d8') }, sunK: { value: 1 }, time: windU
+        me: { value: new THREE.Vector3() }, wave: { value: grassWaveU }, fwd: { value: new THREE.Vector2(0, -1) }, reg: { value: reg }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color('#9fb7d8') }, sunK: { value: 1 }, time: windU
       }]),
       vertexShader: VERT, fragmentShader: FRAG, fog: true, side: THREE.DoubleSide
     });

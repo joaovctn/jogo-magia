@@ -168,8 +168,8 @@ export function render() {
   // sombra: redesenhada a cada 2 quadros; com a câmera parada e nada se mexendo perto, a cada 6
   // (shadowCalm é ligado pelo laço principal). A sombra é um segundo desenho da cena inteira.
   if (renderer.shadowMap.enabled && shadowTick++ % (shadowCalm.on ? 6 : 2) === 0) renderer.shadowMap.needsUpdate = true;
-  if (composer) { if (handPass) handPass.enabled = !S.intro; composer.render(); return; } // abertura: sem a mão 3D
+  if (composer) { if (handPass) handPass.enabled = !S.intro && !S.cine; composer.render(); return; } // abertura: sem a mão 3D
   renderer.autoClear = true; renderer.render(scene, camera);
-  if (!S.intro) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam); }
+  if (!S.intro && !S.cine) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam); }
   renderer.autoClear = true;
 }

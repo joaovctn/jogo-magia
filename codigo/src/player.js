@@ -10,6 +10,7 @@ import { banner } from './ui/hud.js';
 import { settings } from './core/settings.js';
 import { match } from './meta/matchstats.js';
 import { weather } from './core/weather.js';
+import { tryAwaken } from './magic/power.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -41,6 +42,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit9') castRoots(assist(aimPoint(c)));
   if (e.code === 'KeyF') toggleMount();
   if (e.code === 'KeyT') castRune('hourglass');
+  if (e.code === 'KeyX') tryAwaken(); // Q já é o dash
   if (e.code === 'KeyC') castRune('circle'); if (e.code === 'KeyV') castRune('triangle'); if (e.code === 'KeyB') castRune('zigzag'); if (e.code === 'KeyN') castRune('square'); if (e.code === 'KeyG') castRune('golem');
   if (e.code === 'KeyQ') { const y = player.yaw, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); dash(-Math.sin(y) * f + Math.cos(y) * s, -Math.cos(y) * f - Math.sin(y) * s); }
 });

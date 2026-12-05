@@ -3,10 +3,10 @@
 import { std, windU } from '../core/materials.js';
 import { D } from '../config.js';
 import { smoke } from '../fx/particles.js';
-import { ignite, villageKill } from '../world/extras.js';
+import { cheerPeople, ignite, villageKill } from '../world/extras.js';
 import { dailyFx } from '../meta/daily.js';
 import { stat, statMax } from '../meta/stats.js';
-import { BOSS_TYPES, bossImmune, bossModel, clearBossFx, updateBoss } from './bosses.js';
+import { BOSS_NAMES, BOSS_TYPES, bossImmune, bossModel, clearBossFx, updateBoss } from './bosses.js';
 import { WATER } from '../world/mapdata.js';
 import { weather } from '../core/weather.js';
 import { XP, addXp } from '../meta/progress.js';
@@ -31,6 +31,8 @@ import { blood, bloodDmg, bloodHp } from '../world/bloodmoon.js';
 import { weatherMul } from '../core/weatherfx.js';
 import { killedEnemy, seeEnemy } from '../meta/bestiary.js';
 import { epicMoment } from '../ui/highlights.js';
+import { bossIntro, killCam } from '../fx/cinema.js';
+import { addFury } from '../magic/power.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -333,6 +335,7 @@ export function spawnEnemy(type, at) {
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
     scene.add(e.g); trackGeometries(e.g); enemies.push(e); if (e.role === "portal") e.home = e.pos.clone();
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
+    if (BOSS_NAMES[type]) setTimeout(() => e.alive && bossIntro(e), 400); // apresentação de chefe (fx/cinema.js)
     return e;
   }
 }
@@ -342,6 +345,7 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (varietyGuard(e)) return; // harpia (só raio), escavador enterrado (só terremoto)
   dmg *= weatherMul(hitKind.k); // clima: chuva fortalece o raio, sol fortalece o fogo... (core/weatherfx.js)
   if (timeStop.t > 0 && !e.puppet) { storeHit(e, dmg, from, knock, area); return; } // aplicado quando o tempo voltar
+  addFury(Math.min(dmg, e.hp)); // barra do Despertar (magic/power.js)
   if (e.puppet) { puppetHit(e, dmg, knock); if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, '#ffd36b'); return; } // dano vai para o servidor
   if (bossImmune(e)) { if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#c4b5fd'); sparks(from?.clone?.() || e.pos.clone(), 6, [2, 1, 4], 4); return; }
   // cavaleiro com escudo: bloqueia parte do dano que vem de frente (menos de área)
@@ -389,11 +393,11 @@ export function killEnemy(e, from, force, silentBody = false) {
   else if (Math.random() < .55) dropOrb(e.pos.clone().add(V(0, 1, 0)), Math.random() < .3 ? 'hp' : 'mp');
   if (combo >= 3) S.hitStop = Math.max(S.hitStop, .08);
   // golpe final: chefe ou último inimigo da onda → câmera lenta por um instante
-  if (S.mode !== 'free' && (e.huge || (battle.on && battle.toSpawn <= 0 && !enemies.some(o => o.alive)))) { S.slowmo = 1.3; S.screenFlash = Math.max(S.screenFlash, .4); sound.boom?.(e.pos); }
+  if (S.mode !== 'free' && (e.huge || (battle.on && battle.toSpawn <= 0 && !enemies.some(o => o.alive)))) { if (cheerPeople(player, 90)) banner('🎉 A vila comemora!', 1.8); S.slowmo = 1.3; S.screenFlash = Math.max(S.screenFlash, .4); sound.boom?.(e.pos); }
   // os vizinhos ficam com medo
   for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
   if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }
-  varietyDeath(e); killedEnemy(e.type); if (e.huge && !e.type.startsWith('titan')) epicMoment(60, 'chefe'); // antes do retorno silencioso: inimigo cortado também conta e some o monte de terra
+  varietyDeath(e); killedEnemy(e.type); if (e.huge && !e.type.startsWith('titan')) { epicMoment(60, 'chefe'); if (BOSS_NAMES[e.type]) killCam(e); } // antes do retorno silencioso: inimigo cortado também conta e some o monte de terra
   if (silentBody) { e.gone = true; return; }
   if (e.type === 'titan') { for (const p of [...(e.armsE || []), ...(e.platesE || [])]) if (p.alive) killEnemy(p, e.pos, 0); titanDeath(e); e.gone = true; return; } // desmorona (enemies/titan.js)
   if (e.type === 'tentacle' || e.type === 'kraken') { // afunda no lago, espirrando água

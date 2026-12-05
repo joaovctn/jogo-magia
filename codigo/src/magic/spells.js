@@ -42,6 +42,7 @@ import { lockedMsg } from '../world/ancient.js';
 import { slashGuard } from '../enemies/variety.js';
 import { weatherFreeze } from '../core/weatherfx.js';
 import { iceAt } from '../fx/icefloor.js';
+import { awaken, countCast, cutScar, elementHand, masteryCd, masteryCost, perfectCut } from './power.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -157,6 +158,7 @@ export function slash(a, b, max = 0) { // max: limite de objetos cortados (o Cor
     }
     return false;
   };
+  cutScar(plane, awaken.t > 0 || awaken.perfect); awaken.perfect = false; // fenda no chão; pega fogo no golpe perfeito/Despertar (magic/power.js)
   let cuts = 0, n = 0;
   let list = near(camera.position.x, camera.position.z, 170);
   if (max) list = list.filter(t => !t.dead).sort((p, q) => p.pos.distanceToSquared(camera.position) - q.pos.distanceToSquared(camera.position));
@@ -255,7 +257,7 @@ export function styleBreak(reason) {
   style.list = []; style.mult = 1; style.t = 0;
 }
 export function notifyCast(id) {
-  styleCast(id); mCast(id);
+  styleCast(id); mCast(id); countCast(id); elementHand(id);
   const now = performance.now(), combo = COMBOS.find(c => c.b === id && lastCast.id === c.a && now - lastCast.t < 2500);
   lastCast = combo ? { id: null, t: 0 } : { id, t: now }; stat('casts', 1); if (combo) stat('combos', 1);
   if (!combo) { const sp = SPELL[id] || ALTS[id]; spellPop(sp.icon, sp.name); return null; } // ALTS: variantes do Grimório
@@ -273,7 +275,7 @@ function nova(p) {
 }
 export const cd = {}, forced = {}, dangers = [], quakes = [], tornados = [], thrown = [];
 export const now0 = () => performance.now();
-export const ready = id => now0() >= (cd[id] || 0);
+export const ready = id => now0() >= (cd[id] || 0) - (SPELL[id] ? SPELL[id].cd * (1 - masteryCd(id)) : 0); // maestria/Despertar encurtam a recarga
 // ===== memória curta de gesto =====
 // Gesto feito nos últimos 0,7 s da recarga não se perde: fica na fila e a magia sai sozinha
 // quando a recarga acaba (até 0,9 s depois). Jogos de luta chamam isso de "input buffer" —
@@ -290,7 +292,7 @@ function runQueue() {
   if (ready(queued.id)) { const f = queued.fn; queued.id = null; f(); }
 }
 export function cdFrac(id, now) { const s = SPELL[id]; return s.cd ? clamp(((cd[id] || 0) - now) / s.cd, 0, 1) : 0; }
-export const costOf = (id, amount) => (amount ?? SPELL[id].cost) * mods.cost;
+export const costOf = (id, amount) => (amount ?? SPELL[id].cost) * mods.cost * masteryCost(id); // maestria e Despertar (magic/power.js)
 export function spend(id, amount) {
   if (isLocked(id)) { // magia ainda não conquistada no grimório
     if (now0() > (cd.lockMsg || 0)) { cd.lockMsg = now0() + 2500; const u = UNLOCKS[id]; banner(`🔒 ${SPELL[id].name}: libera no nível ${u.level} (Grimório no menu)`, 2.2); sound.nomana(); }
@@ -398,7 +400,8 @@ export function strokeUp() {
   if (!ptr.active) return;
   if (ptr.held) throwHeld();
   else if (!ptr.still && ptr.pts.length > 1 && d2(ptr.pts[0], ptr.pts[ptr.pts.length - 1]) > 70 && ready('slash') && spend('slash')) {
-    notifyCast('slash'); slash(ptr.pts[0], ptr.pts[ptr.pts.length - 1]); cd.slash = now0() + SPELL.slash.cd;
+    notifyCast('slash'); const perfect = perfectCut(ptr.pts[0], ptr.pts[ptr.pts.length - 1], performance.now() - ptr.t0);
+    slash(ptr.pts[0], ptr.pts[ptr.pts.length - 1]); if (perfect) cd.slash = 0; else cd.slash = now0() + SPELL.slash.cd; // perfeito: sem recarga
   }
   ptr.active = false; S.stroke = null; S.held = null;
 }

@@ -182,8 +182,15 @@ function updatePeople(dt) {
     p.ph += dt * speed * 1.6; const sw = Math.sin(p.ph) * (speed ? .7 : 0);
     p.legs[0].rotation.x = sw; p.legs[1].rotation.x = -sw;
     p.rig.arms[0].rotation.x = -sw * .6; p.rig.arms[1].rotation.x = sw * .6; animateRig(p, sw, speed ? 1 : 0, dt);
+    if (p.cheer > 0) { // comemorando: pula e balança os braços para cima, virado para você
+      p.cheer -= dt; const j = Math.abs(Math.sin(p.cheer * 7 + p.phase)); p.pos.y += j * .45; p.g.rotation.y = Math.atan2(player.x - p.pos.x, player.z - p.pos.z);
+      p.rig.arms[0].rotation.x = p.rig.arms[1].rotation.x = -2.6 - j * .4;
+      if (Math.random() < dt * 3) glow.add(p.pos.x, p.pos.y + 2.2, p.pos.z, rv(2), rand(3, 5), rv(2), 1.2, .25, .1, [rand(1, 3), rand(1, 3), rand(1, 3)], [.4, .4, .4], 1, 1, 6);
+    }
   }
 }
+// vila salva: moradores perto comemoram por 4 s (pulos, braços para cima, confete)
+export function cheerPeople(c, r = 90) { let n = 0; for (const p of people) if (distXZ(p.pos, c) < r) { p.cheer = rand(3.5, 4.5); p.flee = 0; p.target = null; n++; } return n; }
 export function scarePeople(c, r) { for (const p of people) if (distXZ(p.pos, c) < r) { p.flee = 4; p.fleeDir = V(p.pos.x - c.x, 0, p.pos.z - c.z).normalize(); } }
 
 // ======================= marcas no chão =======================
