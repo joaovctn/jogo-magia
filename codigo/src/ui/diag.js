@@ -32,7 +32,7 @@ export function updateDiag(dt) {
   }
   if ((t -= dt) > 0) return; t = .1; // texto 10x por segundo
   const h = S.hand, C = calib;
-  let html = `<p>Leituras: <b>${tracking.rate.toFixed(0)}/s</b> · ${tracking.delegate} · mãos: ${S.hand ? 1 : 0}${S.hand2 ? '+1' : ''}</p>`;
+  let html = `<p>Leituras: <b>${tracking.rate.toFixed(0)}/s</b> · ${tracking.delegate} · ${tracking.mode === 'worker' ? 'segunda thread' : 'thread principal'} · ${Math.round(tracking.latency)} ms por leitura · mãos: ${S.hand ? 1 : 0}${S.hand2 ? '+1' : ''}</p>`;
   if (h && h.raw) {
     const e = explain(h.raw, C);
     html += `<p>Gesto: <b>${h.gesture}</b> (lendo: ${h.cand} ×${h.candN})${S.hand2 ? ` · 2ª mão: <b>${S.hand2.gesture}</b>` : ''}</p>`;

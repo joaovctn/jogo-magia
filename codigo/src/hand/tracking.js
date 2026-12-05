@@ -27,7 +27,7 @@ import { settings } from '../core/settings.js';
 const BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const video = document.getElementById('cam');
-const GAP = MOBILE ? 40 : 33; // ms entre leituras
+const GAP = MOBILE ? 30 : 0; // ms mínimos entre leituras (PC: toda imagem nova da câmera)
 let primaryX = null;
 let landmarker = null, files = null, HL = null, delegate = 'GPU', failures = 0, rebuilding = false, lastTs = 0, lastSend = 0, lastVideo = -1;
 export const tracking = { status: '', rate: 0, delegate: 'GPU', mode: 'main', latency: 0 };
@@ -76,9 +76,18 @@ function startWorker() {
     w.postMessage({ init: true, base: BASE, model: MODEL, delegate });
   });
 }
+// v24.4: o worker só vale a pena se for RÁPIDO. Em alguns aparelhos a placa de vídeo não funciona
+// dentro do worker e ele cai para o processador (CPU): cada leitura demora 60-150 ms e a mão do jogo
+// fica atrasada e aos pulos. Medimos a demora média; se passar do limite (ou se estiver em CPU),
+// trocamos para o modo antigo, que nesses aparelhos usa a GPU, e lembramos a escolha.
+let reads2 = 0;
 function onWorker(e) {
   const d = e.data; W.busy = false;
-  if (d.res) { W.last = d.res; W.fails = 0; tracking.latency = performance.now() - W.sentAt; countRead(); }
+  if (d.res) {
+    W.last = d.res; W.fails = 0; countRead();
+    const lat = performance.now() - W.sentAt; tracking.latency = tracking.latency ? tracking.latency * .85 + lat * .15 : lat;
+    if (++reads2 === 30 && (tracking.latency > 55 || delegate === 'CPU')) { try { localStorage.setItem('reino-track', 'main'); } catch { /* sem armazenamento */ } fallBack(`lento (${Math.round(tracking.latency)} ms, ${delegate})`); }
+  }
   else if (d.fail && ++W.fails >= 3) fallBack(d.fail);
 }
 // o worker falhou de vez: volta para a detecção na thread principal (jeito antigo)
@@ -93,7 +102,7 @@ function sendFrame(now) {
   if (video.currentTime === lastVideo) return;
   lastVideo = video.currentTime; lastSend = now; W.busy = true; W.sentAt = now;
   const ts = Math.max(now, lastTs + 1); lastTs = ts; // o MediaPipe exige tempo sempre crescente
-  const sc = Math.min(1, 320 / video.videoWidth); // ~320 px de largura basta (o MediaPipe reduz por dentro)
+  const sc = Math.min(1, (MOBILE ? 320 : 480) / video.videoWidth); // o MediaPipe reduz por dentro; mais que isso é desperdício
   createImageBitmap(video, { resizeWidth: Math.round(video.videoWidth * sc), resizeHeight: Math.round(video.videoHeight * sc), resizeQuality: 'low' })
     .then(frame => { if (W.w) W.w.postMessage({ frame, ts }, [frame]); else { frame.close(); W.busy = false; } })
     .catch(() => { W.busy = false; });
@@ -124,12 +133,13 @@ let modelReady = false;
 export async function setupTracking() {
   if (window.__fakeLandmarks) { S.landmarker = true; return; }
   if (!modelReady) {
-    try { await startWorker(); tracking.mode = 'worker'; } // preferido: segunda thread
+    let prefMain = false; try { prefMain = localStorage.getItem('reino-track') === 'main'; } catch { /* sem armazenamento */ }
+    try { if (prefMain) throw new Error('aparelho prefere o modo antigo'); await startWorker(); tracking.mode = 'worker'; } // preferido: segunda thread
     catch (err) { console.warn('worker da mão indisponível:', err.message); tracking.mode = 'main'; await loadMain(); }
     modelReady = true;
   }
   // imagem pequena: o MediaPipe não precisa de mais, e a câmera gasta menos
-  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: MOBILE ? 320 : 480 }, height: { ideal: MOBILE ? 240 : 360 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: MOBILE ? 480 : 640 }, height: { ideal: MOBILE ? 360 : 480 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
   await video.play();
   S.landmarker = true;
 }
@@ -153,7 +163,7 @@ export function readLandmarks(now) {
   if (now - lastSend < GAP || video.currentTime === lastVideo) return null;
   lastVideo = video.currentTime; lastSend = now;
   const ts = Math.max(now, lastTs + 1); lastTs = ts;
-  try { const r = landmarker.detectForVideo(video, ts); countRead(); return pick(r.landmarks); }
+  try { const t0 = performance.now(), r = landmarker.detectForVideo(video, ts), lat = performance.now() - t0; tracking.latency = tracking.latency ? tracking.latency * .85 + lat * .15 : lat; countRead(); return pick(r.landmarks); }
   catch (err) { rebuild(err); return { lm: null, w: video.videoWidth, h: video.videoHeight }; }
 }
 // com duas mãos, a principal é a que está mais perto de onde a principal estava (continuidade);
