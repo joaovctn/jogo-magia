@@ -10,6 +10,7 @@ import { packMarker } from '../world/freeplay.js';
 import { mission } from '../meta/missions.js';
 import { player } from '../state.js';
 import { flatForward } from '../magic/spells.js';
+import { requestMarks, wizHouse } from '../world/village2.js';
 // @imports-end
 // Reaproveita a mesma imagem do minimapa (getMapBase: o terreno inteiro desenhado uma vez, 256 px)
 // esticada; os marcadores são desenhados por cima a cada abertura. Abre com M, voz "mapa" ou tocando
@@ -36,6 +37,8 @@ function draw() {
   for (const a of ancientMarks()) icon(a.x, a.z, '◆', 22, '#facc15');
   for (const c of campMarks()) { const [cx, cy] = P(c.x, c.z, N); g.fillStyle = c.won ? '#2563ebcc' : '#dc2626cc'; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.fill(); icon(c.x, c.z, '🏰', 18, '#fff'); } // círculo: azul = seu, vermelho = inimigo (emoji não aceita cor)
   const pm = packMarker(); if (pm) icon(pm.x, pm.z, '⚔', 20, '#f87171');
+  for (const r of requestMarks()) icon(r.x, r.z, r.done ? '?' : '!', 22, r.done ? '#fbbf24' : '#fde047');
+  if (wizHouse.g) icon(wizHouse.x, wizHouse.z, '🏠', 20, '#fff');
   if (mission.marker) icon(mission.marker.x, mission.marker.z, '★', 24, '#fde047');
   // você: ponto azul com a direção do olhar
   const [px, py] = P(player.x, player.z, N), f = flatForward();

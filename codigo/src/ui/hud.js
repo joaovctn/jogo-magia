@@ -18,7 +18,7 @@ import { cosItem, renderCosmetics } from '../meta/cosmetics.js';
 import { worldPortalAt } from '../world/dungeon.js';
 import { clip } from './clip.js';
 import { toggleAR } from '../world/ar.js';
-import { toggleLang } from './i18n.js';
+import { toggleLang, tr } from './i18n.js';
 import { chooseCoopMode, coop, diagnose, drawCoopName, hostRoom, joinRoom } from '../net/coop.js';
 import { lvl, renderEvolutions } from '../meta/progress.js';
 import { COLOR_MODES, applyAccess } from './access.js';
@@ -42,6 +42,7 @@ import { freeplayText, packMarker } from '../world/freeplay.js';
 import { toggleBigMap } from './bigmap.js';
 import { campMarks } from '../world/camps.js';
 import { pickDifficulty } from '../meta/chapterdiff.js';
+import { requestMarks, wizHouse } from '../world/village2.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -271,7 +272,7 @@ let quitAction = null;
 export const onGameOver = fn => quitAction = fn;
 export function gameOver() { S.playing = false; quitAction?.(); }
 export function banner(text, t = 2.5) { $('banner').textContent = text; $('banner').style.opacity = 1; bannerT = t; }
-export function popNumber(p, value, color) { if (nums.length < 40) nums.push({ p: p.clone(), value, color, t: 1 }); }
+export function popNumber(p, value, color) { if (nums.length < 40) nums.push({ p: p.clone(), value: typeof value === 'string' ? tr(value) : value, color, t: 1 }); } // desenhado no canvas: o tradutor da página não enxerga, então traduz aqui
 
 // ---------- cartas de melhoria ----------
 let perkPick = null, perkCards = [], perkHold = { g: null, t: 0 };
@@ -330,6 +331,8 @@ function drawMap(dt) {
   }
   for (const c of campMarks()) { let ax = (c.x - player.x) * k, az = (c.z - player.z) * k; if (Math.hypot(ax, az) < W / 2 - 9) { g.fillStyle = c.won ? '#60a5fa' : '#f87171'; g.font = 'bold 13px system-ui'; g.textAlign = 'center'; g.fillText('■', W / 2 + ax, W / 2 + az + 4); } } // acampamentos por perto
   { const pm = packMarker(); if (pm) { let ax = (pm.x - player.x) * k, az = (pm.z - player.z) * k; const l = Math.hypot(ax, az), R = W / 2 - 9; if (l > R) { ax *= R / l; az *= R / l; } g.fillStyle = '#f87171'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText('⚔', W / 2 + ax, W / 2 + az + 5); } } // bando errante
+  for (const r of requestMarks()) { const ax = (r.x - player.x) * k, az = (r.z - player.z) * k; if (Math.hypot(ax, az) < W / 2 - 9) { g.fillStyle = r.done ? '#fbbf24' : '#fde047'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText(r.done ? '?' : '!', W / 2 + ax, W / 2 + az + 5); } } // pedidos da vila
+  if (wizHouse.g) { const ax = (wizHouse.x - player.x) * k, az = (wizHouse.z - player.z) * k; if (Math.hypot(ax, az) < W / 2 - 9) { g.font = '13px system-ui'; g.textAlign = 'center'; g.fillText('🏠', W / 2 + ax, W / 2 + az + 5); } } // Casa do Mago
   for (const a of ancientMarks()) { // Santuários Antigos (◆ dourado, preso na borda)
     let ax = (a.x - player.x) * k, az = (a.z - player.z) * k; const l = Math.hypot(ax, az), R = W / 2 - 9;
     if (l > R) { ax *= R / l; az *= R / l; }

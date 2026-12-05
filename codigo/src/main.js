@@ -1,7 +1,7 @@
 // Ponto de entrada: carrega o mundo (com workers), mostra o menu e roda o laço do jogo.
 // @imports-begin
-import { damageEnemy, dropOrb, enemies, killEnemy, makeElite, spawnEnemy } from './enemies/enemies.js';
-import { aimPoint } from './aim.js';
+import { damageEnemy, dropOrb, enemies, enemyTypes, killEnemy, makeElite, spawnEnemy } from './enemies/enemies.js';
+import { aimPoint, toScreen } from './aim.js';
 import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, explode, forced, freezeEnemy, roots, rune, slash, strike, styleBreak, updateShards, withKind } from './magic/spells.js';
 import { things } from './world/things.js';
 import { MISSIONS, abortMission, mission, onMissionEnd, rushDone, startMission, updateMission } from './meta/missions.js';
@@ -12,7 +12,7 @@ import { gameOver, showEnd, togglePause } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
 import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
-import { buff, buildExtras, cheerPeople, chests, clearBuff, clearFires, igniteArea, shrines, updateExtras } from './world/extras.js';
+import { buff, buildExtras, cheerPeople, chests, clearBuff, clearFires, igniteArea, shrines, updateExtras, villagers } from './world/extras.js';
 import { day } from './core/daynight.js';
 import { applyDaily, resetDaily, saveDaily } from './meta/daily.js';
 import { startMusic, updateMusic } from './core/music.js';
@@ -48,7 +48,7 @@ import { startReplay, stopReplay } from './meta/replay.js';
 import { autoSave, initAccountUi } from './meta/account.js';
 import { fxq } from './fx/particles.js';
 import { resetMatch } from './meta/matchstats.js';
-import { buildRegions, resetRegions, updateRegions } from './world/regions.js';
+import { buildRegions, region, resetRegions, updateRegions } from './world/regions.js';
 import { applyGear } from './meta/gear.js';
 import { initQuests } from './meta/quests.js';
 import { startLive } from './net/live.js';
@@ -90,7 +90,10 @@ import { aldricSay, updateAldric } from './meta/aldric.js';
 import { toggleBigMap } from './ui/bigmap.js';
 import { updateQuickbar } from './ui/quickbar.js';
 import { openBook, updateBook } from './meta/book.js';
+import { combatMul, counter, lastAim, lastSlash, noteElement, perfectDodge, updateWeakPoints } from './magic/combat2.js';
+import { brew, drink, openHouse, openPotions, requestMarks, updateVillage2, wizHouse } from './world/village2.js';
 // @imports-end
+import { model } from './enemies/enemies.js'; // manual: o gerador pula o nome "model"
 //
 // Ordem de cada quadro:
 //   mão -> jogador -> magias -> inimigos -> mundo -> efeitos -> dia/noite -> desenho -> interface
@@ -289,6 +292,21 @@ function warmUp() {
   scene.remove(g);
 }
 
+// Pré-compila os shaders de todos os inimigos enquanto você está no menu.
+// Por quê: a placa de vídeo só sabe desenhar um material depois de "compilar" o programa dele
+// (o shader). Sem isso, a compilação acontece na primeira vez que o inimigo aparece, e o jogo
+// trava por um instante. Aqui criamos um de cada, longe da vista, e pedimos a compilação.
+// compileAsync usa a extensão de compilação paralela quando existe: o menu não congela.
+// Os materiais NÃO são descartados de propósito: descartar soltaria o programa compilado.
+function warmEnemies() {
+  const g = new THREE.Group(); g.position.set(player.x, -500, player.z);
+  for (const t of enemyTypes()) { try { g.add(model(t).g); } catch (err) { console.warn('aquecer', t, err); } }
+  scene.add(g);
+  const done = () => scene.remove(g);
+  const t0 = performance.now();
+  (renderer.compileAsync ? renderer.compileAsync(g, camera, scene) : Promise.resolve(renderer.compile(g, camera, scene))).then(() => { done(); console.log('shaders dos inimigos prontos em', Math.round(performance.now() - t0), 'ms'); }, done);
+}
+
 // ---------- laço principal ----------
 let last = performance.now();
 let loopFailed = false, handErr = false;
@@ -326,7 +344,7 @@ export function stepWorld(dt, real, now) {
     // durante o tutorial o mundo congela: recalibrar no meio de uma partida não estraga a partida
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
-      sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
+      sys('combate', () => updateWeakPoints(dt, now)); sys('vila viva', () => updateVillage2(dt, now)); sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
       sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('livre', () => updateFreeplay(dt)); sys('acampamentos', () => updateCamps(dt, now)); sys('lobo', () => updateWolf(dt)); sys('aldric', () => updateAldric(dt)); sys('ações', () => updateQuickbar(real)); sys('livro', () => updateBook(real)); sys('gelo', () => updateIce(dt));
   sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
     const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
@@ -416,13 +434,13 @@ async function boot() {
   await new Promise(r => setTimeout(r, 20)); // deixa a tela atualizar a barra
   initQuests(); startLive(); initChunks(); buildWorld(); buildExtras(); buildRegions(); buildAncient(); buildCamps(); buildMapBase(); applyCosmetics(); initDialog(); initAccountUi(); setupPostFx(); applyAccess(); wrapCaptions(); prefetchTracking();
   rebuildBatches(); updatePlayer(0); updateTerrain(); updateTrees(); updateGrass(true); updateDayNight(0);
-  warmUp();
+  warmUp(); setTimeout(warmEnemies, 1200); // depois que o menu aparece
   console.log('mundo gerado em', Math.round(performance.now() - t0), 'ms');
   setProgress(1, ''); $('loading').classList.add('done');
   if (!meta.introSeen && !window.__fakeLandmarks && !navigator.webdriver) playIntro(() => showMenu('Reino Arcano')); // primeira visita: abertura (testes automáticos pulam)
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, enterLandscape, freeDebug, showEnd, CAMPS, toggleWolf, wolf, toggleBigMap, aldricSay, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { toScreen, lastAim, region, counter, perfectDodge, combatMul, noteElement, lastSlash, wizHouse, openHouse, openPotions, brew, drink, villagers, requestMarks, warmEnemies, ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, enterLandscape, freeDebug, showEnd, CAMPS, toggleWolf, wolf, toggleBigMap, aldricSay, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 // ?wand=CÓDIGO: este aparelho é a varinha (tela leve, sem gerar o mundo)

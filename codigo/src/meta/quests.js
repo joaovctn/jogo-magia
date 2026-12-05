@@ -29,9 +29,17 @@ const VILLAGE = [
   { key: 'kill_eice', goal: 2, who: 'Pescador Zé', text: 'O lago congelou fora de época. Derrote 2 elementais de gelo' },
   { key: 'kill_estorm', goal: 2, who: 'Moleiro Davi', text: 'Raios quebraram as pás do moinho. Derrote 2 elementais de tempestade' },
   { key: 'mimics', goal: 1, who: 'Velha Inês', text: 'Abra baús até achar um mímico. Eu juro que eles existem!' },
-  { key: 'combos', goal: 4, who: 'Aprendiz Lia', text: 'Quero ver magia de verdade! Faça 4 combos' }
+  { key: 'combos', goal: 4, who: 'Aprendiz Lia', text: 'Quero ver magia de verdade! Faça 4 combos' },
+  { key: 'perfectDodges', goal: 3, who: 'Capitão Rui', text: 'Ensine meus guardas a desviar: faça 3 esquivas perfeitas' },
+  { key: 'weakHits', goal: 8, who: 'Caçador Breno', text: 'Todo monstro grande tem um ponto fraco. Acerte 8 vezes num ponto fraco' },
+  { key: 'arcaneChains', goal: 2, who: 'Aprendiz Lia', text: 'Misture três elementos no mesmo inimigo! Faça 2 correntes arcanas' },
+  { key: 'herbs', goal: 9, who: 'Curandeira Rosa', text: 'Meu estoque de ervas acabou. Colete 9 ervas brilhantes' },
+  { key: 'brewed', goal: 2, who: 'Curandeira Rosa', text: 'Quero ver se você aprendeu. Prepare 2 poções' }
 ];
-const R_DAY = 8, R_WEEK = 30, R_VILLAGE = 12;
+const R_DAY = 8, R_WEEK = 30;
+export const R_VILLAGE = 12;
+// entregar o pedido em pessoa (world/village2.js): mesma recompensa do mural
+export function claimVillage(i) { ensure(); const m = meta.quests.village[i]; if (!m || m.claimed || progress(m) < m.goal) return false; m.claimed = true; meta.crystals += R_VILLAGE; saveMeta(); sound.perk(); return true; }
 export const villageRequests = () => { ensure(); return meta.quests.village; };
 // sorteio determinístico: mesma semente → mesma escolha
 const pick = (list, n, seed) => { const a = [...list], out = []; let s = seed; while (out.length < n) { s = (s * 9301 + 49297) % 233280; out.push(a.splice(Math.floor(s / 233280 * a.length), 1)[0]); } return out; };

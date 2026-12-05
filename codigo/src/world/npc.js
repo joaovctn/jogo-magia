@@ -9,7 +9,7 @@ import { S, player } from '../state.js';
 import { MISSIONS, mission } from '../meta/missions.js';
 import { meta } from '../meta/talents.js';
 import { settings } from '../core/settings.js';
-import { lang } from '../ui/i18n.js';
+import { lang, tr } from '../ui/i18n.js';
 import { villageRequests } from '../meta/quests.js';
 // @imports-end
 const LORE = [
@@ -47,7 +47,8 @@ function build() {
 const dlg = { lines: [], i: 0, shown: 0, choices: null, after: null };
 export const dialogOpen = () => !$('dialog').hidden;
 export function say(lines, choices = null, after = null) {
-  Object.assign(dlg, { lines: Array.isArray(lines) ? lines : [lines], i: 0, shown: 0, choices, after }); speak(dlg.lines[0]);
+  Object.assign(dlg, { lines: (Array.isArray(lines) ? lines : [lines]).map(tr), i: 0, // tr: traduz antes da máquina de escrever (letra por letra o tradutor não reconheceria a frase)
+    shown: 0, choices, after }); speak(dlg.lines[0]);
   $('dialog').hidden = false; $('dlgchoices').innerHTML = ''; S.paused = true;
   if (document.pointerLockElement) document.exitPointerLock?.(); // com o mouse travado no jogo, o clique não chegaria na caixa de fala
 }
@@ -93,7 +94,7 @@ export function updateNpc(dt, now) {
   dlg.shown = Math.min(line.length, dlg.shown + dt * 45); // escrita letra por letra
   $('dlgtext').textContent = line.slice(0, Math.floor(dlg.shown));
   if (dlg.i === dlg.lines.length - 1 && lineDone() && dlg.choices && !$('dlgchoices').children.length) {
-    $('dlgchoices').innerHTML = dlg.choices.map((c, i) => `<button data-i="${i}" class="alt">${c[0]}</button>`).join('');
+    $('dlgchoices').innerHTML = dlg.choices.map((c, i) => `<button data-i="${i}" class="alt">${tr(c[0])}</button>`).join('');
     for (const b of $('dlgchoices').querySelectorAll('button')) b.onclick = e => { e.stopPropagation(); dlg.choices[+b.dataset.i][1](); };
   }
 }

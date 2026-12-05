@@ -35,6 +35,7 @@ import { bossIntro, killCam } from '../fx/cinema.js';
 import { addFury, awaken } from '../magic/power.js';
 import { nemesisKilled } from '../meta/nemesis.js';
 import { chDmg, chHp } from '../meta/chapterdiff.js';
+import { combatMul, noteElement } from '../magic/combat2.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -160,6 +161,7 @@ const TYPES = {
 };Object.assign(TYPES, VARIETY_TYPES);
 
 
+export const enemyTypes = () => [...Object.keys(TYPES), ...Object.keys(BOSS_TYPES)];
 export function model(type) {
   if (VARIETY_TYPES[type]) return varietyModel(type, model); // espelho, harpia, escavador (enemies/variety.js)
   const g = new THREE.Group(), mats = [];
@@ -348,6 +350,7 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   dmg *= weatherMul(hitKind.k) * (awaken.t > 0 ? 1.5 : 1); // clima (core/weatherfx.js) e Despertar (+50%)
   // clima: chuva fortalece o raio, sol fortalece o fogo... (core/weatherfx.js)
   if (timeStop.t > 0 && !e.puppet) { storeHit(e, dmg, from, knock, area); return; } // aplicado quando o tempo voltar
+  dmg *= combatMul(e); noteElement(e, hitKind.k); // contra-ataque, ponto fraco e corrente arcana (magic/combat2.js)
   addFury(Math.min(dmg, e.hp)); // barra do Despertar (magic/power.js)
   if (e.puppet) { puppetHit(e, dmg, knock); if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, '#ffd36b'); return; } // dano vai para o servidor
   if (bossImmune(e)) { if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#c4b5fd'); sparks(from?.clone?.() || e.pos.clone(), 6, [2, 1, 4], 4); return; }

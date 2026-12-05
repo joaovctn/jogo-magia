@@ -15,6 +15,8 @@ import { noteHitter } from './meta/nemesis.js';
 import { castForged } from './magic/forge.js';
 import { toggleBigMap } from './ui/bigmap.js';
 import { closeTrainer } from './ui/trainer.js';
+import { perfectDodge } from './magic/combat2.js';
+import { openPotions, speedBuff } from './world/village2.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -53,6 +55,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyX') tryAwaken(); // Q já é o dash
   if (e.code === 'KeyK') toggleWolf(); // lobo espectral
   if (e.code === 'KeyM') toggleBigMap(); // mapa grande
+  if (e.code === 'KeyP') openPotions(); // poções (world/village2.js)
   if (e.code === 'KeyZ') castForged(0); if (e.code === 'KeyH') castForged(1); if (e.code === 'KeyJ') castForged(2); // magias da Forja
   if (e.code === 'KeyC') castRune('circle'); if (e.code === 'KeyV') castRune('triangle'); if (e.code === 'KeyB') castRune('zigzag'); if (e.code === 'KeyN') castRune('square'); if (e.code === 'KeyG') castRune('golem');
   if (e.code === 'KeyQ') { const y = player.yaw, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); dash(-Math.sin(y) * f + Math.cos(y) * s, -Math.cos(y) * f - Math.sin(y) * s); }
@@ -123,7 +126,7 @@ world.onpointerup = world.onpointercancel = e => {
 
 export function updatePlayer(dt) {
   if (locked() && (!S.playing || S.paused || S.tutorial)) document.exitPointerLock(); // menus precisam da seta
-  let f = 0, s = 0, speed = (keys.ShiftLeft || keys.ShiftRight ? 20 : 9) * wolfSpeed(); // lobo: 2,6x
+  let f = 0, s = 0, speed = (keys.ShiftLeft || keys.ShiftRight ? 20 : 9) * wolfSpeed() * (speedBuff.t > 0 ? 1.6 : 1); // lobo: 2,6x · poção de velocidade: 1,6x
   if (S.playing && !S.paused) {
     if (keys.KeyW || keys.ArrowUp) f++;
     if (keys.KeyS || keys.ArrowDown) f--;
@@ -170,7 +173,8 @@ export function updatePlayer(dt) {
 
 export function damagePlayer(n, src) {
   noteHitter(src); // para saber quem te derrotou (meta/nemesis.js)
-  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon || S.duel) || !S.playing || player.invuln > 0) return;
+  if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon || S.duel) || !S.playing) return;
+  if (player.invuln > 0) { perfectDodge(src); return; } // golpe no começo do dash = esquiva perfeita (magic/combat2.js)
   if (stats.shield) { // o escudo absorve, gastando um pouco de mana
     stats.mp = Math.max(0, stats.mp - n * .4 * mods.shieldCost); stats.blockT = .3; sound.block(); return;
   }

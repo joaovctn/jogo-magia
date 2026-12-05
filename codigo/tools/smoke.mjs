@@ -88,7 +88,7 @@ await step('v15: regiões, sobrevivência, itens, missões e perfis', async () =
   await wait(300);
   const out = await page.evaluate(() => {
     const r = window.__reino, m = r.meta, out = {};
-    out.region = document.getElementById('banner').textContent.includes('Picos');
+    out.region = r.region.cur?.id === 'snow'; // o banner pode ser trocado por outro aviso no mesmo instante; o estado é o que importa
     out.quests = m.quests?.daily?.length === 3 && m.quests?.weekly?.length === 3;
     const before = m.inv.length; for (let i = 0; i < 60; i++) { const e = r.spawnEnemy('skeleton', { x: r.player.x + 5, z: r.player.z - 5 }); r.killEnemy(e, e.pos.clone()); }
     out.drops = m.inv.length > before; // 60 mortes a 5% → quase certeza de pelo menos 1 item
@@ -139,7 +139,7 @@ await step('v16: inimigos novos, elites, variantes, combos, eventos e robustez',
     r.stats.mp = 100; r.castQuake(); out.hole = r.altCounts().holes > 0; step(60);
     for (const id of ['caravan', 'rift', 'starfall']) { r.startEvent(id); step(10); r.stopEvent?.(); }
     out.semErros = !Object.keys(r.sysErr).length || JSON.stringify(r.sysErr);
-    out.versao = document.getElementById('ver').textContent.startsWith('v1');
+    out.versao = /^v\d+/.test(document.getElementById('ver').textContent);
     r.clearEnemies?.(); return out;
   });
   if (Object.values(out).some(v => v !== true)) throw new Error(JSON.stringify(out));

@@ -2,6 +2,7 @@
 // @imports-begin
 import { saveSettings, settings } from '../core/settings.js';
 import { $ } from '../core/util.js';
+import { EN2 } from './i18n_en2.js';
 // @imports-end
 // trocar cada texto no código, um "observador" (MutationObserver) olha cada texto que aparece
 // na tela e troca pela versão em inglês quando existe no dicionário.
@@ -110,6 +111,18 @@ const RULES = [
   [/^🌳 Talentos \(💎 (\d+)\)$/, '🌳 Talents (💎 $1)'], [/^👥 (.+) entrou no seu mundo!$/, '👥 $1 joined your world!'], [/^(\d+) FPS$/, '$1 FPS'], [/^Masmorra · andar (\d+)$/, 'Dungeon · floor $1'], [/^Andar (\d+) · salas restantes: (\d+)$/, 'Floor $1 · rooms left: $2'],
   [/^(.+) (\d+) pts · onda (\d+)$/, '$1 $2 pts · wave $3'], [/^(\d+) pts · onda (\d+)$/, '$1 pts · wave $2']
 ];
+// Parte 2 (i18n_en2.js): frases sem variável entram no dicionário; frases com ${...} viram modelos.
+// Cada ${...} vira um grupo "(.*?)"; na frase em inglês, o mesmo ${...} recebe o que foi capturado.
+// O pedaço capturado também é traduzido (ex.: o nome de uma poção dentro de uma frase).
+const PH = /\$\{(?:[^{}]|\{[^{}]*\})*\}/g;
+// modelos mais específicos (mais texto fixo) são testados primeiro: "X de Y" não pode engolir uma frase inteira
+RULES.push([/^(\d+) de (\d+)$/, '$1 of $2']);
+for (const [pt, en] of Object.entries(EN2).sort((a, b) => b[0].replace(PH, '').length - a[0].replace(PH, '').length)) {
+  if (!pt.includes('${')) { EN[pt] ??= en; continue; }
+  const vars = pt.match(PH), parts = pt.split(PH).map(p => p.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&'));
+  const re = new RegExp('^' + parts.join('(.*?)') + '$', 'u');
+  RULES.push([re, m => en.replace(PH, v => { const i = vars.indexOf(v); const cap = i >= 0 ? m[i + 1] : v; return translate(cap)?.trim() ?? cap; })]);
+}
 function translate(text) {
   const t = text.trim(); if (!t) return null;
   if (EN[t]) return text.replace(t, EN[t]);

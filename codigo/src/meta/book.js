@@ -12,6 +12,7 @@ import { REGIONS } from '../world/regions.js';
 import { freeplayText } from '../world/freeplay.js';
 import { campMarks } from '../world/camps.js';
 import { RUNES, SPELL } from '../magic/spells.js';
+import { tr } from '../ui/i18n.js';
 // @imports-end
 // Cada entrada: capítulo, ícone, título, texto (como funciona + como usar no PC, toque e controle),
 // uma dica para quem ainda não descobriu, e o gatilho que a libera.
@@ -48,6 +49,22 @@ export const BOOK = [
     hint: 'Suba de nível jogando.',
     text: 'Subindo de nível você ganha pontos de grimório. No Grimório (menu) cada magia tem variantes — Parede de gelo, Fênix, Totem elétrico, Buraco negro e outras — que usam o MESMO gesto da original. Conquistada, a variante vale em todos os modos; no Livre dá para testar antes.' }),
   // ---------- Poderes ----------
+  T({ id: 'perfectdodge', ch: 'Poderes', icon: '⚡', title: 'Esquiva perfeita', when: () => (stats2.perfectDodges || 0) > 0,
+    hint: 'Esquive (Q ou botão de esquiva) bem na hora em que um golpe vai te acertar.',
+    text: 'Esquive no último instante, nos primeiros 0,3 s do dash, bem quando o golpe chega. O tempo fica lento, você ganha 15 de mana, pode esquivar de novo na hora e a próxima magia (lançada em até 3 s) causa dano dobrado: o contra-ataque.' }),
+  T({ id: 'weakpoint', ch: 'Poderes', icon: '🎯', title: 'Pontos fracos', when: () => !!meta.seenWeak,
+    hint: 'Enfrente um chefe ou um golem.',
+    text: 'Chefes e golens têm uma esfera dourada presa ao corpo. Corte passando por ela, ou mire uma magia nela: dano dobrado. A cada 3 acertos o ponto quebra, o monstro fica atordoado e a esfera muda de lugar. Ela também troca sozinha a cada 9 s.' }),
+  T({ id: 'arcanechain', ch: 'Poderes', icon: '✨', title: 'Corrente arcana', when: () => (stats2.arcaneChains || 0) > 0,
+    hint: 'Acerte o mesmo inimigo com três elementos diferentes, um logo depois do outro.',
+    text: 'Acerte o MESMO inimigo com 3 elementos diferentes em 5 s: fogo (meteoro), raio (tempestade), gelo, terra (terremoto), vento (tornado), força (onda), natureza (raízes), água (maré) ou lâmina (corte num chefe). Com 2 aparece "2/3" em cima dele. No terceiro, tudo explode em energia arcana e acerta quem estiver perto.' }),
+  T({ id: 'potions', ch: 'O mundo', icon: '🧪', title: 'Ervas e poções', when: () => (stats2.herbs || 0) > 0,
+    hint: 'Ande pelo modo Livre ou pela História e procure plantas brilhantes no chão.',
+    text: 'Ervas brilhantes nascem pelo mapa: 🌺 vermelha, 💠 azul e 🍃 verde. Passe por cima para coletar. 3 iguais viram uma poção (até 5 de cada): ❤️ vida (+50), 💧 mana (+60) e 💨 velocidade (+60% por 15 s). Abra com o botão 🧪 no topo, a tecla P ou a voz "poção".' }),
+  T({ id: 'requests', ch: 'O mundo', icon: '🪧', title: 'Pedidos dos aldeões', open: true,
+    text: 'Todo dia, 2 moradores da vila pedem ajuda. No modo Livre eles andam pela vila com um "!" amarelo em cima da cabeça (aparece também no mapa). Chegue perto para ouvir o pedido. Quando terminar, o "!" vira "?" dourado: volte nele para receber 12 cristais. Os mesmos pedidos ficam no Mural de missões.' }),
+  T({ id: 'wizardhouse', ch: 'O mundo', icon: '🏠', title: 'Casa do Mago', open: true,
+    text: 'Uma torre roxa perto do Mestre Aldric (🏠 no mapa). Os 5 pedestais na frente acendem quando você derrota cada chefe: Colosso, Dragão, Lich, Kraken e Titã. Chegue na porta, no modo Livre, para ver seus troféus e os números da sua jornada.' }),
   T({ id: 'awaken', ch: 'Poderes', icon: '🌟', title: 'Despertar Arcano', when: () => awaken.meter >= 100,
     hint: 'Cause bastante dano: a barra do Despertar enche (veja a linha no canto).',
     text: 'A barra enche com o dano que você causa. Cheia: X, botão 🌟, voz "despertar", R3 no controle ou as duas mãos abertas paradas. Por 8 s: magias sem custo, recargas 3x mais rápidas, +50% de dano e aura dourada.' }),
@@ -104,9 +121,9 @@ export const BOOK = [
     text: 'História: 15 capítulos seguidos (escolha Fácil, Normal ou Difícil). Batalha: ondas. Livre: explorar, contratos e acampamentos. Sobrevivência: até o amanhecer. Desafio diário: o mesmo para todos no dia. Desafio dos chefes: todos os chefes contra o relógio. Masmorra e Cooperativo pelo menu. Depois do capítulo 15: Nova Jornada+ (mais difícil, prêmios maiores).' }),
   // ---------- Controles ----------
   T({ id: 'voice', ch: 'Controles', icon: '🎤', title: 'Comandos de voz', open: true,
-    text: 'Ligue o 🎤 na partida e diga: meteoro, onda, terremoto, tornado, raio, gelo, escudo, teleporte, raízes, cura, explosão, pilares, fúria, muralha, tempo, golem, horizonte, despertar, lobo, mapa, "forja um/dois/três".' }),
+    text: 'Ligue o 🎤 na partida e diga: meteoro, onda, terremoto, tornado, raio, gelo, escudo, teleporte, raízes, cura, explosão, pilares, fúria, muralha, tempo, golem, horizonte, despertar, lobo, mapa, poção, "forja um/dois/três".' }),
   T({ id: 'keys', ch: 'Controles', icon: '⌨️', title: 'Todas as teclas', open: true,
-    text: '1 Meteoro · 2 Onda · 3 Terremoto · 4 Tornado · 5/6/7 segure: Tempestade, Nevasca, Escudo · 8 Teleporte · 9 Raízes · botão direito arrastando: Corte · botão direito parado no alvo: Telecinese · R segure: Horizonte · T Tempo · G Golem · X Despertar · C Cura · V Pilares · B Fúria do trovão · N Muralha · Z/H/J Forja · K Lobo · F Dragão · M Mapa · Q Esquiva · Esc Pausa · F2 diagnóstico (FPS).' }),
+    text: '1 Meteoro · 2 Onda · 3 Terremoto · 4 Tornado · 5/6/7 segure: Tempestade, Nevasca, Escudo · 8 Teleporte · 9 Raízes · botão direito arrastando: Corte · botão direito parado no alvo: Telecinese · R segure: Horizonte · T Tempo · G Golem · X Despertar · C Cura · V Pilares · B Fúria do trovão · N Muralha · Z/H/J Forja · K Lobo · F Dragão · M Mapa · P Poções · Q Esquiva · Esc Pausa · F2 diagnóstico (FPS).' }),
   T({ id: 'touchspells', ch: 'Controles', icon: '👆', title: 'Magias com o dedo (celular)', open: true,
     text: 'No celular sem câmera, o lado DIREITO da tela é a sua mão: toque rápido = raio · toque duplo = meteoro · segurar = nevasca · deslizar para cima = onda · para baixo = terremoto · para os lados = tornado · deslizar na diagonal = corte · desenhar círculo, triângulo, Z ou quadrado = runa (cura, pilares, fúria, muralha). Os ícones da barra de baixo e a barra de ações da direita também lançam magias.' }),
   T({ id: 'pad', ch: 'Controles', icon: '🎮', title: 'Controle (gamepad)', open: true,
@@ -121,8 +138,8 @@ export function learn(id) {
   if (have(id) || !BOOK.some(e => e.id === id)) return;
   meta.book.push(id); saveMeta(); B.queue.push(id);
 }
-const titleOf = e => e.spell ? `${SPELL[e.spell]?.icon} ${SPELL[e.spell]?.name}` : e.rune ? `${RUNES[e.rune]?.icon} ${RUNES[e.rune]?.name}` : `${e.icon} ${e.title}`;
-const textOf = e => e.spell ? SPELL[e.spell]?.how : e.rune ? RUNES[e.rune]?.how : e.text;
+const titleOf = e => tr(e.spell ? `${SPELL[e.spell]?.icon} ${SPELL[e.spell]?.name}` : e.rune ? `${RUNES[e.rune]?.icon} ${RUNES[e.rune]?.name}` : `${e.icon} ${e.title}`);
+const textOf = e => tr(e.spell ? SPELL[e.spell]?.how : e.rune ? RUNES[e.rune]?.how : e.text); // traduz antes de encurtar o texto do cartão
 export function updateBook(dt) {
   if ((B.t -= dt) > 0) return; B.t = .5;
   for (const e of BOOK) if (!have(e.id)) { if (e.open) { meta.book.push(e.id); continue; } if (S.playing && e.when?.()) learn(e.id); } // "open" entram em silêncio

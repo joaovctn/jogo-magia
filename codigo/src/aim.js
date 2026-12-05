@@ -7,6 +7,7 @@ import { V, distXZ } from './core/util.js';
 import { groundY } from './world/buildings.js';
 import { heightAt } from './world/terrain.js';
 import { enemies } from './enemies/enemies.js';
+import { lastAim } from './magic/combat2.js';
 // @imports-end
 // @exported
 export const toScreen = p => { const s = p.clone().project(camera); return { x: (s.x + 1) / 2 * innerWidth, y: (1 - s.y) / 2 * innerHeight, front: s.z < 1 && s.z > -1 }; };
@@ -18,7 +19,7 @@ export function groundHit(r, max = 300) {
   for (let t = 1; t < max; t += 1.5) { r.at(t, p); const g = groundY(p.x, p.z); if (p.y < g) return p.setY(g); }
   return null;
 }
-export function aimPoint(s) { const r = rayAt(s.x, s.y), hit = groundHit(r); if (hit) return hit; const p = r.at(120, V()); return p.setY(heightAt(p.x, p.z)); }
+export function aimPoint(s) { Object.assign(lastAim, { x: s.x, y: s.y, t: performance.now() }); const r = rayAt(s.x, s.y), hit = groundHit(r); if (hit) return hit; const p = r.at(120, V()); return p.setY(heightAt(p.x, p.z)); }
 // mira assistida: se tem inimigo perto do ponto, o poder vai nele
 export function assist(p, r = 14) {
   let best = null, bd = r;

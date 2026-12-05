@@ -44,6 +44,7 @@ import { weatherFreeze } from '../core/weatherfx.js';
 import { iceAt } from '../fx/icefloor.js';
 import { awaken, countCast, cutScar, elementHand, masteryCd, masteryCost, perfectCut } from './power.js';
 import { learn } from '../meta/book.js';
+import { lastSlash, noteElement } from './combat2.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -93,7 +94,7 @@ function explodeCore(p) {
     if (d < 16) shatter(t, p, 1.4, Math.random() < .4);
     else if (d < 28) t.kind === 'tree' ? topple(t, p) : ((t.hp -= 2) <= 0 && shatter(t, p, 1));
   }
-  hurtArea(p, 18, 14 * mods.dmg, 26, true); scare(p, 80);
+  withKind('fire', () => hurtArea(p, 18, 14 * mods.dmg, 26, true)); scare(p, 80);
   if (distXZ(player, p) < 10) damagePlayer(15);
   for (let i = 0; i < 6; i++) emitters.push({ p: p.clone().add(V(rv(11), 0, rv(11))), life: rand(5, 10), spread: 2.5 });
   sound.boom(p);
@@ -147,6 +148,7 @@ export function strike(target) {
 }
 export function slash(a, b, max = 0) { // max: limite de objetos cortados (o Corte do Horizonte usa 20, os mais perto)
   const A = rayAt(a.x, a.y), B = rayAt(b.x, b.y);
+  Object.assign(lastSlash, { a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, t: performance.now() }); // pontos fracos
   const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(A.direction.clone().cross(B.direction).normalize(), camera.position);
   const side = V().setFromMatrixColumn(camera.matrixWorld, 0);
   // testa colunas de pontos de cada objeto (várias ao longo de muralhas compridas)
@@ -171,7 +173,7 @@ export function slash(a, b, max = 0) { // max: limite de objetos cortados (o Cor
     if (hits(t.pos, r, t.height, cols)) { n++; const g = claim(t); cuts += t.height > 6 ? 2 : 1; if (g) cutGroup(g, t.pos.clone().setY(t.pos.y + t.height / 2), t.pos.y + t.height * .12, plane, effR(t), t.height, t.kind); }
   }
   for (const e of enemies) if (e.alive && e.pos.distanceTo(camera.position) < 170 && hits(e.pos, e.radius, e.height, [V()])) {
-    if (e.huge) { damageEnemy(e, 25 * mods.dmg, camera.position, 0); continue; } // chefões não partem ao meio
+    if (e.huge) { withKind('blade', () => damageEnemy(e, 25 * mods.dmg, camera.position, 0)); continue; } // chefões não partem ao meio
     if (slashGuard(e)) continue; // espelho reflete; harpia desvia; escavador enterrado (enemies/variety.js)
     if (timeStop.t > 0) { storeCut(e, plane); cuts++; continue; } // tempo parado: o corte fica guardado (magic/timestop.js)
     killEnemy(e, camera.position, 0, true); cuts++;
@@ -436,6 +438,7 @@ export const shellMat = new THREE.MeshStandardMaterial({ color: '#bfe9ff', emiss
 export const shellGeo = new THREE.IcosahedronGeometry(1, 1);
 export function freezeEnemy(e) {
   if (e.element === 'ice') return; // imune ao próprio elemento
+  noteElement(e, 'ice');
   if (e.element === 'fire') { hitKind.k = 'ice'; damageEnemy(e, 3 * mods.dmg, e.pos, 0); hitKind.k = ''; steamBurst(e.pos); return; } // fogo + gelo = vapor
   const deep = e.wet > 0; // molhado congela mais fundo
   e.frozen = 3.5 * mods.freeze * (deep ? 1.8 : 1) * weatherFreeze(); // neve: congela por mais tempo e.chill = 0; e.wet = 0;
@@ -501,7 +504,7 @@ export function updateSpells(dt, now) {
     if (p.y <= gy + .3 || hitEnemy || hitWall || t.life <= 0) {
       t.done = true; scene.remove(g2);
       const tt = t.h.thing, at = p.clone().setY(Math.max(p.y, gy));
-      hurtArea(at, 4.5, 5 * mods.dmg, 18, true); hitThings(at, 3.5, 2);
+      withKind('force', () => hurtArea(at, 4.5, 5 * mods.dmg, 18, true)); hitThings(at, 3.5, 2);
       throwDebris({ pos: at, height: tt.height || 2, kind: tt.kind, mats: tt.mats }, at.clone().sub(t.vel), .6, 8);
       dust(at, 8, 2, 3); S.shake = Math.max(S.shake, .5); sound.crumble(at);
     }
@@ -535,7 +538,7 @@ export function updateSpells(dt, now) {
         if (t.kind === 'tree') topple(t, w.center);
         else if (d < 55 && (t.hp -= 2) <= 0) shatter(t, w.center, 1.2); else dust(t.pos.clone().setY(t.pos.y + 1), 3, 4, 3);
       }
-      for (const e of enemies) if (e.alive && !e.held && !e.flying) { const d = distXZ(e.pos, w.center); if (d >= w.prev && d < w.r) { damageEnemy(e, 2 * mods.dmg, w.center, e.huge ? 0 : 30, true); e.stun = Math.max(e.stun, .9); if (mods.waveChill) e.chill = Math.min(.95, (e.chill || 0) + .6); } }
+      for (const e of enemies) if (e.alive && !e.held && !e.flying) { const d = distXZ(e.pos, w.center); if (d >= w.prev && d < w.r) { withKind('force', () => damageEnemy(e, 2 * mods.dmg, w.center, e.huge ? 0 : 30, true)); e.stun = Math.max(e.stun, .9); if (mods.waveChill) e.chill = Math.min(.95, (e.chill || 0) + .6); } }
       for (let i = 0; i < 8; i++) { const a = rand(0, 7), x = w.center.x + Math.cos(a) * w.r, z = w.center.z + Math.sin(a) * w.r; dust(V(x, heightAt(x, z), z), 1, 1, 3); }
     }
     if (w.r >= w.max) { scene.remove(w.ring); w.ring.geometry.dispose(); w.ring.material.dispose(); if (w.dome) { scene.remove(w.dome); w.dome.geometry.dispose(); w.dome.material.dispose(); } }
@@ -616,7 +619,7 @@ export function updateSpells(dt, now) {
       if (!e.alive || e.held) continue;
       const dx = t.pos.x - e.pos.x, dz = t.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
       if (e.huge) continue;
-      if (d < 6) { e.air = true; e.vel.set(-dz / d * 9 + dx / d * 2, e.type === 'golem' ? 4 : 9, dx / d * 9 + dz / d * 2); if (t.dmgT <= 0) damageEnemy(e, 1.5 * mods.dmg, t.pos, 0, true); }
+      if (d < 6) { e.air = true; e.vel.set(-dz / d * 9 + dx / d * 2, e.type === 'golem' ? 4 : 9, dx / d * 9 + dz / d * 2); if (t.dmgT <= 0) withKind('wind', () => damageEnemy(e, 1.5 * mods.dmg, t.pos, 0, true)); }
       else if (d < 20) e.knock.addScaledVector(V(dx / d, 0, dz / d), 14 * dt);
     }
     if (t.dmgT <= 0) t.dmgT = .5;
@@ -692,7 +695,7 @@ export function rootBurst(c, r, hold) {
   for (let i = 0; i < 16; i++) { const a = rand(0, 7), d = Math.sqrt(Math.random()) * r; spawnRoot(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, rand(.6, 1.3), rand(-.3, .3)); }
   for (const e of enemies) {
     if (!e.alive || e.flying || distXZ(e.pos, c) > r + e.radius) continue;
-    e.rootT = e.huge ? hold * .35 : hold; e.stun = Math.max(e.stun, e.rootT); damageEnemy(e, 3 * mods.dmg, c, 0);
+    e.rootT = e.huge ? hold * .35 : hold; e.stun = Math.max(e.stun, e.rootT); withKind('nature', () => damageEnemy(e, 3 * mods.dmg, c, 0));
     if (mods.rootLeech) stats.hp = Math.min(stats.maxHp, stats.hp + 3); // evolução: raízes famintas
     for (let k = 0; k < 5; k++) { // raízes inclinadas para dentro, abraçando o inimigo
       const a = k / 5 * Math.PI * 2, x = e.pos.x + Math.cos(a) * e.radius * 1.1, z = e.pos.z + Math.sin(a) * e.radius * 1.1;
@@ -714,7 +717,7 @@ export function castRoots(target) {
 export function thornRing(c, r) {
   const n = Math.round(r * 1.6);
   for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + rv(.1), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r; spawnRoot(x, z, rand(.8, 1.4), -.35, Math.atan2(x - c.x, z - c.z)); }
-  for (const e of enemies) if (e.alive && !e.flying) { const d = distXZ(e.pos, c); if (Math.abs(d - r) < 3.5 + e.radius) damageEnemy(e, 7 * mods.dmg, c, e.huge ? 0 : 14, true); }
+  for (const e of enemies) if (e.alive && !e.flying) { const d = distXZ(e.pos, c); if (Math.abs(d - r) < 3.5 + e.radius) withKind('nature', () => damageEnemy(e, 7 * mods.dmg, c, e.huge ? 0 : 14, true)); }
   dust(V(c.x, heightAt(c.x, c.z), c.z), 10, r, 3); sound.crumble(V(c.x, heightAt(c.x, c.z), c.z)); S.shake = Math.max(S.shake, .5);
 }
 export function updateRoots(dt) {
@@ -865,7 +868,7 @@ export function updateTides(dt, now) {
     for (const e of enemies) {
       if (!e.alive || t.hit.has(e) || e.flying) continue;
       const rel = V(e.pos.x - t.pos.x, 0, e.pos.z - t.pos.z);
-      if (Math.abs(rel.dot(side)) < 17 && Math.abs(rel.dot(t.f)) < 3) { t.hit.add(e); damageEnemy(e, 7 * mods.dmg, t.pos, e.huge ? 0 : 30, true); react(e, 'water'); }
+      if (Math.abs(rel.dot(side)) < 17 && Math.abs(rel.dot(t.f)) < 3) { t.hit.add(e); withKind('water', () => damageEnemy(e, 7 * mods.dmg, t.pos, e.huge ? 0 : 30, true)); react(e, 'water'); }
     }
     for (const o of near(t.pos.x, t.pos.z, 14)) if (!o.dead && o.kind !== 'building' && Math.abs(V(o.pos.x - t.pos.x, 0, o.pos.z - t.pos.z).dot(t.f)) < 3) { if (o.kind === 'tree') topple(o, t.pos); }
     if (t.life <= 0) { scene.remove(t.m); t.m.material.dispose(); }
@@ -878,7 +881,7 @@ export function updateTides(dt, now) {
 // Fica invulnerável por um instante: serve para fugir do golpe que o inimigo avisou.
 export function dash(dirX = 0, dirZ = 0) {
   if (!S.playing || S.paused || !ready('dash')) return;
-  cd.dash = now0() + 1400;
+  cd.dash = now0() + 1400; player.dashAt = performance.now(); // para a esquiva perfeita
   let f = V(dirX, 0, dirZ); if (f.lengthSq() < .01) f = flatForward().negate(); f.normalize();
   player.pushX = f.x * 38; player.pushZ = f.z * 38; player.invuln = Math.max(player.invuln, .45);
   const p = V(player.x, groundY(player.x, player.z) + 1, player.z);

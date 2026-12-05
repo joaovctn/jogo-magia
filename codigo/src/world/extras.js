@@ -127,6 +127,7 @@ export function clearBuff() { if (buff.id) { BUFFS[buff.id].off(); buff.id = nul
 
 // ======================= aldeões =======================
 const people = [];
+export const villagers = () => people; // usado pelos pedidos em pessoa (world/village2.js)
 const TUNICS = ['#7a3b2e', '#2e5b7a', '#5b7a2e', '#7a6a2e', '#5a2e7a', '#8a8a8a'];
 function buildPeople() {
   const skin = new THREE.MeshStandardMaterial({ color: '#d6a27a', roughness: .8 });

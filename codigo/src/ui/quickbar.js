@@ -8,6 +8,7 @@ import { toggleBigMap } from './bigmap.js';
 import { meta } from '../meta/talents.js';
 import { castForged } from '../magic/forge.js';
 import { S } from '../state.js';
+import { openPotions } from '../world/village2.js';
 // @imports-end
 // 🌟 Despertar (acende quando a barra está cheia) · ⌛ Tempo · 🗿 Golem · 🐺 Lobo · 🗺️ Mapa · ⚗️ Forja 1-3.
 // Funciona com toque e com clique; no PC cada botão mostra a tecla (aprende-se olhando); no toque, não.
@@ -20,6 +21,7 @@ const BTNS = [
   { id: 'golem', icon: '🗿', key: 'G', show: () => learned('golem'), go: () => castRune('golem') },
   { id: 'wolf', icon: '🐺', key: 'K', show: () => true, go: () => toggleWolf() },
   { id: 'map', icon: '🗺️', key: 'M', show: () => true, go: () => toggleBigMap() },
+  { id: 'potion', icon: '🧪', key: 'P', show: () => Object.values(meta.herbs || {}).some(n => n) || Object.values(meta.potions || {}).some(n => n), go: () => openPotions() },
   { id: 'f0', icon: '⚗️', key: 'Z', show: () => !!meta.forged?.[0], go: () => castForged(0) },
   { id: 'f1', icon: '⚗️', key: 'H', show: () => !!meta.forged?.[1], go: () => castForged(1) },
   { id: 'f2', icon: '⚗️', key: 'J', show: () => !!meta.forged?.[2], go: () => castForged(2) }
