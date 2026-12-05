@@ -86,6 +86,12 @@ export function riverQuery(x, z) {
   }
   return best;
 }
+// altura da água neste ponto: rio tem nível próprio (vai descendo); o resto é o nível do lago
+export function waterLevelAt(x, z) {
+  const q = riverQuery(x, z);
+  if (q && q.d < q.w * 1.6 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r * 1.2) return q.level;
+  return WATER;
+}
 export function heightFn(x, z) {
   let h = raw(x, z);
   for (const s of SITES) { const t = smooth(s.r, s.R, Math.hypot(x - s.x, z - s.z)); h = s.h + (h - s.h) * t; }
