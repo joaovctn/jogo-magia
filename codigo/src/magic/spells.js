@@ -38,11 +38,12 @@ import { castTimeStop, storeCut, timeStop } from './timestop.js';
 import { updateHorizon } from './horizon.js';
 import { settings } from '../core/settings.js';
 import { summonGolem } from './golem.js';
-import { lockedMsg } from '../world/ancient.js';
+import { learned, lockedMsg } from '../world/ancient.js';
 import { slashGuard } from '../enemies/variety.js';
 import { weatherFreeze } from '../core/weatherfx.js';
 import { iceAt } from '../fx/icefloor.js';
 import { awaken, countCast, cutScar, elementHand, masteryCd, masteryCost, perfectCut } from './power.js';
+import { learn } from '../meta/book.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -257,7 +258,7 @@ export function styleBreak(reason) {
   style.list = []; style.mult = 1; style.t = 0;
 }
 export function notifyCast(id) {
-  styleCast(id); mCast(id); countCast(id); elementHand(id);
+  styleCast(id); mCast(id); countCast(id); elementHand(id); learn('spell:' + id); // Livro do Aprendiz
   const now = performance.now(), combo = COMBOS.find(c => c.b === id && lastCast.id === c.a && now - lastCast.t < 2500);
   lastCast = combo ? { id: null, t: 0 } : { id, t: now }; stat('casts', 1); if (combo) stat('combos', 1);
   if (!combo) { const sp = SPELL[id] || ALTS[id]; spellPop(sp.icon, sp.name); return null; } // ALTS: variantes do Grimório
@@ -769,6 +770,7 @@ function updateRuneStroke(g, hand, now) {
 }
 const centroidOf = pts => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
 export function castRune(name, screenPt) {
+  if (RUNES[name] && (!(name === 'golem' || name === 'hourglass') || learned(name))) setTimeout(() => learn('rune:' + name), 50); // Livro do Aprendiz
   const R = RUNES[name];
   if (name === 'hourglass' && (timeStop.t > 0 || now0() < (cd.timestop || 0))) { spellPop('⌛', 'Ampulheta recarregando', false); return; }
   if ((name === 'golem' || name === 'hourglass') && lockedMsg(name)) return; // magias dos Santuários Antigos (world/ancient.js)

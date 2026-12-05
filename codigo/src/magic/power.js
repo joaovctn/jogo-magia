@@ -61,7 +61,7 @@ export function updatePower(dt) {
   if (!S.playing) { awaken.t = 0; awaken.meter = 0; }
 }
 // mão elemental: o bracelete brilha com a cor do elemento da última magia por 3 s
-const ELEM = { meteor: [4, 1.4, .3], ice: [.8, 2.6, 4], storm: [2.2, 2.4, 5], quake: [2.4, 1.4, .5], roots: [1, 3.4, .8], shock: [2.2, 2.2, 2.6], tornado: [1.8, 2.4, 2.4], shield: [1.4, 2.4, 4], tp: [2.6, .9, 4], grab: [2.6, .9, 4], horizon: [2.4, 1.6, .5] };
+const ELEM = { meteor: [4, 1.4, .3], ice: [.8, 2.6, 4], storm: [2.2, 2.4, 5], quake: [2.4, 1.4, .5], roots: [1, 3.4, .8], wave: [2.2, 2.2, 2.6], tornado: [1.8, 2.4, 2.4], shield: [1.4, 2.4, 4], blink: [2.6, .9, 4], grab: [2.6, .9, 4], horizon: [2.4, 1.6, .5] };
 const hand = { t: 0, col: [1, 1, 1] };
 export function elementHand(id) { const c = id === 'slash' ? CUTCOL.rune.map(v => v * 2.2) : ELEM[id]; if (c) { hand.col = c; hand.t = 3; } }
 function updateElementHand(dt) {

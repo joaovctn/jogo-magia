@@ -88,6 +88,8 @@ import { CAMPS, buildCamps, updateCamps } from './world/camps.js';
 import { chRew } from './meta/chapterdiff.js';
 import { aldricSay, updateAldric } from './meta/aldric.js';
 import { toggleBigMap } from './ui/bigmap.js';
+import { updateQuickbar } from './ui/quickbar.js';
+import { openBook, updateBook } from './meta/book.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -141,6 +143,7 @@ async function ensureCamera(force = false) {
 for (const id of ['bestbtn', 'bestbtn2']) $(id).onclick = openBestiary;
 for (const id of ['forgebtn', 'forgebtn2']) $(id).onclick = openForge;
 for (const id of ['wandbtn', 'wandbtn2']) $(id).onclick = openWandHost;
+for (const id of ['bookbtn', 'bookbtn2']) $(id).onclick = openBook;
 for (const id of ['mygbtn', 'mygbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openMyGestures(); };
 $('introbtn').onclick = () => playIntro(() => showMenu('Reino Arcano'));
 $('rushbtn').onclick = () => { $('menu').hidden = true; playMission(99); };
@@ -156,7 +159,7 @@ function prepare(mode) {
   startMusic(); if (settings.voice && !voice.on) setVoice(true);
   track('session_start', mode);
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
-  battle.on = false; startedAt = performance.now();
+  battle.on = false; startedAt = performance.now(); S.t0 = startedAt;
   hideMenu(mode); enterLandscape(); nemesisMatchEnd(); highlightsStop(); // celular sem câmera: horizontal (ui/orient.js) setTimeout(highlightsStart, 1500); // melhores momentos (ui/highlights.js)
 }
 // na primeira vez, o tutorial roda antes de começar
@@ -324,7 +327,7 @@ export function stepWorld(dt, real, now) {
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
       sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
-      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('livre', () => updateFreeplay(dt)); sys('acampamentos', () => updateCamps(dt, now)); sys('lobo', () => updateWolf(dt)); sys('aldric', () => updateAldric(dt)); sys('gelo', () => updateIce(dt));
+      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('livre', () => updateFreeplay(dt)); sys('acampamentos', () => updateCamps(dt, now)); sys('lobo', () => updateWolf(dt)); sys('aldric', () => updateAldric(dt)); sys('ações', () => updateQuickbar(real)); sys('livro', () => updateBook(real)); sys('gelo', () => updateIce(dt));
   sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
     const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
     shadowCalm.last.copy(c); shadowCalm.lastY = camera.rotation.y;

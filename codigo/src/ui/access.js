@@ -10,6 +10,8 @@ import { clamp } from '../core/math.js';
 import { castBlink, castMeteor, castQuake, castRoots, castTornado, castWave, center, dash, forced, slash } from '../magic/spells.js';
 import { aimPoint, assist } from '../aim.js';
 import { togglePause } from './hud.js';
+import { tryAwaken } from '../magic/power.js';
+import { toggleBigMap } from './bigmap.js';
 // @imports-end
 //  • Filtro para daltonismo: corrige as cores no passe final (matriz "daltonize": move a informação
 //    de cor que a pessoa não distingue para canais que ela distingue).
@@ -71,6 +73,8 @@ export function updateGamepad(dt) {
     if (tap(10)) dash(Math.cos(player.yaw) * pad.x - Math.sin(player.yaw) * -pad.y, -Math.sin(player.yaw) * pad.x - Math.cos(player.yaw) * -pad.y);
     if (tap(7)) slash({ x: c.x - 120, y: c.y - 60 }, { x: c.x + 120, y: c.y + 60 });
     forced.shield = !!b(4); forced.storm = !!b(5); forced.ice = !!b(6);
+    if (tap(11)) tryAwaken(); // R3: Despertar
+    if (tap(8)) toggleBigMap(); // Select: mapa
   }
   if (tap(9) && S.playing) togglePause();
   gp.buttons.forEach((x, i) => { prev[i] = x.pressed; });

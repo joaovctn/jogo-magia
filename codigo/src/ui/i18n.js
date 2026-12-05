@@ -9,6 +9,7 @@ import { $ } from '../core/util.js';
 export const lang = { cur: 'pt' };
 const EN = {
   // menu principal (v22)
+  "Livro do Aprendiz": "Apprentice's Book", "Livro": "Book",
   "Lance magias com a sua mão pela câmera — ou com o mouse, o toque ou o celular.": "Cast spells with your hand through the camera — or with mouse, touch or your phone.",
   "História": "Story",
   "Batalha": "Battle",
@@ -37,7 +38,7 @@ const EN = {
   "Configurações": "Settings",
   "Tutorial": "Tutorial",
   "WASD andar · Shift correr · Espaço pular · mouse olhar · Q esquivar · X Despertar · Esc pausar": "WASD walk · Shift run · Space jump · mouse look · Q dodge · X Awaken · Esc pause",
-  "Dedo na metade esquerda: andar · direita: olhar · ícones: magias": "Left half: walk · right half: look · icons: spells",
+  "Esquerda: joystick (andar e virar) · direita: magias com o dedo · 📗 Livro do Aprendiz explica tudo": "Left: joystick (walk and turn) · right: finger spells · 📗 the Apprentice's Book explains everything",
   "Diário": "Bestiary",
   "Forja": "Forge",
   "Varinha": "Wand",
