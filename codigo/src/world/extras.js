@@ -25,6 +25,7 @@ import { day } from '../core/daynight.js';
 import { flushStats, stat, stats2 } from '../meta/stats.js';
 import { elemMul, react } from '../magic/elements.js';
 import { animateRig, ball, humanoid, lathe, skinRig } from '../enemies/rig.js';
+import { mergeStatic } from '../core/merge.js';
 // @imports-end
 // marcas no chão (queimado e brasa) e vaga-lumes e estrelas cadentes à noite.
 import { level as tLevel } from '../meta/talents.js';
@@ -48,6 +49,7 @@ function buildChests() {
     g.add(new THREE.Mesh(base, M.wood)); for (const s of [-.35, .35]) g.add(new THREE.Mesh(band, M.gold).translateX(s));
     lid.position.set(0, .3, -.36); lid.add(new THREE.Mesh(lidG, M.wood)); g.add(lid);
     g.children.forEach(m => m.position.y += .3);
+    mergeStatic(g, [lid]); // caixa + faixas: 2 chamadas (madeira, ouro) em vez de 3; a tampa abre, fica solta
     g.position.set(x, heightAt(x, z), z); g.rotation.y = r() * 7; g.scale.setScalar(1.35); scene.add(g);
     const id = chests.length, open = opened.has(id);
     if (open) lid.rotation.x = -1.9;
@@ -97,6 +99,7 @@ function buildShrines() {
     gem.position.y = 3; g.add(gem);
     const ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.9, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(.5), transparent: true, opacity: .7, depthWrite: false, blending: THREE.AdditiveBlending }));
     ring.position.y = .45; g.add(ring);
+    mergeStatic(g, [gem, ring]); // base + 6 pilares = 1 chamada de desenho (core/merge.js)
     scene.add(g); shrines.push({ x, z, kind, g, gem, ring, col, cd: 0 });
   }
 }

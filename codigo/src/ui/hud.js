@@ -325,6 +325,10 @@ export function updateHud(dt, now) {
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
+  if (S.hand && S.hand2) { // indicador de duas mãos: tira a dúvida se o rastreador pegou a segunda mão
+    const a = S.hand.gesture, b = S.hand2.gesture;
+    lines.push(a === 'pinch' && b === 'pinch' ? '✋✋ Duas pinças → 🌅 Horizonte' : a === 'fist' && b === 'fist' ? '✋✋ Dois punhos → ⌛ Tempo' : `✋✋ Segunda mão: ${NAMES[b] || '…'}`);
+  }
   $('hud').textContent = lines.join('\n');
   { // a barra branca "fantasma" fica para trás e desce devagar: mostra quanto você acabou de perder
     const hp = Math.max(0, stats.hp / stats.maxHp * 100), mp = Math.max(0, Math.min(100, stats.mp));

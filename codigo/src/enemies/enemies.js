@@ -633,7 +633,10 @@ export function updateEnemies(dt, now) {
     const sw = Math.sin(e.phase) * .7 * Math.min(1, moving);
     if (e.legs.length) { e.legs[0].rotation.x = sw - (e.rig?.crouch || 0); e.legs[1].rotation.x = -sw - (e.rig?.crouch || 0); }
     if (e.arms.length && e.swing <= 0) { e.arms[0].rotation.x = -sw * .7; e.arms[1].rotation.x = sw * .7; }
-    if (e.rig) animateRig(e, sw, moving, dt);
+    if (e.rig) { // longe (> 60 m): anima o esqueleto 1 quadro a cada 3, somando o tempo — mesma velocidade, 1/3 do custo
+      e.animAcc = (e.animAcc || 0) + dt;
+      if (e.huge || distXZ(e.pos, player) < 60 || (e.animTick = ((e.animTick || 0) + 1) % 3) === 0) { animateRig(e, sw, moving, e.animAcc); e.animAcc = 0; }
+    }
     // ataques
     if (e.swing > 0) {
       e.swing -= dt; const t = 1 - e.swing / e.swingT;

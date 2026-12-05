@@ -40,7 +40,7 @@ import { startSession } from './meta/leaderboard.js';
 import { initI18n } from './ui/i18n.js';
 import { coop, duelPlace, onData, setCoopStarter, updateCoop, updateCoopNet } from './net/coop.js';
 import { setupPostFx, updatePostFx } from './core/postfx.js';
-import { bloom, grade, sun, sunDir } from './core/engine.js';
+import { bloom, grade, shadowCalm, sun, sunDir } from './core/engine.js';
 import { applyEvolutions } from './meta/progress.js';
 import { applyAccess, updateAccess, updateGamepad, wrapCaptions } from './ui/access.js';
 import { prefetchTracking } from './hand/tracking.js';
@@ -63,8 +63,9 @@ import { addBox, loadPhysics, physCounts, updatePhysics } from './fx/physics.js'
 import { heightAt } from './world/terrain.js';
 import { gpuGrass, refreshGrassGPU, updateGrassGPU } from './world/grassgpu.js';
 import { timeStop, updateTimeStop } from './magic/timestop.js';
-import { updateGolem } from './magic/golem.js';
-import { buildAncient, updateAncient } from './world/ancient.js';
+import { golem, updateGolem } from './magic/golem.js';
+import { ANCIENT, buildAncient, updateAncient } from './world/ancient.js';
+import { pieces } from './fx/destruction.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -288,6 +289,11 @@ export function stepWorld(dt, real, now) {
     else {
       sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
       sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt));
+  sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
+    const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
+    shadowCalm.last.copy(c); shadowCalm.lastY = camera.rotation.y;
+    shadowCalm.on = !moved && !enemies.some(e => e.alive && distXZ(e.pos, player) < 70) && !pieces.some(p => !p.fixed);
+  });
       sys('ritmo', () => updateDirector(dt)); sys('objetivos', () => updateObjectives(dt, now)); sys('variantes', () => updateAlts(dt, now));
     }
   }
@@ -374,7 +380,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

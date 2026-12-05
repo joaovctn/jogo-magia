@@ -86,7 +86,7 @@ export const fragments = () => ['snow', 'swamp', 'forest'].filter(id => meta.reg
 export function spawnTitan(at) {
   const e = spawnEnemy('titan', at); if (!e) return null;
   const n = fragments();
-  e.maxHp = e.hp = Math.round(e.hp * (1 - .15 * n));
+  e.maxHp = e.hp = Math.round(e.hp * (1 - .1 * n)); // cada fragmento: -10% (ele continua perigoso com o selo completo)
   e.ph = 1; e.walkT = 0; e.kneel = 0;
   e.armsE = e.anchors.arms.map((a, i) => { const x = spawnEnemy('titanArm', { x: e.pos.x, z: e.pos.z }); x.boss = e; x.side = i ? 1 : -1; x.height = -x.height; x.slam = 0; return x; });
   e.platesE = [];
@@ -106,7 +106,7 @@ export function spawnLoneArm(at) {
 
 function slamAt(arm, x, z, delay) {
   arm.slam = delay; arm.slamT = delay; arm.slamAt = { x, z };
-  telegraph(x, z, 6.5, delay, 18, 'slam');
+  telegraph(x, z, 6.5, delay, 26, 'slam');
 }
 function updateArm(a, dt, now) {
   if (a.lone) {
@@ -164,16 +164,35 @@ export function updateTitan(e, dt, now) {
   if (e.cdT <= 0) {
     if (e.ph === 1) {
       const arms = e.armsE.filter(a => a.alive && a.slam <= 0);
-      if (arms.length && d < 60) { e.cdT = 3.2; slamAt(arms[Math.floor(Math.random() * arms.length)], player.x, player.z, 1.5); }
-      else if (d >= 60) { e.cdT = 4; rockRain(e, 3); }
-    } else if (e.ph === 2) { e.cdT = 4.2; rockRain(e, 6); }
-    else { e.cdT = 5.5; telegraph(player.x, player.z, 9, 1.6, 22, 'slam'); shockRing(V(e.pos.x, gy, e.pos.z), [3, 1.2, 5], 1, 30, 1.2, .4); }
+      if (d < 22) { e.cdT = 3; sweep(e, gy); } // colado nas pernas: varredura em anel
+      else if (arms.length && d < 60) {
+        e.cdT = 2.8;
+        if (arms.length === 2 && Math.random() < .4) { // dois socos seguidos: o segundo mira onde você vai estar
+          slamAt(arms[0], player.x, player.z, 1.1);
+          setTimeout(() => { if (arms[1].alive && e.alive) slamAt(arms[1], player.x + player.vx * .9, player.z + player.vz * .9, 1.1); }, 700);
+        } else slamAt(arms[Math.floor(Math.random() * arms.length)], player.x, player.z, 1.1);
+      } else if (d >= 60) { e.cdT = 3.5; rockRain(e, 4); }
+    } else if (e.ph === 2) { e.cdT = 3.4; if (d < 22 && Math.random() < .5) sweep(e, gy); else rockRain(e, 7); }
+    else { // fase 3: ataca mais rápido, alternando
+      e.cdT = 3.5; e.alt = !e.alt;
+      if (e.alt) { telegraph(player.x, player.z, 9, 1.2, 30, 'slam'); shockRing(V(e.pos.x, gy, e.pos.z), [3, 1.2, 5], 1, 30, 1.2, .4); } else rockRain(e, 8);
+    }
+  }
+  if (e.ph >= 1 && e.special <= 0 && (e.ph !== 2) && (e.ph === 1 || e.hp / e.maxHp < .5)) { // ajudantes: fase 1 e fúria da fase 3
+    e.special = e.ph === 1 ? 18 : 12;
+    for (let i = 0; i < (e.ph === 1 ? 2 : 4); i++) { const s = spawnEnemy('skeleton', { x: player.x + rv(18), z: player.z + rv(18) }); if (s) { s.rise = 1; s.pos.y -= s.height; } }
+    if (e.ph === 3) banner('⚠️ Fúria do Titã: os mortos levantam!', 2);
   }
   if (e.ph === 2 && e.special <= 0) { // chama ajudantes da terra
     e.special = 14;
     for (let i = 0; i < 3; i++) { const s = spawnEnemy(i ? 'skeleton' : 'golem', { x: player.x + rv(18), z: player.z + rv(18) }); if (s) { s.rise = 1; s.pos.y -= s.height; } }
     banner('O Titã chama a terra!', 2);
   }
+}
+// varredura: anel de telegrafias em volta das pernas (quem luta colado leva)
+function sweep(e, gy) {
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; telegraph(e.pos.x + Math.cos(a) * 14, e.pos.z + Math.sin(a) * 14, 6, 1.2, 22, 'slam'); }
+  setTimeout(() => { if (e.alive) { shockRing(V(e.pos.x, gy, e.pos.z), [3, 1.4, .6], 1, 22, 1, .5); S.shake = Math.max(S.shake, 1.2); dust(e.pos, 30, 16, 3); } }, 1200);
 }
 // pedras arrancadas do chão caem onde você está (o círculo avisa antes)
 function rockRain(e, n) {

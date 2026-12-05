@@ -159,8 +159,11 @@ export function resize() {
   resizeHooks.forEach(fn => fn(ratio));
 }
 addEventListener('resize', resize);
+export const shadowCalm = { on: false, last: new THREE.Vector3(), lastY: 0 };
 export function render() {
-  if (renderer.shadowMap.enabled && (shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
+  // sombra: redesenhada a cada 2 quadros; com a câmera parada e nada se mexendo perto, a cada 6
+  // (shadowCalm é ligado pelo laço principal). A sombra é um segundo desenho da cena inteira.
+  if (renderer.shadowMap.enabled && shadowTick++ % (shadowCalm.on ? 6 : 2) === 0) renderer.shadowMap.needsUpdate = true;
   if (composer) { composer.render(); return; }
   renderer.autoClear = true; renderer.render(scene, camera);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam);

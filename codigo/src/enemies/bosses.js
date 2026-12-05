@@ -27,9 +27,9 @@ export const BOSS_TYPES = {
   lich: { hp: 260, speed: 3, dmg: 12, reach: 40, cd: 2, points: 500, role: 'lich', dodge: 0, height: 3.4, radius: 1, huge: true },
   phylactery: { hp: 8, speed: 0, dmg: 0, reach: 0, cd: 9, points: 30, role: 'phyl', dodge: 0, height: 1.2, radius: .7 },
   kraken: { hp: 380, speed: 0, dmg: 15, reach: 60, cd: 2.5, points: 700, role: 'kraken', dodge: 0, height: 7, radius: 5, huge: true },
-  titan: { hp: 520, speed: 2.2, dmg: 25, reach: 14, cd: 3, points: 3000, role: 'titan', dodge: 0, height: 42, radius: 7, huge: true },
-  titanArm: { hp: 55, speed: 0, dmg: 18, reach: 30, cd: 3, points: 200, role: 'tpart', dodge: 0, height: 26, radius: 3, huge: true },
-  titanPlate: { hp: 10, speed: 0, dmg: 0, reach: 0, cd: 99, points: 60, role: 'tpart', dodge: 0, height: 2.4, radius: 2.4 },
+  titan: { hp: 850, speed: 2.2, dmg: 25, reach: 14, cd: 3, points: 3000, role: 'titan', dodge: 0, height: 42, radius: 7, huge: true },
+  titanArm: { hp: 110, speed: 0, dmg: 18, reach: 30, cd: 3, points: 200, role: 'tpart', dodge: 0, height: 26, radius: 3, huge: true },
+  titanPlate: { hp: 50, speed: 0, dmg: 0, reach: 0, cd: 99, points: 60, role: 'tpart', dodge: 0, height: 2.4, radius: 2.4, huge: true }, // huge: o corte não parte de uma vez (~3 cortes)
   tentacle: { hp: 25, speed: 0, dmg: 18, reach: 22, cd: 3, points: 40, role: 'tentacle', dodge: 0, height: 10, radius: 1.3, huge: true }
 };
 export const BOSS_NAMES = { titan: 'O Titã Partido', lich: 'O Lich', kraken: 'O Kraken', dragon: 'O Dragão', boss: 'O Colosso' };

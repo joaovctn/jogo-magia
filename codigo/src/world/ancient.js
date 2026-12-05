@@ -10,10 +10,14 @@ import { M, boxGeo } from '../core/materials.js';
 import { scene } from '../core/engine.js';
 import { S, player } from '../state.js';
 import { V } from '../core/util.js';
-import { runeBurst } from '../fx/impact.js';
+import { inkFrame, runeBurst } from '../fx/impact.js';
 import { glow } from '../fx/particles.js';
 import { rand, rv } from '../core/math.js';
 import { toast } from '../meta/achievements.js';
+import { mergeStatic } from '../core/merge.js';
+import { summonGolem } from '../magic/golem.js';
+import { castTimeStop } from '../magic/timestop.js';
+import { slash } from '../magic/spells.js';
 // @imports-end
 // Golem (perto dos Picos Gelados), Parar o tempo (perto do Pântano) e Corte do Horizonte (perto da
 // Floresta Antiga). Cada um tem um feixe de luz dourado que se vê de longe e um marcador ◆ no
@@ -48,6 +52,7 @@ export function buildAncient() {
       vertexShader: 'varying float vY; void main() { vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform vec3 col; varying float vY; void main() { gl_FragColor = vec4(col * pow(1.0 - vY, 2.0), 1.0); }' }));
     beam.frustumCulled = false; g.add(beam);
+    mergeStatic(g, [glyph, beam]); // base + 8 pilares = 1 chamada de desenho
     scene.add(g); Object.assign(a, { g, glyph, beam, y });
   }
   sync();
@@ -62,8 +67,30 @@ export function updateAncient(dt, now) {
     const p = V(a.x, a.y + 4, a.z);
     runeBurst(p, { size: 18, color: a.col, life: 1.6 }); S.shake = Math.max(S.shake, .6); sound.perk();
     for (let i = 0; i < 80; i++) glow.add(p.x, p.y, p.z, rv(10), rv(8), rv(10), rand(.8, 1.4), .6, .1, a.col, [.3, .3, .3], 1, 0, 4);
-    banner(`${a.icon} Você aprendeu: ${a.name}!`, 4); toast('Santuário Antigo', `${a.name} desbloqueado`);
+    banner(`${a.icon} Você aprendeu: ${a.name}!`, 4); learnCard(a);
+    setTimeout(() => demo(a.id), 1400); // demonstração grátis: você vê o efeito na hora
   }
+}
+// cartão grande: como usar (gesto, voz, tecla). Não pausa o jogo; some sozinho ou com um clique.
+const HOW = {
+  golem: { gesto: '—', voz: '"golem"', tecla: 'G', txt: 'Um golem de pedra sobe da terra e luta do seu lado por 25 s. Recarga de 30 s.' },
+  hourglass: { gesto: 'Feche os DOIS punhos juntos por meio segundo', voz: '"tempo"', tecla: 'T', txt: 'Inimigos e projéteis congelam por 4 s. Seus golpes ficam guardados e explodem juntos quando o tempo volta.' },
+  horizon: { gesto: 'As DUAS mãos em pinça: segure até brilhar e solte', voz: '"horizonte"', tecla: 'segure R', txt: 'Corta tudo na altura dos olhos até 170 m. No Titã, no fim da luta, dá dano triplo.' }
+};
+function learnCard(a) {
+  const h = HOW[a.id]; if (!h) return;
+  let el = document.getElementById('learnCard');
+  if (!el) { el = document.createElement('div'); el.id = 'learnCard'; document.body.appendChild(el); el.onclick = () => { el.style.opacity = 0; }; }
+  el.style.cssText = 'position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:60;max-width:min(440px,90vw);padding:18px 22px;border-radius:16px;background:rgba(20,14,40,.88);border:2px solid #facc15;color:#fff;font:15px/1.45 system-ui;box-shadow:0 0 40px rgba(250,204,21,.35);transition:opacity .6s;opacity:1;cursor:pointer;text-align:left';
+  el.innerHTML = `<div style="font-size:22px;font-weight:800;margin-bottom:6px">${a.icon} ${a.name}</div><div style="margin-bottom:10px;opacity:.9">${h.txt}</div>` +
+    (h.gesto !== '—' ? `<div>✋ <b>Gesto:</b> ${h.gesto}</div>` : '') + `<div>🎤 <b>Voz:</b> ${h.voz}</div><div>⌨️ <b>Tecla:</b> ${h.tecla}</div><div style="margin-top:10px;font-size:12px;opacity:.6">Olha a demonstração! (toque para fechar)</div>`;
+  clearTimeout(el.t); el.t = setTimeout(() => { el.style.opacity = 0; }, 9000);
+}
+function demo(id) {
+  if (!S.playing) return;
+  if (id === 'golem') summonGolem();
+  else if (id === 'hourglass') castTimeStop();
+  else if (id === 'horizon') { const W = innerWidth, y = innerHeight * .52; slash({ x: -W * .1, y }, { x: W * 1.1, y }, 12); inkFrame(.16); S.shake = Math.max(S.shake, 1.4); }
 }
 // marcadores para o minimapa (hud.js)
 export const ancientMarks = () => ANCIENT.filter(a => !learned(a.id)).map(a => ({ x: a.x, z: a.z, color: '#facc15' }));
