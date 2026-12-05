@@ -18,7 +18,7 @@ export function cycleQuality() { try { localStorage.setItem('reino-q2', (level +
 
 // Endereço da API do placar online (ASP.NET Core). Vazio = só placar local no aparelho.
 // Depois de publicar a API, coloque aqui, por exemplo: 'https://reino-arcano-api.onrender.com'
-export const API_URL = '';
+export const API_URL = 'https://reino-arcano-api.onrender.com';
 
 // dificuldade: multiplica a vida dos inimigos, o dano que você recebe e os cristais ganhos
 export const DIFFS = [
@@ -29,4 +29,4 @@ export const DIFFS = [
 export const diff = { i: (() => { try { const v = +localStorage.getItem('reino-dif'); return v >= 0 && v <= 2 && localStorage.getItem('reino-dif') !== null ? v : 1; } catch { return 1; } })() };
 export const D = () => DIFFS[diff.i];
 export function cycleDifficulty() { diff.i = (diff.i + 1) % 3; try { localStorage.setItem('reino-dif', diff.i); } catch { /* ignora */ } return D(); }
-export const VERSION = 'v23.2'; // aparece no menu e no diagnóstico (ajuda a saber qual versão a pessoa tem)
+export const VERSION = 'v23.3'; // aparece no menu e no diagnóstico (ajuda a saber qual versão a pessoa tem)
