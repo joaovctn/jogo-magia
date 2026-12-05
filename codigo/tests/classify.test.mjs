@@ -87,3 +87,14 @@ test('certeza dos gestos (treino): mão aberta e punho bem nítidos', () => {
   assert.ok(fist.fist > .75, 'punho: ' + fist.fist); assert.ok(fist.open < .25);
   assert.ok(scores(hand([true, false, false, true], 'in')).s.horns > .75);
 });
+
+test('gestos personalizados: o mesmo gesto maior, deslocado e girado ainda casa', async () => {
+  const { featureOf, dist, matchCustom } = await import('../src/magic/customgest.js');
+  const h = hand([true, false, false, true], 'in'); // chifrinho
+  const move = (r, k, dx, dy, a) => r.map(p => { const x = p.x * k, y = p.y * k; return { x: x * Math.cos(a) - y * Math.sin(a) + dx, y: x * Math.sin(a) + y * Math.cos(a) + dy, z: (p.z || 0) * k }; });
+  const f0 = featureOf(h), f1 = featureOf(move(h, 1.7, 120, -40, .4));
+  assert.ok(dist(f0, f1) < .02, 'invariante: ' + dist(f0, f1));
+  const list = [{ samples: [f0], th: .2, target: 'horns' }, { samples: [featureOf(hand([true, true, true, true], 'out'))], th: .2, target: 'open' }];
+  assert.equal(matchCustom(move(h, .8, 10, 10, -.3), list)?.g.target, 'horns');
+  assert.equal(matchCustom(hand([false, false, false, false], 'in'), list), null, 'punho não pode casar');
+});

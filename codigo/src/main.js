@@ -77,6 +77,9 @@ import { highlightsStart, highlightsStop } from './ui/highlights.js';
 import { skyLife, updateSky } from './world/sky.js';
 import { updateCine } from './fx/cinema.js';
 import { awaken, masteryLvl, perfectCut, tryAwaken, updatePower } from './magic/power.js';
+import { openMyGestures } from './ui/mygestures.js';
+import { featureOf, thresholdOf } from './magic/customgest.js';
+import { nemesisMatchEnd, nemesisOnDeath, noteHitter, spawnNemesisNow, updateNemesis } from './meta/nemesis.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -128,6 +131,7 @@ async function ensureCamera(force = false) {
 }
 // treino de gestos (ui/trainer.js): abre a câmera se ainda não abriu
 for (const id of ['bestbtn', 'bestbtn2']) $(id).onclick = openBestiary;
+for (const id of ['mygbtn', 'mygbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openMyGestures(); };
 $('introbtn').onclick = () => playIntro(() => showMenu('Reino Arcano'));
 $('rushbtn').onclick = () => { $('menu').hidden = true; playMission(99); };
 for (const id of ['trainbtn', 'trainbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openTrainer(); }; // o treino precisa da câmera mesmo com "sem câmera"
@@ -143,7 +147,7 @@ function prepare(mode) {
   track('session_start', mode);
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
   battle.on = false; startedAt = performance.now();
-  hideMenu(mode); highlightsStop(); setTimeout(highlightsStart, 1500); // melhores momentos (ui/highlights.js)
+  hideMenu(mode); nemesisMatchEnd(); highlightsStop(); setTimeout(highlightsStart, 1500); // melhores momentos (ui/highlights.js)
 }
 // na primeira vez, o tutorial roda antes de começar
 async function withTutorial(go) {
@@ -196,9 +200,10 @@ setCoopStarter(async mode => {
   if (mode === 'battle') { await withTutorial(() => { prepare('battle'); if (coop.host) startBattle(); else { battle.on = true; banner(`👥 Batalha em dupla com ${coop.name}`, 3); } }); return; }
   start('free');
 });
-function quit() { highlightsStop(); S.playing = false; battle.on = false; abortMission(); clearEnemies(); showMenu('Reino Arcano'); }
+function quit() { nemesisMatchEnd(); highlightsStop(); S.playing = false; battle.on = false; abortMission(); clearEnemies(); showMenu('Reino Arcano'); }
 const secs = () => Math.round((performance.now() - startedAt) / 1000);
 onGameOver(() => {
+  nemesisOnDeath(); // quem te derrotou vira (ou fica mais forte como) nêmesis (meta/nemesis.js)
   battle.on = false;
   const story = S.mode === 'story', m = mission.cur; abortMission();
   stopReplay(); autoSave();
@@ -306,7 +311,7 @@ export function stepWorld(dt, real, now) {
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
       sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
-      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('gelo', () => updateIce(dt));
+      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('gelo', () => updateIce(dt));
   sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
     const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
     shadowCalm.last.copy(c); shadowCalm.lastY = camera.rotation.y;
@@ -401,7 +406,7 @@ async function boot() {
   if (!meta.introSeen && !window.__fakeLandmarks && !navigator.webdriver) playIntro(() => showMenu('Reino Arcano')); // primeira visita: abertura (testes automáticos pulam)
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

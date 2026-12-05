@@ -11,6 +11,7 @@ import { settings } from './core/settings.js';
 import { match } from './meta/matchstats.js';
 import { weather } from './core/weather.js';
 import { tryAwaken } from './magic/power.js';
+import { noteHitter } from './meta/nemesis.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -158,6 +159,7 @@ export function updatePlayer(dt) {
 }
 
 export function damagePlayer(n, src) {
+  noteHitter(src); // para saber quem te derrotou (meta/nemesis.js)
   if (!(S.mode === 'battle' || S.mode === 'story' || S.dungeon || S.duel) || !S.playing || player.invuln > 0) return;
   if (stats.shield) { // o escudo absorve, gastando um pouco de mana
     stats.mp = Math.max(0, stats.mp - n * .4 * mods.shieldCost); stats.blockT = .3; sound.block(); return;

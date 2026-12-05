@@ -2,6 +2,7 @@
 // @imports-begin
 import { settings } from '../core/settings.js';
 import { arMap } from '../world/ar.js';
+import { customAlias, feedRecorder } from '../ui/mygestures.js';
 // @imports-end
 // (empurrar para a câmera, bater para baixo, varrer para o lado).
 import { S } from '../state.js';
@@ -24,7 +25,8 @@ export function updateHandInput(now) {
   const prev = S.hand;
   const pts = prev ? next.map((p, i) => ({ x: p.x * .6 + prev.pts[i].x * .4, y: p.y * .6 + prev.pts[i].y * .4 })) : next;
   // o gesto só muda depois de aparecer em 2 leituras seguidas: evita disparos por tremida
-  const g0 = classify(raw, !!S.stroke, calib, prev?.gesture), base = prev || { gesture: 'none', cand: g0, candN: 0 };
+  feedRecorder(raw); // gravando um gesto pessoal (ui/mygestures.js)
+  const g0 = customAlias(raw) || classify(raw, !!S.stroke, calib, prev?.gesture), base = prev || { gesture: 'none', cand: g0, candN: 0 }; // gesto pessoal tem prioridade
   const candN = g0 === base.cand ? base.candN + 1 : 1;
   const gesture = candN >= 2 || (g0 === 'pinch' && S.stroke) ? g0 : base.gesture;
   // movimento: velocidade da palma na tela e quanto a mão "cresce" (indo para a câmera)
