@@ -158,7 +158,7 @@ export function onData(d) {
   if (d.lost) duelRound(true);
   if (d.hello) { coop.name = String(d.hello).slice(0, 16); banner(`👥 ${coop.name} entrou no seu mundo!`, 3); }
   if (d.gear && coop.avatar) coop.avatar.userData.robe.color.set(d.gear); // cor da capa equipada pelo amigo
-  if (d.p) { coop.remote = { x: d.p[0], z: d.p[1], yaw: d.p[2], fly: d.p[3] || 0, t: performance.now() }; if (!coop.avatar) buildAvatar(); }
+  if (d.p) { const s = { x: d.p[0], z: d.p[1], yaw: d.p[2], fly: d.p[3] || 0, t: performance.now() }; coop.remote = s; push(coop.buf ||= [], s); if (!coop.avatar) buildAvatar(); }
   if (d.c) {
     const t = V(d.t[0], d.t[1], d.t[2]); replaying = true;
     if (coop.mode === 'duel') duelHit(d.c, t);
@@ -186,13 +186,29 @@ function buildAvatar() {
   g.userData = { rig, orb, robe, ph: 0, last: null };
   scene.add(g); coop.avatar = g;
 }
-function removeAvatar() { if (coop.avatar) { scene.remove(coop.avatar); coop.avatar = null; } coop.remote = null; }
+// ===== interpolação com atraso (v24.6) =====
+// Pela rede as posições chegam "aos trancos": às vezes 3 juntas, às vezes nenhuma por 300 ms
+// (principalmente pela ponte do servidor). Antes o boneco corria atrás da ÚLTIMA posição, então cada
+// tranco virava um pulo. Agora guardamos as últimas posições com a hora em que chegaram e mostramos
+// o boneco um pouquinho NO PASSADO (ex.: 200 ms atrás), sempre ENTRE duas posições conhecidas.
+// É o mesmo truque dos jogos online: troca um atraso pequeno e fixo por movimento liso.
+const push = (buf, s) => { buf.push(s); if (buf.length > 24) buf.shift(); };
+export const netDelay = () => coop.conn?.via === 'servidor' ? 260 : 120;
+function sampleAt(buf, t) {
+  if (!buf?.length) return null;
+  if (t <= buf[0].t) return buf[0];
+  for (let i = buf.length - 1; i > 0; i--) {
+    const a = buf[i - 1], b = buf[i];
+    if (t >= a.t) { if (t >= b.t) return b; const k = (t - a.t) / Math.max(1, b.t - a.t), o = {}; for (const key in b) o[key] = typeof b[key] === 'number' && typeof a[key] === 'number' ? a[key] + (b[key] - a[key]) * k : b[key]; if (Math.abs(b.yaw - a.yaw) > Math.PI) o.yaw = b.yaw; return o; }
+  }
+  return buf[buf.length - 1];
+}
+function removeAvatar() { if (coop.avatar) { scene.remove(coop.avatar); coop.avatar = null; } coop.remote = null; coop.buf = []; }
 export function updateCoop(dt) {
   if (!coop.on) return;
   if ((coop.sendT -= dt) <= 0) { coop.sendT = .1; send({ p: [+player.x.toFixed(2), +player.z.toFixed(2), +player.yaw.toFixed(3), +(player.fly || 0).toFixed(1)] }); } // 10x por segundo
-  const r = coop.remote, a = coop.avatar; if (!r || !a) return;
-  // interpolação: anda suave até a última posição recebida (a rede chega aos pulinhos)
-  const k = 1 - Math.pow(.001, dt);
+  const a = coop.avatar, r = sampleAt(coop.buf, performance.now() - netDelay()); if (!r || !a) return;
+  const k = 1 - Math.pow(.00001, dt); // já vem suave do buffer: só um alisamento final leve
   a.position.x += (r.x - a.position.x) * k; a.position.z += (r.z - a.position.z) * k;
   a.position.y = groundY(a.position.x, a.position.z) + r.fly;
   a.rotation.y = r.yaw + Math.PI;
@@ -236,14 +252,14 @@ function applySnapshot(d) {
     seen.add(id);
     let e = enemies.find(o => o.netId === id && o.alive);
     if (!e) { e = spawnEnemy(type, { x, z }); if (!e) continue; e.netId = id; e.puppet = true; e.pos.set(x, y, z); }
-    e.net = { x, y, z, ry }; e.hp = hp * e.maxHp; e.frozen = fr ? .2 : 0;
+    e.net = { x, y, z, ry }; push(e.netBuf ||= [], { x, y, z, ry, t: performance.now() }); e.hp = hp * e.maxHp; e.frozen = fr ? .2 : 0;
   }
   for (const e of enemies) if (e.puppet && e.alive && !seen.has(e.netId)) killEnemy(e, e.pos, 4); // morreu no servidor
   battle.wave = d.w; S.score = d.s;
 }
 export function puppetTick(e, dt) { // marionete anda suave até a posição que chegou pela rede
-  if (!e.net) return; const k = 1 - Math.pow(.0005, dt);
-  e.pos.x += (e.net.x - e.pos.x) * k; e.pos.y += (e.net.y - e.pos.y) * k; e.pos.z += (e.net.z - e.pos.z) * k; e.g.rotation.y = e.net.ry;
+  const n = sampleAt(e.netBuf, performance.now() - netDelay()) || e.net; if (!n) return; const k = 1 - Math.pow(.00001, dt);
+  e.pos.x += (n.x - e.pos.x) * k; e.pos.y += (n.y - e.pos.y) * k; e.pos.z += (n.z - e.pos.z) * k; e.g.rotation.y = n.ry;
 }
 export function puppetHit(e, dmg, knock) { send({ hit: [e.netId, +dmg.toFixed(2), knock] }); e.flash = 1; }
 // alvo extra para a IA do servidor: o amigo (o dano chega lá pela rede)

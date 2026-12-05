@@ -64,7 +64,7 @@ export class RtcConn {
   }
   send(o) {
     if (!this.open) return;
-    if (this.relay) this.hub.invoke('Relay', JSON.stringify(o)).catch(() => { /* hub caiu */ });
+    if (this.relay) this.hub.send('Relay', JSON.stringify(o)).catch(() => { /* hub caiu */ }); // send (e não invoke): não espera resposta do servidor, metade do tráfego
     else this.ch.send(JSON.stringify(o));
   }
   close() { this.closed = true; clearTimeout(this.relayT); try { this.ch?.close(); this.pc.close(); this.hub.stop(); } catch { /* ok */ } this.open = false; }

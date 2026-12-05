@@ -22,6 +22,7 @@ import { blocked, near } from './things.js';
 import { Q } from '../config.js';
 import { M } from '../core/materials.js';
 import { achCount } from '../meta/achievements.js';
+import { mergeStatic } from '../core/merge.js';
 // @imports-end
 //
 // PEDIDOS EM PESSOA — os 2 pedidos do dia (meta/quests.js) agora têm dono andando pela vila.
@@ -92,37 +93,42 @@ export const POTIONS = {
 };
 const COST = 3, MAXP = 5;
 meta.herbs ??= { red: 0, blue: 0, green: 0 }; meta.potions ??= { red: 0, blue: 0, green: 0 };
-const herbs = [];
-let herbGeo, stemGeo, stemMat;
-const herbMats = {};
-function makeHerb(kind) {
-  if (!herbGeo) { herbGeo = new THREE.IcosahedronGeometry(.22, 0); stemGeo = new THREE.CylinderGeometry(.03, .04, .6, 5).translate(0, .3, 0); stemMat = new THREE.MeshStandardMaterial({ color: '#3f6b2a', roughness: .9 }); }
-  herbMats[kind] ??= new THREE.MeshBasicMaterial({ color: new THREE.Color(...HERBS[kind].col) });
-  const g = new THREE.Group(); g.add(new THREE.Mesh(stemGeo, stemMat));
-  const bulb = new THREE.Mesh(herbGeo, herbMats[kind]); bulb.position.y = .7; g.add(bulb);
-  scene.add(g); return { g, bulb, kind, alive: false };
+// 12 ervas = 2 desenhos (v24.6): talos num InstancedMesh e bulbos em outro, com a cor de cada
+// erva guardada por cópia (setColorAt). Antes cada erva eram 2 objetos: 24 desenhos por quadro.
+const herbs = [], HN = 12, KINDS = ['red', 'blue', 'green'];
+let stemI = null, bulbI = null;
+const _o = new THREE.Object3D(), _c = new THREE.Color();
+function buildHerbs() {
+  stemI = new THREE.InstancedMesh(new THREE.CylinderGeometry(.03, .04, .6, 5).translate(0, .3, 0), new THREE.MeshStandardMaterial({ color: '#3f6b2a', roughness: .9 }), HN);
+  bulbI = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.22, 0), new THREE.MeshBasicMaterial({ color: '#ffffff' }), HN);
+  for (const m of [stemI, bulbI]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+  for (let i = 0; i < HN; i++) { const kind = KINDS[i % 3]; herbs.push({ i, kind, pos: V(), alive: false }); bulbI.setColorAt(i, _c.setRGB(...HERBS[kind].col)); }
+  bulbI.instanceColor.needsUpdate = true;
 }
 function placeHerb(h) {
   for (let k = 0; k < 20; k++) {
     const a = Math.random() * 7, d = rand(25, 95), x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d;
     if (Math.abs(x) > EDGE || Math.abs(z) > EDGE || flagAt(x, z) & (F_WATER | F_BUILD)) continue;
-    h.g.position.set(x, groundY(x, z), z); h.alive = true; h.g.visible = true; return;
+    h.pos.set(x, groundY(x, z), z); h.alive = true; return;
   }
 }
 function updateHerbs(dt, now) {
   const on = S.playing && !S.dungeon && !S.ar && (S.mode === 'free' || S.mode === 'story');
-  if (!herbs.length && on) for (const k of ['red', 'blue', 'green']) for (let i = 0; i < 4; i++) herbs.push(makeHerb(k));
+  if (!stemI) { if (!on) return; buildHerbs(); }
+  stemI.visible = bulbI.visible = on; if (!on) return;
   for (const h of herbs) {
-    if (!on) { h.g.visible = false; continue; }
-    if (!h.alive || distXZ(h.g.position, player) > 160) placeHerb(h);
-    h.bulb.rotation.y += dt * 2; h.bulb.position.y = .7 + Math.sin(now / 400 + h.g.position.x) * .08;
-    if (distXZ(h.g.position, player) < 2.2) {
-      h.alive = false; h.g.visible = false; meta.herbs[h.kind]++; saveMeta();
-      popNumber(h.g.position.clone().add(V(0, 1.4, 0)), `+1 ${HERBS[h.kind].icon}`, '#bbf7d0'); sound.pickup(); stat('herbs', 1);
+    if (!h.alive || distXZ(h.pos, player) > 160) placeHerb(h);
+    if (h.alive && distXZ(h.pos, player) < 2.2) {
+      h.alive = false; meta.herbs[h.kind]++; saveMeta();
+      popNumber(h.pos.clone().add(V(0, 1.4, 0)), `+1 ${HERBS[h.kind].icon}`, '#bbf7d0'); sound.pickup(); stat('herbs', 1);
       if (!meta.seenHerb) { meta.seenHerb = true; banner(`${HERBS[h.kind].icon} Erva coletada! 3 iguais viram uma poção (🧪 no topo ou P)`, 4); }
       learn('potions');
     }
+    const sc = h.alive ? 1 : 0;
+    _o.position.copy(h.pos); _o.rotation.set(0, 0, 0); _o.scale.setScalar(sc); _o.updateMatrix(); stemI.setMatrixAt(h.i, _o.matrix);
+    _o.position.y += .7 + Math.sin(now / 400 + h.pos.x) * .08; _o.rotation.y = now / 500 + h.i; _o.updateMatrix(); bulbI.setMatrixAt(h.i, _o.matrix);
   }
+  stemI.instanceMatrix.needsUpdate = bulbI.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- poções ----------
@@ -193,6 +199,7 @@ function buildHouse() {
     const gem = add(gemGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(.15, .15, .2) }), px, 1.6, pz);
     wizHouse.peds.push({ type, gem, col });
   });
+  mergeStatic(g, [star, ...wizHouse.peds.map(p => p.gem)]); // peças paradas viram 1 malha por material (17 → 10 desenhos)
   g.position.set(wizHouse.x, y, wizHouse.z); g.rotation.y = Math.atan2(ax - wizHouse.x, az - wizHouse.z); // porta virada para o Aldric
   scene.add(g); wizHouse.g = g;
 }
