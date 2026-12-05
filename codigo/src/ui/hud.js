@@ -38,6 +38,7 @@ import { wfx } from '../core/weatherfx.js';
 import { highlightCount, highlightsStop, shareHighlights } from './highlights.js';
 import { awaken, masteryLvl } from '../magic/power.js';
 import { leaveLandscape } from './orient.js';
+import { freeplayText, packMarker } from '../world/freeplay.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -204,7 +205,17 @@ async function renderBoard(el) {
   $(el).innerHTML = `<p class="small">${online ? '🌐 Placar online' : '📱 Placar deste aparelho'}</p>` + (list.length
     ? `<ol class="board">${list.map(e => `<li><b>${esc(e.name)}</b><span>${+e.score || 0} pts · onda ${+e.wave || 0}</span></li>`).join('')}</ol>` : '<p class="small">Ainda sem recordes. Jogue o modo batalha!</p>');
 }
-export function showEnd({ title, text, score, wave, mode, duration, crystals, canSave }) {
+export function showEnd({ title, text, score, wave, mode, duration, crystals, canSave, next }) {
+  { // história contínua: botão do próximo capítulo, com contagem que começa sozinha na vitória
+    let nb = $('endnext'); if (!nb) { nb = document.createElement('button'); nb.id = 'endnext'; nb.className = 'nextch'; $('endstats').after(nb); }
+    clearInterval(nb.timer); nb.hidden = !next;
+    if (next) {
+      let n = 8; const go = () => { clearInterval(nb.timer); $('endov').hidden = true; next.go(); };
+      const draw = () => { nb.textContent = next.label + (next.auto ? ` (${n}s)` : ''); };
+      draw(); nb.onclick = go;
+      if (next.auto) nb.timer = setInterval(() => { if ($('endov').hidden) { clearInterval(nb.timer); return; } if (--n <= 0) go(); else draw(); }, 1000);
+    }
+  }
   highlightsStop(); $('endclips').hidden = true;
   { // nota da partida: inimigos por minuto e maior combo (só em partidas de verdade, com 1 min ou mais)
     const min = Math.max(1, (duration || 60) / 60), kpm = match.kills / min, c = match.maxCombo || 0;
@@ -311,6 +322,7 @@ function drawMap(dt) {
     let px = (worldPortalAt.x - player.x) * k, pz = (worldPortalAt.z - player.z) * k; const l = Math.hypot(px, pz), R = W / 2 - 8;
     if (!S.dungeon && l < R * 3) { if (l > R) { px *= R / l; pz *= R / l; } g.fillStyle = '#c084fc'; g.beginPath(); g.arc(W / 2 + px, W / 2 + pz, 5, 0, 7); g.fill(); }
   }
+  { const pm = packMarker(); if (pm) { let ax = (pm.x - player.x) * k, az = (pm.z - player.z) * k; const l = Math.hypot(ax, az), R = W / 2 - 9; if (l > R) { ax *= R / l; az *= R / l; } g.fillStyle = '#f87171'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText('⚔', W / 2 + ax, W / 2 + az + 5); } } // bando errante
   for (const a of ancientMarks()) { // Santuários Antigos (◆ dourado, preso na borda)
     let ax = (a.x - player.x) * k, az = (a.z - player.z) * k; const l = Math.hypot(ax, az), R = W / 2 - 9;
     if (l > R) { ax *= R / l; az *= R / l; }
@@ -341,6 +353,7 @@ export function updateHud(dt, now) {
   $('map').style.visibility = S.dungeon ? 'hidden' : '';
   if (weather.k.rain > .45) lines.push('🌧️ Chuva: raio +50%, fogo −40%, inimigos molhados'); else if (weather.k.fog > .5) lines.push('🌫️ Neblina: arqueiros erram mais');
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
+  { const ft = freeplayText(); if (ft) lines.push(ft); } // contrato do modo Livre
   if (S.playing && (awaken.meter > 0 || awaken.t > 0)) lines.push(awaken.t > 0 ? `✨ DESPERTAR ${Math.ceil(awaken.t)}s` : awaken.meter >= 100 ? '⚡ DESPERTAR PRONTO (X)' : `⚡ Despertar ${Math.floor(awaken.meter)}%`);
   if (wfx.cur && S.playing) lines.push(wfx.cur.txt.split(':')[0]); // ícone e nome do clima que está mudando as magias
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');

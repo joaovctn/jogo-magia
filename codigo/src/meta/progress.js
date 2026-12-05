@@ -73,7 +73,13 @@ export function renderEvolutions() {
   for (const b of $('evolist').querySelectorAll('button[data-alt]')) b.onclick = () => {
     const id = b.dataset.alt, a = ALTS[id];
     const h = altHow(id), tip = `Gesto: ${h.gesture} (tecla ${h.key}). ${h.effect}`;
-    if (!lvl.spells.includes(id) && S.mode !== 'free') { if (unlockAlt(id)) { sound.perk(); meta.altSeen[id] = true; toast(`${a.icon} ${a.name} conquistada!`, tip); } }
+    if (!lvl.spells.includes(id) && (S.mode !== 'free' || canUnlockAlt(id))) { // conquista de verdade (vale em todos os modos), também no Livre quando dá
+      if (unlockAlt(id)) { sound.perk(); meta.altSeen[id] = true; toast(`${a.icon} ${a.name} conquistada!`, tip + ' Vale em todos os modos.'); }
+      else toast(`🔒 ${a.name}`, `Precisa do nível ${a.level} e de ${a.pts} ponto${a.pts > 1 ? 's' : ''} de grimório.`);
+    } else if (!lvl.spells.includes(id)) { // Livre sem pontos: só teste, e avisa
+      const on = meta.lvl.alt[a.slot] === id; chooseAlt(a.slot, on ? null : id);
+      if (!on) toast(`🧪 ${a.name} em teste`, `Só no modo Livre até você conquistar (nível ${a.level}, ${a.pts} ponto${a.pts > 1 ? 's' : ''}).`);
+    }
     else { const on = meta.lvl.alt[a.slot] === id; chooseAlt(a.slot, on ? null : id); if (!on) { meta.altSeen[id] = true; toast(`${a.icon} ${a.name} ativa`, tip); } else toast(`${h.base.icon} ${h.base.name} de volta`, 'O gesto voltou a lançar a magia original.'); }
     renderEvolutions();
   };

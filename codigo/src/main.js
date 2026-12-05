@@ -4,7 +4,7 @@ import { damageEnemy, dropOrb, enemies, killEnemy, makeElite, spawnEnemy } from 
 import { aimPoint } from './aim.js';
 import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, explode, forced, freezeEnemy, roots, rune, slash, strike, styleBreak, updateShards, withKind } from './magic/spells.js';
 import { things } from './world/things.js';
-import { abortMission, mission, onMissionEnd, rushDone, startMission, updateMission } from './meta/missions.js';
+import { MISSIONS, abortMission, mission, onMissionEnd, rushDone, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
 import { hasCalib } from './magic/calib.js';
 import { startTutorial, updateTutorial } from './ui/tutorial.js';
@@ -83,6 +83,7 @@ import { nemesisMatchEnd, nemesisOnDeath, noteHitter, spawnNemesisNow, updateNem
 import { castForged, openForge } from './magic/forge.js';
 import { openWandHost, startWandPhone, wandCode, wandMsg } from './net/wand.js';
 import { enterLandscape, leaveLandscape } from './ui/orient.js';
+import { freeDebug, updateFreeplay } from './world/freeplay.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -225,7 +226,10 @@ onMissionEnd((m, win) => {
   if (win && m.id <= 15) storyDone(m.id); // o Desafio dos chefes (id 99) não conta como capítulo
   if (win && m.id === 99) rushDone();
   const crystals = earn(S.score, win ? Math.round(m.reward * ngReward()) : 0);
-  showEnd({ title: win ? `Missão cumprida! ${m.icon}` : 'Missão falhou', text: `${m.name} · ${S.score} pontos`, score: S.score, wave: 0, mode: 'story', duration: secs(), crystals, canSave: false });
+  // história contínua: vitória leva direto ao próximo capítulo (botão + contagem); derrota oferece tentar de novo
+  const nextId = win && m.id < 15 ? m.id + 1 : !win && m.id <= 15 ? m.id : null;
+  showEnd({ title: win ? `Missão cumprida! ${m.icon}` : 'Missão falhou', text: `${m.name} · ${S.score} pontos`, score: S.score, wave: 0, mode: 'story', duration: secs(), crystals, canSave: false,
+    next: nextId ? { label: win ? `▶ Próximo capítulo: ${MISSIONS[nextId - 1].icon} ${MISSIONS[nextId - 1].name}` : '🔁 Tentar de novo', auto: win, go: () => playMission(nextId) } : null });
 });
 
 // ---------- desempenho: a resolução desce e volta a subir conforme o aparelho aguenta ----------
@@ -316,7 +320,7 @@ export function stepWorld(dt, real, now) {
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
       sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
-      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('gelo', () => updateIce(dt));
+      sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('livre', () => updateFreeplay(dt)); sys('gelo', () => updateIce(dt));
   sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
     const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
     shadowCalm.last.copy(c); shadowCalm.lastY = camera.rotation.y;
@@ -411,7 +415,7 @@ async function boot() {
   if (!meta.introSeen && !window.__fakeLandmarks && !navigator.webdriver) playIntro(() => showMenu('Reino Arcano')); // primeira visita: abertura (testes automáticos pulam)
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, enterLandscape, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, enterLandscape, freeDebug, showEnd, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 // ?wand=CÓDIGO: este aparelho é a varinha (tela leve, sem gerar o mundo)

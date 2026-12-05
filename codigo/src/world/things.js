@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dungeonCollide } from './dungeon.js';
 import { recBreak } from '../meta/replay.js';
 import { dropStatic } from '../fx/physics.js';
+import { stat } from '../meta/stats.js';
 // @imports-end
 // @exported
 export const things = [], HASH = new Map(), HC = 20, buildings = [];
@@ -73,7 +74,7 @@ export function blocked(x, z, r) { // posição livre para construir ou plantar
 }
 export function claim(t) {
   if (t.dead) return null;
-  t.dead = true;
+  t.dead = true; stat('destroyed', 1); // contador para os contratos do modo Livre
   const i = things.indexOf(t); if (i >= 0) { things[i] = things[things.length - 1]; things.pop(); }
   hashRemove(t); t.onDestroy?.(); dropStatic(t); // a caixa de colisão da física sai junto
   S.score += t.kind === 'building' ? 25 : t.kind === 'tree' ? 2 : 1; recBreak(t.kind);

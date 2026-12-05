@@ -34,7 +34,7 @@ function caravanModel() {
   k.add(boxGeo(1.4, .9, 1.4, 1), M.sail, 0, 1.85, .3);
   return k.build();
 }
-export const ev = { cur: null, t: 0, next: rand(80, 140), mobs: [], shards: [], prevCycle: null };
+export const ev = { cur: null, t: 0, next: rand(25, 40), mobs: [], shards: [], prevCycle: null };
 const shardMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.5, 1.2) }), shardGeo = new THREE.OctahedronGeometry(.4);
 function start(id) {
   const E = EVENTS[id]; ev.cur = id; ev.t = 0; ev.mobs = []; banner(`${E.icon} ${E.name}! ${E.desc}`, 4); sound.roar?.(); stat('events', 1);
@@ -62,7 +62,7 @@ function end(win, reward = 0) {
   if (ev.cur === 'rift') for (const e of ev.mobs) if (e.alive && e.role === 'portal') e.special = 999; // portal esquecido para de soltar inimigos
   if (win && reward) { const n = earn(0, reward); banner(`${E.icon} ${E.name}: concluído! +${n} 💎`, 3); sound.perk(); }
   else if (!win) banner(`${E.icon} ${E.name} acabou`, 2);
-  ev.cur = null; ev.next = rand(90, 180); mission.text = ''; mission.marker = null; mission.bar = null;
+  ev.cur = null; ev.next = rand(45, 75); // antes 90-180 s: o modo Livre ficava parado demais mission.text = ''; mission.marker = null; mission.bar = null;
 }
 export function stopEvent() { if (ev.cur) end(false); }
 export function updateEvents(dt) {
