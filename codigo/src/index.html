@@ -65,50 +65,56 @@
   <div class="row"><button id="tutskip" class="alt" hidden>Pular este</button><button id="tutexit" class="alt">Sair</button></div>
 </div>
 <div id="menu" class="overlay">
-  <h1 id="title">Reino Arcano</h1>
-  <p id="result" class="small"></p>
-  <p class="small">Controle o mago com a sua mão pela câmera.<br>Abra o ✋ Guia de gestos para aprender a lançar as magias.</p>
-  <p class="small only-touch">Dedo na metade esquerda: andar · direita: olhar · ícones: lançar magia</p>
-  <p class="small only-pc">WASD: andar · Shift: correr · Espaço: pular · clique no jogo e mexa o mouse: olhar · Q: esquivar · Esc: pausar</p>
-  <div class="row">
-    <button id="story" disabled>📜 História</button>
-    <button id="battle" disabled>⚔️ Batalha</button>
-    <button id="free" disabled>🌿 Livre</button>
-    <button id="survival" disabled>🌙 Sobrevivência</button>
+  <div class="mhero">
+    <h1 id="title">Reino Arcano</h1>
+    <p class="mtag">Lance magias com a sua mão pela câmera — ou com o mouse, o toque ou o celular.</p>
+    <p id="result" class="small"></p>
   </div>
-  <div class="row">
-    <button id="tutbtn" class="alt">🎓 Tutorial</button>
-    <button id="talents" class="alt">🌳 Talentos</button>
-    <button id="board" class="alt">🏆 Placar</button>
-    <button id="difbtn" class="alt"></button>
+  <div class="mmodes">
+    <button id="story" class="mode" disabled><i>📜</i><b>História</b><small>15 capítulos com o Mestre Aldric, até o Titã</small></button>
+    <button id="battle" class="mode" disabled><i>⚔️</i><b>Batalha</b><small>Ondas de inimigos cada vez mais fortes</small></button>
+    <button id="free" class="mode" disabled><i>🌿</i><b>Livre</b><small>Explore o reino de 2 km e destrua à vontade</small></button>
+    <button id="survival" class="mode" disabled><i>🌙</i><b>Sobrevivência</b><small>Aguente até o amanhecer</small></button>
   </div>
-  <div class="row">
-    <button id="dailybtn" class="alt">📅 Desafio diário</button>
-    <button id="achbtn" class="alt">🎖️ Conquistas</button>
-    <button id="gearbtn" class="alt">🎒 Equipamento</button>
-    <button id="questbtn" class="alt">📋 Missões</button>
-    <button id="setbtn" class="alt">⚙️ Configurações</button>
+  <div class="msecs">
+    <section class="msec"><h3>🏆 Desafios</h3><div class="mgrid">
+      <button id="dailybtn" class="alt">📅 Desafio diário</button>
+      <button id="rushbtn" class="alt">👑 Desafio dos chefes</button>
+      <button id="dungeonbtn" class="alt">🕳️ Masmorra</button>
+      <button id="coopbtn" class="alt">👥 Cooperativo</button>
+    </div></section>
+    <section class="msec"><h3>🧙 Seu mago</h3><div class="mgrid">
+      <button id="talents" class="alt">🌳 Talentos</button>
+      <button id="evobtn" class="alt">📕 Grimório</button>
+      <button id="forgebtn" class="alt">⚗️ Forja de magias</button>
+      <button id="gearbtn" class="alt">🎒 Equipamento</button>
+      <button id="cosbtn" class="alt">👘 Visual do mago</button>
+    </div></section>
+    <section class="msec"><h3>✋ Controles</h3><div class="mgrid">
+      <button id="tutbtn" class="alt">🎓 Tutorial</button>
+      <button id="book" class="alt">📘 Guia de gestos</button>
+      <button id="trainbtn" class="alt">🎯 Treino de gestos</button>
+      <button id="mygbtn" class="alt">🖐️ Meus gestos</button>
+      <button id="wandbtn" class="alt">📱 Celular como varinha</button>
+    </div></section>
+    <section class="msec"><h3>📈 Progresso</h3><div class="mgrid">
+      <button id="questbtn" class="alt">📋 Mural de missões</button>
+      <button id="achbtn" class="alt">🎖️ Conquistas</button>
+      <button id="bestbtn" class="alt">📖 Diário de criaturas</button>
+      <button id="board" class="alt">🏆 Placar</button>
+    </div></section>
   </div>
-  <div class="row">
-    <button id="introbtn" class="alt">🎬 Abertura</button>
-    <button id="trainbtn" class="alt">✋ Treino de gestos</button>
-    <button id="mygbtn" class="alt">🖐️ Meus gestos</button>
-    <button id="forgebtn" class="alt">⚗️ Forja</button>
-    <button id="wandbtn" class="alt">📱 Celular como varinha</button>
-    <button id="bestbtn" class="alt">📖 Diário</button>
-    <button id="rushbtn" class="alt">👑 Desafio dos chefes</button>
-    <button id="dungeonbtn" class="alt">🕳️ Masmorra</button>
-    <button id="cosbtn" class="alt">👘 Visual do mago</button>
-    <button id="coopbtn" class="alt">👥 Cooperativo</button>
-    <button id="evobtn" class="alt">📖 Grimório</button>
-    <button id="accbtn" class="alt">👤 Conta</button>
+  <div class="mopts">
+    <button id="difbtn" class="alt chip"></button>
+    <button id="quality" class="alt chip"></button>
+    <button id="sound" class="alt chip"></button>
+    <button id="daycycle" class="alt chip"></button>
+    <button id="setbtn" class="alt chip">⚙️ Configurações</button>
+    <button id="accbtn" class="alt chip">👤 Conta</button>
+    <button id="introbtn" class="alt chip">🎬 Abertura</button>
   </div>
-  <div class="row">
-    <button id="book" class="alt">✋ Guia de gestos</button>
-    <button id="quality" class="alt"></button>
-    <button id="sound" class="alt"></button>
-    <button id="daycycle" class="alt"></button>
-  </div>
+  <p class="small mkeys only-touch">Dedo na metade esquerda: andar · direita: olhar · ícones: magias</p>
+  <p class="small mkeys only-pc">WASD andar · Shift correr · Espaço pular · mouse olhar · Q esquivar · X Despertar · Esc pausar</p>
   <p id="status" class="small">Gerando o reino...</p>
 </div>
 <div id="grimoire" class="overlay" hidden>
