@@ -34,6 +34,7 @@ import { CUT, CUTCOL, impact } from '../fx/impact.js';
 import { composer } from '../core/engine.js';
 import { ancientMarks } from '../world/ancient.js';
 import { startNgPlus } from '../meta/ngplus.js';
+import { wfx } from '../core/weatherfx.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -326,6 +327,7 @@ export function updateHud(dt, now) {
   $('map').style.visibility = S.dungeon ? 'hidden' : '';
   if (weather.k.rain > .45) lines.push('🌧️ Chuva: raio +50%, fogo −40%, inimigos molhados'); else if (weather.k.fog > .5) lines.push('🌫️ Neblina: arqueiros erram mais');
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
+  if (wfx.cur && S.playing) lines.push(wfx.cur.txt.split(':')[0]); // ícone e nome do clima que está mudando as magias
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));
   if (S.hand && S.hand2) { // indicador de duas mãos: tira a dúvida se o rastreador pegou a segunda mão

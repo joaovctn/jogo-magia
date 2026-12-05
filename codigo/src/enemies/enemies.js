@@ -28,6 +28,8 @@ import { titanDeath } from './titan.js';
 import { VARIETY_TYPES, varietyDeath, varietyGuard, varietyModel } from './variety.js';
 import { ngDmg, ngElite, ngHp } from '../meta/ngplus.js';
 import { blood, bloodDmg, bloodHp } from '../world/bloodmoon.js';
+import { weatherMul } from '../core/weatherfx.js';
+import { killedEnemy, seeEnemy } from '../meta/bestiary.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -312,6 +314,7 @@ function eliteBlast(e) {
     if (Math.hypot(player.x - p.x, player.z - p.z) < 5.5) damagePlayer(14, { pos: p }); }, 900);
 } // qual magia está batendo agora ('bolt' quebra a bolha do guardião)
 export function spawnEnemy(type, at) {
+  seeEnemy(type); // diário de criaturas: primeira vez que o tipo aparece (meta/bestiary.js)
   for (let tries = 0; tries < 25; tries++) {
     const a = rand(0, 7), d = type === 'boss' ? 90 : rand(110, 170);
     const x = at ? at.x : clamp(player.x + Math.cos(a) * d, -EDGE, EDGE), z = at ? at.z : clamp(player.z + Math.sin(a) * d, -EDGE, EDGE);
@@ -336,6 +339,7 @@ export function spawnEnemy(type, at) {
 export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (!e.alive) return;
   if (varietyGuard(e)) return; // harpia (só raio), escavador enterrado (só terremoto)
+  dmg *= weatherMul(hitKind.k); // clima: chuva fortalece o raio, sol fortalece o fogo... (core/weatherfx.js)
   if (timeStop.t > 0 && !e.puppet) { storeHit(e, dmg, from, knock, area); return; } // aplicado quando o tempo voltar
   if (e.puppet) { puppetHit(e, dmg, knock); if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, '#ffd36b'); return; } // dano vai para o servidor
   if (bossImmune(e)) { if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#c4b5fd'); sparks(from?.clone?.() || e.pos.clone(), 6, [2, 1, 4], 4); return; }
@@ -388,8 +392,8 @@ export function killEnemy(e, from, force, silentBody = false) {
   // os vizinhos ficam com medo
   for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
   if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }
+  varietyDeath(e); killedEnemy(e.type); // antes do retorno silencioso: inimigo cortado também conta e some o monte de terra
   if (silentBody) { e.gone = true; return; }
-  varietyDeath(e);
   if (e.type === 'titan') { for (const p of [...(e.armsE || []), ...(e.platesE || [])]) if (p.alive) killEnemy(p, e.pos, 0); titanDeath(e); e.gone = true; return; } // desmorona (enemies/titan.js)
   if (e.type === 'tentacle' || e.type === 'kraken') { // afunda no lago, espirrando água
     for (let i = 0; i < 30; i++) glow.add(e.pos.x + rv(3), WATER + .3, e.pos.z + rv(3), rv(4), rand(4, 10), rv(4), 1, .7, .2, [1.8, 2, 2.2], [.6, .7, .8], .8, .3, 12);

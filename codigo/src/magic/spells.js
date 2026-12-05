@@ -40,6 +40,7 @@ import { settings } from '../core/settings.js';
 import { summonGolem } from './golem.js';
 import { lockedMsg } from '../world/ancient.js';
 import { slashGuard } from '../enemies/variety.js';
+import { weatherFreeze } from '../core/weatherfx.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -432,7 +433,7 @@ export function freezeEnemy(e) {
   if (e.element === 'ice') return; // imune ao próprio elemento
   if (e.element === 'fire') { hitKind.k = 'ice'; damageEnemy(e, 3 * mods.dmg, e.pos, 0); hitKind.k = ''; steamBurst(e.pos); return; } // fogo + gelo = vapor
   const deep = e.wet > 0; // molhado congela mais fundo
-  e.frozen = 3.5 * mods.freeze * (deep ? 1.8 : 1); e.chill = 0; e.wet = 0;
+  e.frozen = 3.5 * mods.freeze * (deep ? 1.8 : 1) * weatherFreeze(); // neve: congela por mais tempo e.chill = 0; e.wet = 0;
   if (deep) { popNumber(e.pos.clone().add(V(0, e.height + 1, 0)), 'CONGELADO!', '#bae6fd'); stat('reactions', 1); }
   frostMark(e.pos, e.radius * 2.5 + 1); crystalCluster(e.pos, e.radius + .6, e.frozen); shockRing(e.pos, [2, 4, 6], 1, e.radius * 4 + 3, .5, .3);
   for (let i = 0; i < 24; i++) glow.add(e.pos.x, e.pos.y + e.height * .5, e.pos.z, rv(6), rand(1, 7), rv(6), rand(.5, 1), .35, .05, [3, 5, 7], [.8, 1.4, 2], 1, .5, 8);

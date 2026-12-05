@@ -69,6 +69,8 @@ import { pieces } from './fx/destruction.js';
 import { closeTrainer, openTrainer, updateTrainer } from './ui/trainer.js';
 import { ngReward } from './meta/ngplus.js';
 import { blood, updateBloodMoon } from './world/bloodmoon.js';
+import { updateWeatherFx } from './core/weatherfx.js';
+import { openBestiary } from './meta/bestiary.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -119,6 +121,7 @@ async function ensureCamera(force = false) {
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
 }
 // treino de gestos (ui/trainer.js): abre a câmera se ainda não abriu
+for (const id of ['bestbtn', 'bestbtn2']) $(id).onclick = openBestiary;
 $('rushbtn').onclick = () => { $('menu').hidden = true; playMission(99); };
 for (const id of ['trainbtn', 'trainbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openTrainer(); }; // o treino precisa da câmera mesmo com "sem câmera"
 let startedAt = 0;
@@ -314,7 +317,7 @@ export function stepWorld(dt, real, now) {
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
   });
   sys('ambiente', () => updateAmbient(dt, now)); sys('física', () => updatePhysics(dt)); sys('destruição', () => updateDestruction(dt)); sys('partículas', () => updateFx(dt));
-  sys('regiões', () => { updateRegions(dt, now); survivalTick(); }); sys('céu', () => { updateDayNight(dt); updateBloodMoon(dt); updateWeather(dt); updateWater(dt); });
+  sys('regiões', () => { updateRegions(dt, now); survivalTick(); }); sys('céu', () => { updateDayNight(dt); updateBloodMoon(dt); updateWeatherFx(dt); updateWeather(dt); updateWater(dt); });
   // estes rodam mesmo com o jogo pausado (o diálogo do Aldric pausa o jogo e precisa continuar escrevendo)
   if (S.playing && !S.paused) sys('elementos', () => updateElements(dt));
   sys('impacto', () => updateImpact(dt, real)); sys('tempo', () => updateTimeStop(real));
