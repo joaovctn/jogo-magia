@@ -25,7 +25,7 @@ export function takePhotoNow(canvas) {
     if (!blob) return;
     const file = new File([blob], `reino-arcano-${Date.now()}.png`, { type: 'image/png' });
     try {
-      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Reino Arcano', text: 'Olha minha magia no Reino Arcano! https://joaovctn.github.io/jogo-magia/' }); return; }
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Reino Arcano', text: 'Olha minha magia no Reino Arcano! https://joaovctn.github.io/reino-arcano/' }); return; }
     } catch { /* cancelou: baixa */ }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
