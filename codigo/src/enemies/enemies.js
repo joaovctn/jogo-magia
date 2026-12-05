@@ -32,7 +32,7 @@ import { weatherMul } from '../core/weatherfx.js';
 import { killedEnemy, seeEnemy } from '../meta/bestiary.js';
 import { epicMoment } from '../ui/highlights.js';
 import { bossIntro, killCam } from '../fx/cinema.js';
-import { addFury } from '../magic/power.js';
+import { addFury, awaken } from '../magic/power.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -343,7 +343,8 @@ export function spawnEnemy(type, at) {
 export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (!e.alive) return;
   if (varietyGuard(e)) return; // harpia (só raio), escavador enterrado (só terremoto)
-  dmg *= weatherMul(hitKind.k); // clima: chuva fortalece o raio, sol fortalece o fogo... (core/weatherfx.js)
+  dmg *= weatherMul(hitKind.k) * (awaken.t > 0 ? 1.5 : 1); // clima (core/weatherfx.js) e Despertar (+50%)
+  // clima: chuva fortalece o raio, sol fortalece o fogo... (core/weatherfx.js)
   if (timeStop.t > 0 && !e.puppet) { storeHit(e, dmg, from, knock, area); return; } // aplicado quando o tempo voltar
   addFury(Math.min(dmg, e.hp)); // barra do Despertar (magic/power.js)
   if (e.puppet) { puppetHit(e, dmg, knock); if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, '#ffd36b'); return; } // dano vai para o servidor
@@ -766,7 +767,7 @@ function bossSlam(e) {
 }
 export function clearEnemies() {
   rockRain.length = 0; waveRing.visible = false; slamRing.visible = false;
-  for (const e of enemies) { scene.remove(e.g); varietyDeath(e); disposeEnemy(e); }
+  for (const e of enemies) { e.alive = false; scene.remove(e.g); varietyDeath(e); disposeEnemy(e); } // alive=false: quem guardou a referência (chefe da missão, alvo do golem) vê que acabou
   for (const c of corpses) if (!c.e.gone) { scene.remove(c.e.g); disposeEnemy(c.e); } corpses.length = 0;
   for (const s of shots) scene.remove(s.mesh);
   enemies.length = shots.length = 0; tokens.clear(); slamRing.visible = false; clearBossFx();

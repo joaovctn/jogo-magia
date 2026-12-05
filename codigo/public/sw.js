@@ -3,7 +3,7 @@
 // - Bibliotecas da CDN (three.js, MediaPipe): cache primeiro, porque a versão é fixa na URL e nunca muda.
 // Dois caches: o do JOGO muda a cada versão; o das BIBLIOTECAS (versão fixa na URL) fica para sempre.
 // Antes era um cache só, e cada versão nova apagava também as bibliotecas e o modelo da mão (~8 MB).
-const CACHE = 'reino-v22', LIBS = 'reino-libs-1';
+const CACHE = 'reino-v23', LIBS = 'reino-libs-1';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 // pré-baixadas em segundo plano: assim o jogo abre e reconhece a mão mesmo offline,
 // mesmo que a pessoa nunca tenha aberto a câmera com internet

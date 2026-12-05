@@ -37,6 +37,8 @@ import { killCam } from '../fx/cinema.js';
 // negativo a coluna desce do ombro até o punho, onde o braço está de verdade.
 
 const S9 = 9; // escala: o golem tem 4,6 m; o Titã tem ~40 m
+// geometrias criadas uma vez e reaproveitadas: antes, cada Titã criava ~22 novas e nunca as liberava
+const GEO = {}, memo = (k, f) => GEO[k] || (GEO[k] = f());
 const glowM = c => new THREE.MeshBasicMaterial({ color: c, fog: false });
 export const titanFx = { rocks: [] };
 
@@ -52,11 +54,11 @@ export function titanModel(type, own) {
     part(boulderGeo, rock, 0, 1.85 * s, 0, body).scale.set(1, .6, .8).multiplyScalar(s);
     part(boulderGeo, rock, 0, 2.9 * s, 0, body).scale.set(1.45, 1.25, 1).multiplyScalar(s);
     part(boulderGeo, rock, 0, 4.35 * s, .2 * s, body).scale.set(.6, .52, .55).multiplyScalar(s);
-    for (const x of [-1, 1]) part(new THREE.SphereGeometry(.12 * s, 12, 8), rune, x * .22 * s, 4.42 * s, .72 * s).scale.set(1.5, .55, .5);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(new THREE.ConeGeometry(.25 * s, 1.4 * s, 6), rock, Math.cos(a) * .9 * s, 3.9 * s, Math.sin(a) * .6 * s).rotation.z = Math.cos(a) * .5; } // espinhos nos ombros
+    for (const x of [-1, 1]) part(memo('eye', () => new THREE.SphereGeometry(.12 * s, 12, 8)), rune, x * .22 * s, 4.42 * s, .72 * s).scale.set(1.5, .55, .5);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(memo('spike', () => new THREE.ConeGeometry(.25 * s, 1.4 * s, 6)), rock, Math.cos(a) * .9 * s, 3.9 * s, Math.sin(a) * .6 * s).rotation.z = Math.cos(a) * .5; } // espinhos nos ombros
     // núcleo no peito (aparece na fase 3) e as rachaduras de runa que pulsam
-    const core = part(new THREE.IcosahedronGeometry(.42 * s, 2), glowM(new THREE.Color(3, 1.6, 5)), 0, 2.95 * s, .95 * s, body);
-    for (let i = 0; i < 7; i++) part(boxGeo(.05 * s, rand(.6, 1.4) * s, .04 * s), rune, rand(-.9, .9) * s, rand(2.2, 3.6) * s, .98 * s, body).rotation.z = rv(1);
+    const core = part(memo('core', () => new THREE.IcosahedronGeometry(.42 * s, 2)), glowM(new THREE.Color(3, 1.6, 5)), 0, 2.95 * s, .95 * s, body);
+    for (let i = 0; i < 7; i++) part(memo('crack' + (i % 3), () => boxGeo(.05 * s, (.6 + (i % 3) * .4) * s, .04 * s)), rune, rand(-.9, .9) * s, rand(2.2, 3.6) * s, .98 * s, body).rotation.z = rv(1);
     const anchors = { arms: [-1, 1].map(x => { const a = new THREE.Object3D(); a.position.set(x * 1.55 * s, 3.55 * s, 0); body.add(a); return a; }),
       plates: [[-.45, 3.35], [.45, 3.35], [-.45, 2.55], [.45, 2.55]].map(([x, y]) => { const a = new THREE.Object3D(); a.position.set(x * s, y * s, 1.05 * s); body.add(a); return a; }) };
     return { g, legs, arms: [], mats: [rock], body, core, anchors };
@@ -68,13 +70,13 @@ export function titanModel(type, own) {
     part(boulderGeo, rock, 0, -1.0 * s, 0).scale.set(.45 * s, .85 * s, .45 * s);
     part(boulderGeo, rock, 0, -2.15 * s, .1 * s).scale.set(.38 * s, .75 * s, .38 * s);
     const fist = part(boulderGeo, rock, 0, -3.0 * s, .15 * s); fist.scale.set(.65 * s, .55 * s, .65 * s);
-    for (let i = 0; i < 4; i++) part(boxGeo(.04 * s, .5 * s, .04 * s), rune, rv(.3) * s, -rand(.6, 2.6) * s, .4 * s).rotation.z = rv(.6);
+    for (let i = 0; i < 4; i++) part(memo('armrune', () => boxGeo(.04 * s, .5 * s, .04 * s)), rune, rv(.3) * s, -rand(.6, 2.6) * s, .4 * s).rotation.z = rv(.6);
     return { g, legs: [], arms: [], mats: [rock] };
   }
   if (type === 'titanPlate') {
     const m = own(new THREE.MeshStandardMaterial({ color: '#3b2d55', roughness: .35, metalness: .4, emissive: new THREE.Color(.5, .2, .9) }));
-    part(new THREE.CylinderGeometry(2.4, 2.6, .9, 6).rotateX(Math.PI / 2), m, 0, 1.2, 0);
-    part(new THREE.TorusGeometry(1.5, .16, 6, 6).rotateZ(Math.PI / 6), glowM(new THREE.Color(3, 1.5, 5)), 0, 1.2, .5);
+    part(memo('plate', () => new THREE.CylinderGeometry(2.4, 2.6, .9, 6).rotateX(Math.PI / 2)), m, 0, 1.2, 0);
+    part(memo('ring', () => new THREE.TorusGeometry(1.5, .16, 6, 6).rotateZ(Math.PI / 6)), glowM(new THREE.Color(3, 1.5, 5)), 0, 1.2, .5);
     return { g, legs: [], arms: [], mats: [m] };
   }
 }

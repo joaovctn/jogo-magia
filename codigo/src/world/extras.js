@@ -181,7 +181,11 @@ function updatePeople(dt) {
     pushOut(p.pos, .4); p.pos.y = groundY(p.pos.x, p.pos.z);
     p.ph += dt * speed * 1.6; const sw = Math.sin(p.ph) * (speed ? .7 : 0);
     p.legs[0].rotation.x = sw; p.legs[1].rotation.x = -sw;
-    p.rig.arms[0].rotation.x = -sw * .6; p.rig.arms[1].rotation.x = sw * .6; animateRig(p, sw, speed ? 1 : 0, dt);
+    p.rig.arms[0].rotation.x = -sw * .6; p.rig.arms[1].rotation.x = sw * .6;
+    { // animar o esqueleto custa: longe (> 60 m) anima 1 quadro a cada 3; muito longe (> 150 m) nem anima
+      const dd = distXZ(p.pos, player); p.animAcc = (p.animAcc || 0) + dt;
+      if (dd < 60 || (dd < 150 && (p.animTick = ((p.animTick || 0) + 1) % 3) === 0)) { animateRig(p, sw, speed ? 1 : 0, p.animAcc); p.animAcc = 0; }
+    }
     if (p.cheer > 0) { // comemorando: pula e balança os braços para cima, virado para você
       p.cheer -= dt; const j = Math.abs(Math.sin(p.cheer * 7 + p.phase)); p.pos.y += j * .45; p.g.rotation.y = Math.atan2(player.x - p.pos.x, player.z - p.pos.z);
       p.rig.arms[0].rotation.x = p.rig.arms[1].rotation.x = -2.6 - j * .4;

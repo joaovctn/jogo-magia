@@ -1,7 +1,7 @@
 // Modo história: 4 missões com objetivos diferentes, usando as mesmas peças do jogo
 // @imports-begin
 import { LAKE } from '../world/mapdata.js';
-import { killEnemy, makeElite } from '../enemies/enemies.js';
+import { disposeEnemy, killEnemy, makeElite } from '../enemies/enemies.js';
 import { spawnLoneArm, spawnTitan } from '../enemies/titan.js';
 import { timeStop } from '../magic/timestop.js';
 import { meta, saveMeta } from './talents.js';
@@ -67,7 +67,7 @@ function end(win) {
   onEnd?.(m, win);
 }
 function cleanup() {
-  for (const e of [...(st.towers || []), ...(st.rams || []), ...(st.arms || [])]) if (e?.alive) { killEnemy(e, e.pos, 0, true); scene.remove(e.g); }
+  for (const e of [...(st.towers || []), ...(st.rams || []), ...(st.arms || [])]) if (e?.alive) { killEnemy(e, e.pos, 0, true); scene.remove(e.g); disposeEnemy(e); }
   if (battle.boss?.type === 'titan' && battle.boss.alive) { const b = battle.boss; for (const p of [...b.armsE, ...b.platesE]) if (p.alive) { killEnemy(p, p.pos, 0, true); scene.remove(p.g); } b.alive = false; scene.remove(b.g); }
   for (const g of [st.cart?.g, st.altar?.g, st.healer?.g]) if (g) { scene.remove(g); g.traverse(o => o.geometry?.dispose()); }
   objective.priority = false;
@@ -85,6 +85,7 @@ const ring = (c, r, n, i) => ({ x: c.x + Math.cos(i / n * Math.PI * 2) * r, z: c
 export const RUSH = { id: 99, icon: '👑', name: 'Desafio dos chefes', desc: 'Colosso, Dragão, Lich e o Titã, um atrás do outro, contra o relógio.', reward: 120 };
 export function startMission(id) {
   const m = MISSIONS.find(x => x.id === id) || (id === 99 ? RUSH : null); mission.cur = m; st = { t: 0, spawnT: 3 };
+  battle.boss = null; // um chefe de missão anterior não pode vazar para esta (a 11 quebrava com isso)
   banner(`${m.icon} ${m.name}`, 3.5);
   if (id === 1) { Object.assign(player, { x: 0, z: 30, yaw: 0 }); startBattle(3, () => end(true)); }
   if (id === 2) {
@@ -332,7 +333,7 @@ export function updateMission(dt) {
   if (m.id === 11) {
     const ORDER = [['boss', 'Colosso de Gelo'], ['dragon', 'Dragão da Floresta'], ['lich', 'Lich do Pântano']];
     const b = battle.boss;
-    if (b && b.alive) { mission.text = `Guardião ${st.stage} de 3 · ${ORDER[st.stage - 1][1]}`; mission.bar = null; return; }
+    if (b && b.alive && st.stage > 0) { mission.text = `Guardião ${st.stage} de 3 · ${ORDER[st.stage - 1][1]}`; mission.bar = null; return; }
     if (st.stage >= 3) return end(true);
     mission.text = `Prepare-se... o próximo guardião chega em ${Math.ceil(st.next)} s`;
     if ((st.next -= dt) <= 0) {

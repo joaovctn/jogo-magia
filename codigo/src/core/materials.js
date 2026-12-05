@@ -79,6 +79,7 @@ export class Kit {
     const group = new THREE.Group();
     for (const [mat, list] of this.parts) {
       const mesh = new THREE.Mesh(mergeGeometries(list), mat);
+      mesh.geometry.userData.baked = true; // geometria única deste objeto: quem o apagar pode liberá-la (disposeEnemy/freeGroup)
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh); list.forEach(g => g.dispose());
     }

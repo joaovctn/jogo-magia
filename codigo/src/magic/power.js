@@ -42,7 +42,7 @@ export function countCast(id) {
 export function addFury(dmg) { if (awaken.t <= 0 && S.playing) { const was = awaken.meter < 100; awaken.meter = Math.min(100, awaken.meter + dmg); if (was && awaken.meter >= 100) banner('⚡ DESPERTAR pronto! Aperte X, diga "despertar" ou mostre as duas mãos abertas', 3); } }
 export function tryAwaken() {
   if (awaken.t > 0 || awaken.meter < 100 || !S.playing) return false;
-  awaken.meter = 0; awaken.t = awaken.dur; mods.dmg *= 1.5; awaken.boost = true;
+  awaken.meter = 0; awaken.t = awaken.dur; // o +50% de dano é aplicado no próprio golpe (damageEnemy), sem mexer em mods.dmg
   bigHit(camera.position.clone().add(flatForward().multiplyScalar(6)), 1, { size: 30, runeColor: [2.4, 1.8, .6] });
   banner('✨ DESPERTAR ARCANO! 8 s de poder máximo', 2.5); rumble(1, 400); stats.mp = stats.maxMp ?? 100;
   return true;
@@ -54,11 +54,11 @@ export function updatePower(dt) {
   if (awaken.t > 0) {
     awaken.t -= dt;
     if (Math.random() < .8) { const f = flatForward(), s = camRight(); for (let i = 0; i < 2; i++) { const a = rand(0, 7); glow.add(camera.position.x + f.x * 3 + s.x * Math.cos(a) * 2.2, camera.position.y - 1 + Math.sin(a) * 1.5, camera.position.z + f.z * 3 + s.z * Math.cos(a) * 2.2, 0, 2, 0, .5, .3, .06, [2.4, 1.8, .6], [.6, .3, .1], 1, 0, 0); } }
-    if (awaken.t <= 0 && awaken.boost) { awaken.boost = false; mods.dmg /= 1.5; banner('O despertar passou', 1.5); }
+    if (awaken.t <= 0) banner('O despertar passou', 1.5);
   }
   awaken.k += ((awaken.t > 0 ? 1 : 0) - awaken.k) * Math.min(1, dt * 4);
   updateElementHand(dt);
-  if (!S.playing) { if (awaken.boost) { awaken.boost = false; mods.dmg /= 1.5; } awaken.t = 0; awaken.meter = 0; }
+  if (!S.playing) { awaken.t = 0; awaken.meter = 0; }
 }
 // mão elemental: o bracelete brilha com a cor do elemento da última magia por 3 s
 const ELEM = { meteor: [4, 1.4, .3], ice: [.8, 2.6, 4], storm: [2.2, 2.4, 5], quake: [2.4, 1.4, .5], roots: [1, 3.4, .8], shock: [2.2, 2.2, 2.6], tornado: [1.8, 2.4, 2.4], shield: [1.4, 2.4, 4], tp: [2.6, .9, 4], grab: [2.6, .9, 4], horizon: [2.4, 1.6, .5] };
