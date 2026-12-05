@@ -18,6 +18,7 @@ import { closeTrainer } from './ui/trainer.js';
 import { perfectDodge } from './magic/combat2.js';
 import { openPotions, speedBuff } from './world/village2.js';
 import { togglePet } from './meta/pet.js';
+import { closeDialog, dialogOpen } from './world/npc.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -39,7 +40,8 @@ addEventListener('keydown', e => {
   if (e.repeat) { keys[e.code] = true; return; }
   keys[e.code] = true;
   if (e.code === 'Escape') { // Esc fecha primeiro a janela aberta (mapa, livro, forja...); só depois pausa
-    const open = ['bigmap', 'bookov', 'forge', 'mygest', 'trainer', 'bestiary', 'wandov', 'diffpick', 'learnCard'].map(id => document.getElementById(id)).find(el => el && !el.hidden && el.style.opacity !== '0');
+    if (dialogOpen()) { closeDialog(); return; } // fala do Aldric aberta: Esc fecha a fala (antes pausava por baixo dela)
+    const open = ['bigmap', 'bookov', 'forge', 'mygest', 'trainer', 'bestiary', 'wandov', 'diffpick', 'learnCard', 'potionov', 'houseov'].map(id => document.getElementById(id)).find(el => el && !el.hidden && el.style.opacity !== '0');
     if (open) { if (open.id === 'trainer') closeTrainer(); else open.hidden = true; return; }
   }
   if (e.code === 'Escape' && S.playing && performance.now() - lockLostAt > 400) togglePause(); // o Esc que soltou o mouse já pausou

@@ -368,7 +368,7 @@ export function stepWorld(dt, real, now) {
     // durante o tutorial o mundo congela: recalibrar no meio de uma partida não estraga a partida
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
-      sys('combate', () => updateWeakPoints(dt, now)); sys('vila viva', () => updateVillage2(dt, now)); sys('clima visível', () => updateWeatherVis(dt, now)); sys('pet', () => updatePet(dt, now)); sys('primeira aventura', () => updateFirstRun(dt)); sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
+      sys('combate', () => updateWeakPoints(dt, now)); sys('vila viva', () => updateVillage2(dt, now)); sys('clima visível', () => updateWeatherVis(dt, now)); sys('pet', () => updatePet(dt, now)); sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
       sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('livre', () => updateFreeplay(dt)); sys('acampamentos', () => updateCamps(dt, now)); sys('lobo', () => updateWolf(dt)); sys('aldric', () => updateAldric(dt)); sys('ações', () => updateQuickbar(real)); sys('livro', () => updateBook(real)); sys('gelo', () => updateIce(dt));
   sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
     const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
@@ -391,6 +391,7 @@ export function stepWorld(dt, real, now) {
   // estes rodam mesmo com o jogo pausado (o diálogo do Aldric pausa o jogo e precisa continuar escrevendo)
   if (S.playing && !S.paused) sys('elementos', () => updateElements(dt));
   sys('impacto', () => updateImpact(dt, real)); sys('tempo', () => updateTimeStop(real));
+  sys('primeira aventura', () => updateFirstRun(real)); // fora do bloco da partida: percebe quando você sai e esconde o painel
   sys('mestre', () => updateNpc(real, now)); sys('diagnóstico', () => updateDiag(real)); voice.heardT -= real;
   sys('toque', () => updateTouch()); sys('gravação', () => updateClip(real)); sys('controle', () => updateGamepad(real));
   sys('acessibilidade', () => updateAccess(real)); sys('cooperativo', () => { updateCoop(real); updateCoopNet(real); }); sys('ar', () => updateAR(real));

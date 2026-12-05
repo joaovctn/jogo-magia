@@ -13,6 +13,7 @@ import { dialogOpen, say, speak } from '../world/npc.js';
 import { meta, saveMeta } from './talents.js';
 import { sound } from '../core/audio.js';
 import { banner, popNumber } from '../ui/hud.js';
+import { toast } from './achievements.js';
 // @imports-end
 //
 // Antes, quem chegava novo caía no mundo com dezenas de sistemas e nenhuma explicação prática.
@@ -22,6 +23,9 @@ import { banner, popNumber } from '../ui/hud.js';
 
 const inputMode = () => S.landmarker ? 'hand' : touchOn() ? 'touch' : 'pc';
 const STEPS = [
+  { id: 'hello', title: 'Bem-vindo, jovem mago! 👋',
+    how: { hand: 'Eu sou o Aldric. São 5 passos rápidos e nada aqui machuca. Pode pular quando quiser.', pc: 'Eu sou o Aldric. São 5 passos rápidos e nada aqui machuca. Pode pular quando quiser.', touch: 'Eu sou o Aldric. São 5 passos rápidos e nada aqui machuca. Pode pular quando quiser.' },
+    start(st) { st.t0 = performance.now(); }, tick: st => performance.now() - st.t0 > 4500 },
   { id: 'walk', title: 'Ande até a luz ✨',
     how: { hand: 'Levante só o indicador para andar. Vire a câmera apontando para o lado.', pc: 'WASD para andar, mouse para olhar (clique no jogo para travar o mouse).', touch: 'Arraste o dedo na metade esquerda da tela.' },
     start(st) { const s = Math.sin(player.yaw), c = Math.cos(player.yaw); st.goal = V(player.x - s * 18, 0, player.z - c * 18); mission.marker = { x: st.goal.x, z: st.goal.z }; },
@@ -52,7 +56,7 @@ function dummies(n, dist) {
 function panel() {
   if (!firstRun.el) {
     const el = firstRun.el = document.createElement('div'); el.id = 'firstrun';
-    el.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:35;width:min(460px,92vw);padding:10px 14px;border-radius:14px;background:rgba(20,12,40,.9);border:1px solid #a78bfa;color:#fff;font:14px system-ui;box-shadow:0 6px 24px #0008';
+    el.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:95;width:min(460px,92vw);padding:10px 14px;border-radius:14px;background:rgba(20,12,40,.9);border:1px solid #a78bfa;color:#fff;font:14px system-ui;box-shadow:0 6px 24px #0008';
     document.body.appendChild(el);
   }
   const s = STEPS[firstRun.i];
@@ -65,24 +69,26 @@ function panel() {
 function begin(i) {
   firstRun.i = i; firstRun.st = {}; firstRun.started = true; STEPS[i].start(firstRun.st); panel(); speak(STEPS[i].title);
 }
+// Sem caixa de diálogo: a caixa pausava o jogo e cobria a tela (inclusive o botão Pular).
+// Tudo fica no painel do topo, e o Aldric fala em voz (speak) se a voz estiver ligada.
 export function startFirstRun() {
+  if (firstRun.on) return; // nunca duas ao mesmo tempo
   clearEnemies(); Object.assign(firstRun, { on: true, started: false }); S.firstRun = true;
-  say(['Bem-vindo ao Reino Arcano, jovem mago! Eu sou Aldric.', 'Vou te mostrar o básico. São só cinco passos, e nada aqui vai te machucar.'], null, () => begin(0));
+  begin(0);
 }
-function finish(skipped) {
+function finish(skipped, quiet = false) {
   firstRun.on = false; S.firstRun = false; mission.marker = null;
   for (const e of firstRun.st.mobs || []) if (e.alive) killEnemy(e, e.pos.clone(), 0);
   if (firstRun.el) firstRun.el.hidden = true;
   const bc = document.getElementById('bookcard'); if (bc) bc.style.visibility = '';
   if (!meta.firstRunDone) { meta.firstRunDone = true; if (!skipped) { meta.crystals += 15; } saveMeta(); }
-  if (!skipped) { say(['Muito bem! Você já sabe o essencial.', 'O resto você descobre explorando: o Livro do Aprendiz (📗 no menu) anota cada descoberta. O reino é seu! (+15 💎)']); sound.perk(); stat('firstRun', 1); }
-  else banner('Primeira aventura pulada. Ela fica no menu, em Controles.', 3);
+  if (!skipped) { toast('🎓 Muito bem! Você já sabe o essencial', 'O Livro do Aprendiz (📗 no menu) anota cada descoberta. +15 💎'); speak('Muito bem! O reino é seu.'); sound.perk(); stat('firstRun', 1); }
+  else if (!quiet) banner('Primeira aventura pulada. Ela fica no menu, em Controles.', 3);
 }
 export function updateFirstRun(dt) {
   if (!firstRun.on) return;
-  if (!S.playing || S.mode !== 'free') { finish(true); return; }
-  if (dialogOpen()) return;
-  if (!firstRun.started) { begin(0); return; } // a fala de boas-vindas foi fechada de outro jeito
+  if (!S.playing || S.mode !== 'free') { finish(true, true); return; } // saiu da partida: some sem aviso
+  if (S.paused) return;
   const s = STEPS[firstRun.i];
   if (s.tick(firstRun.st)) {
     sound.pickup(); popNumber(V(player.x, groundY(player.x, player.z) + 2.5, player.z), '✅', '#86efac');

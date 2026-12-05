@@ -60,6 +60,7 @@ function next() {
   if (dlg.after) dlg.after(); else close();
 }
 function close() { speechSynthesis?.cancel(); $('dialog').hidden = true; S.paused = false; npc.cool = 4; }
+export const closeDialog = close; // Esc fecha a fala (player.js)
 function menu() {
   const nm = MISSIONS.find(m => m.id === meta.story + 1);
   say('O que você quer saber, jovem mago?', [
