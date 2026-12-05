@@ -47,7 +47,7 @@ async function iceServers() {
   try { const r = await fetch(`https://openrelayproject.metered.ca/api/v1/turn/credentials?apiKey=${encodeURIComponent(key)}`); if (r.ok) return [...ICE, ...await r.json()]; } catch { /* sem a chave extra, segue com os padrões */ }
   return ICE;
 }
-async function loadPeer() {
+export async function loadPeer() {
   if (window.Peer) return;
   // dois endereços: se um CDN estiver bloqueado na rede da pessoa, tenta o outro
   for (const src of ['https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js', 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js']) {
@@ -64,7 +64,7 @@ const MSG = {
   webrtc: 'a conexão direta falhou (roteador/firewall). Veja o diagnóstico.'
 };
 // cria o Peer e, se o servidor de sinalização cair, tenta de novo até 4 vezes (1 s, 2 s, 4 s, 8 s)
-async function makePeer(id, onOpen, onFatal) {
+export async function makePeer(id, onOpen, onFatal) {
   const p = id ? new window.Peer(id, { config: { iceServers: await iceServers() } }) : new window.Peer({ config: { iceServers: await iceServers() } });
   let tries = 0;
   p.on('open', () => { tries = 0; onOpen(p); });
