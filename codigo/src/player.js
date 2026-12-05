@@ -12,6 +12,7 @@ import { match } from './meta/matchstats.js';
 import { weather } from './core/weather.js';
 import { tryAwaken } from './magic/power.js';
 import { noteHitter } from './meta/nemesis.js';
+import { castForged } from './magic/forge.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -44,6 +45,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleMount();
   if (e.code === 'KeyT') castRune('hourglass');
   if (e.code === 'KeyX') tryAwaken(); // Q já é o dash
+  if (e.code === 'KeyZ') castForged(0); if (e.code === 'KeyH') castForged(1); if (e.code === 'KeyJ') castForged(2); // magias da Forja
   if (e.code === 'KeyC') castRune('circle'); if (e.code === 'KeyV') castRune('triangle'); if (e.code === 'KeyB') castRune('zigzag'); if (e.code === 'KeyN') castRune('square'); if (e.code === 'KeyG') castRune('golem');
   if (e.code === 'KeyQ') { const y = player.yaw, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); dash(-Math.sin(y) * f + Math.cos(y) * s, -Math.cos(y) * f - Math.sin(y) * s); }
 });

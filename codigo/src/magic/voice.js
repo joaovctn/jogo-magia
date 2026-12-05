@@ -6,6 +6,7 @@ import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTo
 import { banner } from '../ui/hud.js';
 import { lang } from '../ui/i18n.js';
 import { tryAwaken } from './power.js';
+import { castForged } from './forge.js';
 // @imports-end
 // Fica ouvindo sem parar; cada palavra reconhecida dispara a magia na direção da mira.
 // Usamos resultados "parciais" (interim) para a magia sair antes de você terminar de falar.
@@ -13,6 +14,9 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const voice = { supported: !!SR, on: false, heard: '', heardT: 0 };
 const aim = () => assist(aimPoint(S.hand ? S.hand.pts[9] : center()));
 const COMMANDS = [
+  [/forja um|forja 1|primeira forja/, '⚗️ Forja 1', () => castForged(0)],
+  [/forja dois|forja 2|segunda forja/, '⚗️ Forja 2', () => castForged(1)],
+  [/forja três|forja 3|terceira forja/, '⚗️ Forja 3', () => castForged(2)],
   [/despertar|despertar arcano/, '✨ Despertar', () => tryAwaken()],
   [/golem|gigante de pedra/, '🗿 Golem', () => castRune('golem')],
   [/tempo|ampulheta|time/, '⌛ Parar o tempo', () => castRune('hourglass')],

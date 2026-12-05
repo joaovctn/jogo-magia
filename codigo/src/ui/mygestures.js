@@ -6,6 +6,7 @@ import { S } from '../state.js';
 import { tryAwaken } from '../magic/power.js';
 import { castRune } from '../magic/spells.js';
 import { sound } from '../core/audio.js';
+import { castForged } from '../magic/forge.js';
 // @imports-end
 // Um gesto personalizado funciona como APELIDO: quando ele é reconhecido, o jogo finge que você fez
 // o gesto original daquela magia (ex.: seu gesto → "punho" → meteoro carregando). Assim tudo que já
@@ -15,7 +16,8 @@ export const TARGETS = [
   ['fist', '☄️ Meteoro (segure)'], ['bolt', '⚡ Tempestade'], ['horns', '❄️ Nevasca'], ['thumb', '🛡️ Escudo'],
   ['three', '✨ Teleporte'], ['shaka', '🌿 Raízes'], ['pinch', '🗡️ Corte / telecinese (pinça)'], ['open', '💨 Onda / terremoto / tornado (com movimento)'],
   ['act:hourglass', '⌛ Parar o tempo'], ['act:golem', '🗿 Golem'], ['act:awaken', '✨ Despertar'], ['act:circle', '💚 Cura'],
-  ['act:triangle', '🔺 Pilares de fogo'], ['act:zigzag', '⚡ Fúria do trovão'], ['act:square', '🧱 Muralha']
+  ['act:triangle', '🔺 Pilares de fogo'], ['act:zigzag', '⚡ Fúria do trovão'], ['act:square', '🧱 Muralha'],
+  ['act:forge0', '⚗️ Magia forjada 1 (Z)'], ['act:forge1', '⚗️ Magia forjada 2 (H)'], ['act:forge2', '⚗️ Magia forjada 3 (J)']
 ];
 meta.customG ??= [];
 const R = { rec: null, held: 0, last: 0, actCd: 0 };
@@ -26,7 +28,7 @@ export function customAlias(raw) {
   const t = m.g.target;
   if (t.startsWith('act:')) { // ação única: segure 0,35 s; depois espera 1,2 s
     const now = performance.now(); R.held += now - (R.last || now); R.last = now;
-    if (R.held > 350 && now > R.actCd && S.playing) { R.actCd = now + 1200; R.held = 0; const a = t.slice(4); if (a === 'awaken') tryAwaken(); else castRune(a); }
+    if (R.held > 350 && now > R.actCd && S.playing) { R.actCd = now + 1200; R.held = 0; const a = t.slice(4); if (a === 'awaken') tryAwaken(); else if (a.startsWith('forge')) castForged(+a.slice(5)); else castRune(a); }
     return 'none';
   }
   return t;

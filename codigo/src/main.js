@@ -80,6 +80,7 @@ import { awaken, masteryLvl, perfectCut, tryAwaken, updatePower } from './magic/
 import { openMyGestures } from './ui/mygestures.js';
 import { featureOf, thresholdOf } from './magic/customgest.js';
 import { nemesisMatchEnd, nemesisOnDeath, noteHitter, spawnNemesisNow, updateNemesis } from './meta/nemesis.js';
+import { castForged, openForge } from './magic/forge.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -131,6 +132,7 @@ async function ensureCamera(force = false) {
 }
 // treino de gestos (ui/trainer.js): abre a câmera se ainda não abriu
 for (const id of ['bestbtn', 'bestbtn2']) $(id).onclick = openBestiary;
+for (const id of ['forgebtn', 'forgebtn2']) $(id).onclick = openForge;
 for (const id of ['mygbtn', 'mygbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openMyGestures(); };
 $('introbtn').onclick = () => playIntro(() => showMenu('Reino Arcano'));
 $('rushbtn').onclick = () => { $('menu').hidden = true; playMission(99); };
@@ -406,7 +408,7 @@ async function boot() {
   if (!meta.introSeen && !window.__fakeLandmarks && !navigator.webdriver) playIntro(() => showMenu('Reino Arcano')); // primeira visita: abertura (testes automáticos pulam)
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));
