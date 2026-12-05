@@ -24,12 +24,29 @@ export function house(x, z, rot, style = pick(['timber', 'timber', 'timber', 'st
   const ch = [w * .22, top + rh * .55, d * .18];
   k.add(boxGeo(.9, rh + 2, .9), M.stone, ...ch);
   k.add(boxGeo(1.3, 2.3, .16), M.wood, 0, 1.75, d / 2 + .06);
+  const shut = Math.random() < .5, flowers = Math.random() < .4, shutM = pick([M.wood, M.barn, M.hide]);
   for (let f = 0; f < (big ? 2 : 1); f++) for (const sx of [-1, 1]) {
     const y = 2.4 + f * 3, glass = Math.random() < .25 ? M.lit : M.glass;
-    for (const sz of [1, -1]) { k.add(boxGeo(1.45, 1.55, .1), M.wood, sx * w * .3, y, sz * (d / 2 + .03)); k.add(boxGeo(1.1, 1.2, .1), glass, sx * w * .3, y, sz * (d / 2 + .07)); }
+    for (const sz of [1, -1]) {
+      const wx = sx * w * .3, wz = sz * (d / 2 + .03);
+      k.add(boxGeo(1.45, 1.55, .1), M.wood, wx, y, wz); k.add(boxGeo(1.1, 1.2, .1), glass, wx, y, sz * (d / 2 + .07));
+      k.add(boxGeo(1.75, .12, .32), M.stone, wx, y - .84, sz * (d / 2 + .14)); // peitoril
+      if (shut) for (const e of [-1, 1]) k.add(boxGeo(.55, 1.45, .08), shutM, wx + e * 1.05, y, sz * (d / 2 + .1)); // venezianas abertas
+      if (flowers && sz > 0) { k.add(boxGeo(1.3, .3, .32), M.wood, wx, y - .62, d / 2 + .3); k.add(boxGeo(1.15, .28, .26), M.leaves, wx, y - .38, d / 2 + .3); } // floreira
+    }
     k.add(boxGeo(.1, 1.2, 1), glass, sx * (w / 2 + .06), y, 0);
   }
-  const t = addThing(k.build(), x, z, rot, { box: { hw: w / 2 + .3, hd: d / 2 + .3 }, height: top + rh, mats: [wall, M.roof, M.stone, M.wood] });
+  // detalhes em relevo (v24.2): antes a casa era caixa + textura; agora tem esteios, frechal, cunhais, batente e degrau
+  const beam = M.hide, hw = w / 2, hd = d / 2;
+  if (!stone) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.add(boxGeo(.3, H, .3), beam, sx * (hw + .02), .6 + H / 2, sz * (hd + .02)); // esteios dos cantos
+    for (const sz of [-1, 1]) k.add(boxGeo(w + .3, .26, .3), beam, 0, top - .1, sz * (hd + .03)); // frechal (viga do topo)
+    for (const sx of [-1, 1]) k.add(boxGeo(.3, .26, d + .3), beam, sx * (hw + .03), top - .1, 0);
+    if (big) for (const sz of [-1, 1]) k.add(boxGeo(w + .3, .22, .3), beam, 0, .6 + H / 2, sz * (hd + .03)); // viga entre os andares
+  } else for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.add(boxGeo(.6, H + .2, .6), M.stone, sx * (hw + .06), .6 + H / 2, sz * (hd + .06)); // cunhais de pedra
+  k.add(boxGeo(1.7, 2.6, .12), beam, 0, 1.85, hd + .02); // batente da porta
+  k.add(boxGeo(1.9, .22, .9), M.stone, 0, .55, hd + .45); // degrau
+  const t = addThing(k.build(), x, z, rot, { box: { hw: w / 2 + .3, hd: d / 2 + .3 }, height: top + rh, mats: [wall, stone ? M.thatch : M.roof, M.stone, M.wood] });
   if (Math.random() < .6) chimneys.push({ t, p: V(ch[0], ch[1] + rh / 2 + 1.2, ch[2]).applyMatrix4(t.group.matrixWorld) });
   return t;
 }

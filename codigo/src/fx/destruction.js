@@ -13,25 +13,16 @@ import { heightAt } from '../world/terrain.js';
 import { addBox, removeBody } from './physics.js';
 import { CUTCOL } from './impact.js';
 import { stat } from '../meta/stats.js';
+import { burst, updateRubble } from './rubble.js';
+import { M } from '../core/materials.js';
 // @imports-end
 // @exported
 export const pieces = [], debris = [], fallers = [], meteors = [], waves = [], bolts = [], crescents = [], emitters = [], corpses = [];
 export const debrisGeo = new THREE.BoxGeometry(1, 1, 1);
 export function throwDebris(t, from, force, n) {
-  const base = t.pos, s = t.kind === 'building' ? 1 : .45;
-  for (let k = 0; k < n; k++) {
-    if (debris.length >= Q.debris) { const old = debris.shift(); scene.remove(old.m); removeBody(old.body); }
-    const m = new THREE.Mesh(debrisGeo, t.mats[Math.random() * t.mats.length | 0]);
-    m.scale.set(rand(.5, 1.8) * s, rand(.4, 1.3) * s, rand(.5, 1.6) * s);
-    m.position.set(base.x + rv(2.5), base.y + rand(.5, t.height * .8), base.z + rv(2.5));
-    m.castShadow = !!Q.shadow;
-    const v = m.position.clone().sub(from).setY(0).normalize().multiplyScalar(rand(6, 22) * force); v.y = rand(5, 18) * force;
-    const spin = V(rv(6), rv(6), rv(6));
-    scene.add(m);
-    // com física de verdade: o pedaço quica, rola morro abaixo e empilha; vive um pouco mais
-    const body = addBox(m, { half: m.scale.clone().multiplyScalar(.5), vel: v, spin, mass: 2 });
-    debris.push({ m, v, spin, body, life: body ? rand(8, 12) : rand(5, 8) });
-  }
+  // pedaços com forma de verdade, desenhados em lote (fx/rubble.js); n = quantos cubos saíam antes
+  const s = t.kind === 'building' ? 1 : .45;
+  burst(t.mats || [M.stone], t.pos, 2.5 * s + (t.box ? Math.min(t.box.hw, t.box.hd) * .5 : 0), Math.max(1, t.height * .8), from, force, n / 16);
 }
 export function shatter(t, from, force = 1, burning = false) {
   const g = claim(t); if (!g) return;
@@ -85,17 +76,8 @@ const away = p => { const d = p.clone().sub(camera.position).setY(0); return d.l
 // pedaço grande (torre, casa) que bate forte no chão se despedaça em blocos
 function crumble(q, speed) {
   const p = q.pivot.position, mats = q.mats.length ? q.mats : [q.cap];
-  const n = Math.min(26, Math.round(8 + q.h * 1.2));
-  for (let k = 0; k < n; k++) {
-    if (debris.length >= Q.debris) { const old = debris.shift(); scene.remove(old.m); removeBody(old.body); }
-    const m = new THREE.Mesh(debrisGeo, mats[k % mats.length]), s = Math.max(.5, q.r * .35);
-    m.scale.set(rand(.5, 1.5) * s, rand(.4, 1.1) * s, rand(.5, 1.4) * s);
-    m.position.set(p.x + rv(q.r), p.y + rand(0, q.h * .5), p.z + rv(q.r));
-    m.position.y = Math.max(m.position.y, heightAt(m.position.x, m.position.z) + m.scale.y * .5 + .15); // nunca nasce enterrado (cairia através do chão)
-    m.castShadow = !!Q.shadow; scene.add(m);
-    const v = V(rv(6), rand(2, 8), rv(6)).addScaledVector(q.b ? V(q.b.body.linvel().x, 0, q.b.body.linvel().z) : V(), .6), spin = V(rv(5), rv(5), rv(5));
-    debris.push({ m, v, spin, body: addBox(m, { half: m.scale.clone().multiplyScalar(.5), vel: v, spin, mass: 2 }), life: rand(8, 12) });
-  }
+  const vel = q.b ? q.b.body.linvel() : { x: 0, z: 0 };
+  burst(mats, p, q.r, q.h * .5, p.clone().sub(V(vel.x, 0, vel.z)).add(V(rv(1), -2, rv(1))), .7, Math.min(1.3, .4 + q.h / 14));
   dust(p.clone(), 16, q.r + 3, 5); sound.crumble(p.clone()); S.shake = Math.max(S.shake, .9);
   removeBody(q.b); q.b = null; q.life = Math.min(q.life, .01); // o pedaço inteiro some; ficam os blocos
 }
@@ -193,6 +175,7 @@ export function updateDestruction(dt) {
     if (d.life <= 0) scene.remove(d.m);
   }
   prune(debris, d => d.life > 0);
+  updateRubble(dt);
   for (const e of emitters) { e.life -= dt; if (Math.random() < .6) fire(e.p, 1, e.spread, 1.5, 1.5, .8); if (Math.random() < .2) smoke(e.p.clone().add(V(0, 2.5, 0)), 1, 1, 2.5, 4, .08); }
   prune(emitters, e => e.life > 0);
 }
