@@ -42,4 +42,14 @@ public class CoopRoomsTests
         Assert.Null(r.TryJoin("g3", "ABCD"));          // sala fechada
         Assert.Null(r.PeerOf("g2"));
     }
+
+    [Fact]
+    public void Repasse_limitado_por_segundo()
+    {
+        var r = new CoopRooms();
+        for (int i = 0; i < CoopRooms.MaxRelayPerSec; i++) Assert.True(r.AllowRelay("a", 100));
+        Assert.False(r.AllowRelay("a", 100)); // passou do limite neste segundo
+        Assert.True(r.AllowRelay("b", 100));  // outro jogador não é afetado
+        Assert.True(r.AllowRelay("a", 101));  // segundo novo, contador zera
+    }
 }

@@ -23,7 +23,12 @@ export class RtcConn {
     this.hub = hub; this.open = false; this.ev = {};
     this.pc = new RTCPeerConnection({ iceServers });
     this.pc.onicecandidate = e => { if (e.candidate) this.signal({ ice: e.candidate }); };
-    this.pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(this.pc.connectionState)) this.fire('close'); };
+    // v24.5: conexão direta falhou (4G, roteador, sem TURN) → em vez de "Desconectado", usa o servidor
+    // do jogo como ponte (hub 'Relay'). Também troca se em 7 s a conexão direta ainda não abriu.
+    this.pc.onconnectionstatechange = () => { if (this.pc.connectionState === 'failed') this.useRelay('falhou'); };
+    this.relayT = setTimeout(() => { if (!this.open) this.useRelay('demorou'); }, 7000);
+    hub.on('relay', p => { if (!this.relay) this.useRelay('o outro lado já usa a ponte'); try { this.fire('data', JSON.parse(p)); } catch { /* mensagem inválida */ } });
+    hub.onclose(() => { if (this.relay && this.open) { this.open = false; this.fire('close'); } });
     if (isHost) this.bind(this.pc.createDataChannel('jogo', { ordered: true }));
     else this.pc.ondatachannel = e => this.bind(e.channel);
     // FILA: cada mensagem só é processada depois da anterior terminar. Sem isso, um candidato que
@@ -32,11 +37,18 @@ export class RtcConn {
     hub.on('signal', p => { this.q = this.q.then(() => this.onSignal(JSON.parse(p))); });
     hub.on('peerLeft', () => this.fire('close'));
   }
+  useRelay(why) {
+    if (this.relay || this.closed) return;
+    console.warn('cooperativo: usando o servidor como ponte (' + why + ')');
+    this.relay = true; this.via = 'servidor';
+    try { this.ch?.close(); this.pc.close(); } catch { /* ok */ }
+    if (!this.open) { this.open = true; this.fire('open'); }
+  }
   bind(ch) {
     this.ch = ch;
-    ch.onopen = () => { this.open = true; this.fire('open'); };
+    ch.onopen = () => { if (this.relay) return; clearTimeout(this.relayT); this.open = true; this.via = 'direta'; this.fire('open'); };
     ch.onmessage = e => { try { this.fire('data', JSON.parse(e.data)); } catch { /* mensagem inválida: ignora */ } };
-    ch.onclose = () => { if (this.open) { this.open = false; this.fire('close'); } };
+    ch.onclose = () => { if (this.open && !this.relay) { this.open = false; this.fire('close'); } };
   }
   on(name, fn) { (this.ev[name] ||= []).push(fn); return this; }
   fire(name, arg) { for (const f of this.ev[name] || []) f(arg); if (name === 'close') this.ev.close = []; }
@@ -50,8 +62,12 @@ export class RtcConn {
       } else if (m.ice) await this.pc.addIceCandidate(m.ice);
     } catch (e) { console.warn('sinal WebRTC ignorado:', e?.message); }
   }
-  send(o) { if (this.open) this.ch.send(JSON.stringify(o)); }
-  close() { try { this.ch?.close(); this.pc.close(); this.hub.stop(); } catch { /* ok */ } this.open = false; }
+  send(o) {
+    if (!this.open) return;
+    if (this.relay) this.hub.invoke('Relay', JSON.stringify(o)).catch(() => { /* hub caiu */ });
+    else this.ch.send(JSON.stringify(o));
+  }
+  close() { this.closed = true; clearTimeout(this.relayT); try { this.ch?.close(); this.pc.close(); this.hub.stop(); } catch { /* ok */ } this.open = false; }
 }
 
 async function connectHub() {

@@ -102,7 +102,7 @@ export async function joinRoom(code) {
       const c = await rtcJoin(code, await iceServers());
       if (c) {
         coop.host = false; setup(c); coop.hub = c.hub;
-        setTimeout(() => { if (coop.conn === c && !c.open) status('A sala existe, mas a conexão direta não abriu em 15 s. Rode o diagnóstico abaixo (provável bloqueio de rede).'); }, 15000);
+        status('Sala encontrada! Conectando...');
         return;
       }
       // não achou a sala no servidor do jogo: pode ser uma sala criada pelo PeerJS (versão antiga) → tenta lá
@@ -141,7 +141,7 @@ export async function diagnose() {
 }
 function setup(c) {
   coop.conn = c;
-  c.on('open', () => { coop.on = true; status(coop.host ? 'Conectado! Escolha o modo abaixo.' : 'Conectado! Espere quem criou a sala escolher o modo.'); send({ hello: savedName() || 'Mago' }); });
+  c.on('open', () => { coop.on = true; status((coop.host ? 'Conectado! Escolha o modo abaixo.' : 'Conectado! Espere quem criou a sala escolher o modo.') + (c.via === 'servidor' ? ' (pelo servidor do jogo)' : '')); send({ hello: savedName() || 'Mago' }); });
   c.on('data', onData);
   c.on('close', () => { coop.on = false; removeAvatar(); banner('👥 Seu amigo saiu', 2); status('Desconectado'); });
 }

@@ -19,6 +19,16 @@ public class CoopRooms
     public readonly ConcurrentDictionary<string, string> ByConn = new();
     public record Room(string Host, string? Guest);
 
+    // limite de mensagens repassadas por conexão (janela de 1 s): protege o servidor grátis de abuso
+    private readonly ConcurrentDictionary<string, (long Sec, int N)> rate = new();
+    public const int MaxRelayPerSec = 40;
+    public bool AllowRelay(string conn, long nowSec)
+    {
+        var r = rate.AddOrUpdate(conn, _ => (nowSec, 1), (_, o) => o.Sec == nowSec ? (o.Sec, o.N + 1) : (nowSec, 1));
+        return r.N <= MaxRelayPerSec;
+    }
+    public void Forget(string conn) => rate.TryRemove(conn, out _);
+
     public static bool ValidCode(string? code) => code is { Length: 4 } && code.All(c => c is >= 'A' and <= 'Z');
 
     public bool TryHost(string conn, string code)
@@ -68,8 +78,21 @@ public class CoopHub(CoopRooms rooms) : Hub
         if (peer is not null) await Clients.Client(peer).SendAsync("signal", payload);
     }
 
+    // PLANO B (v24.5): quando a conexão direta não abre (celular no 4G, roteador que bloqueia, sem
+    // servidor TURN), o jogo passa a mandar as mensagens POR AQUI. É mais lento que o direto (vai até o
+    // servidor e volta), mas funciona em qualquer rede. Mesmas regras: só para o outro membro da sala,
+    // tamanho limitado e no máximo 40 mensagens por segundo por jogador.
+    public async Task Relay(string payload)
+    {
+        if (payload is null || payload.Length > MaxSignal) return;
+        if (!rooms.AllowRelay(Context.ConnectionId, DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return;
+        var peer = rooms.PeerOf(Context.ConnectionId);
+        if (peer is not null) await Clients.Client(peer).SendAsync("relay", payload);
+    }
+
     public override async Task OnDisconnectedAsync(Exception? e)
     {
+        rooms.Forget(Context.ConnectionId);
         var other = rooms.Leave(Context.ConnectionId);
         if (other is not null) await Clients.Client(other).SendAsync("peerLeft");
         await base.OnDisconnectedAsync(e);
