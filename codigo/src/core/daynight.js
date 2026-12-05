@@ -1,6 +1,7 @@
 // Ciclo de dia e noite: posição do sol, cor do céu e da névoa, estrelas e luzes acesas à noite.
 // @imports-begin
 import { fogSun } from './engine.js';
+import { settings } from './settings.js';
 // @imports-end
 import * as THREE from 'three';
 import { Q } from '../config.js';
@@ -13,6 +14,7 @@ const DAY_SECONDS = 480; // um dia inteiro em 8 minutos
 export const day = { t: .3, night: 0, k: 1 };
 let envTimer = 0, lastK = -1;
 const fogDay = new THREE.Color('#a9bfd6'), fogDusk = new THREE.Color('#d6a07c'), fogNight = new THREE.Color('#0d1524');
+const fogAdv = new THREE.Color(), fogAdvDay = new THREE.Color('#a8cdf0');
 const sunWarm = new THREE.Color('#ffb070'), sunWhite = new THREE.Color('#fff1dc'), moon = new THREE.Color('#8fa8ff');
 
 // estrelas: pontos fixos numa esfera enorme, que aparecem quando escurece
@@ -49,6 +51,11 @@ export function updateDayNight(dt) {
   const fog = scene.fog;
   fog.color.copy(fogNight).lerp(fogDay, k).lerp(fogDusk, dusk * .7);
   fog.density = lerp(.0019, .0011, k);
+  if (settings.visual === 'aventura') { // perspectiva atmosférica: o longe fica azul-claro (sensação de mundo enorme)
+    fog.color.lerp(fogAdv.copy(fogNight).lerp(fogAdvDay, k), .7 * k); fog.density *= 1.35;
+    sun.intensity *= 1.08; sun.color.lerp(sunWarm, .12 * k);
+  }
+  grade.uniforms.style.value = settings.visual === 'aventura' ? 1 : 0;
   // brilho da neblina contra o sol: dourado forte no entardecer, suave ao meio-dia, nada de noite
   { const a = (elev > -.05 ? 1 : 0) * (.35 + dusk * 1.1) * k; fogSun.dir.x = sunDir.x; fogSun.dir.y = sunDir.y; fogSun.dir.z = sunDir.z; fogSun.col.x = 1.0 * a; fogSun.col.y = .72 * a; fogSun.col.z = .42 * a; }
   renderer.toneMappingExposure = lerp(.95, .62, k);

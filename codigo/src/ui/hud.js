@@ -92,6 +92,7 @@ export function initMenus(actions) {
   const showDif = () => { const d = D(); $('difbtn').textContent = `${d.icon} ${d.name}`; };
   showDif(); $('difbtn').onclick = () => { cycleDifficulty(); showDif(); };
   $('endclips').onclick = shareHighlights;
+  $('setadv').onchange = e => { settings.visual = e.target.checked ? 'aventura' : ''; saveSettings(); };
   $('endmenu').onclick = () => { $('endov').hidden = true; showMenu('Reino Arcano'); };
   updateCrystals();
   $('closebook').onclick = () => $('grimoire').hidden = true;
@@ -512,7 +513,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens; $('setmouse').value = settings.mouseSens; $('vmouse').textContent = settings.mouseSens.toFixed(2) + '×';
-  $('setnocam').checked = !!settings.noCam; $('setclips').checked = settings.autoClips !== false;
+  $('setnocam').checked = !!settings.noCam; $('setadv').checked = settings.visual === 'aventura'; $('setclips').checked = settings.autoClips !== false;
   $('setleft').checked = settings.left; $('setall').checked = !!settings.allSpells; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false; $('setcap').checked = !!settings.captions; $('setcalm').checked = !!settings.calm; $('setbig').checked = !!settings.bigText; $('setnpcvoice').checked = settings.npcVoice !== false;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }
