@@ -37,6 +37,7 @@ import { startNgPlus } from '../meta/ngplus.js';
 import { wfx } from '../core/weatherfx.js';
 import { highlightCount, highlightsStop, shareHighlights } from './highlights.js';
 import { awaken, masteryLvl } from '../magic/power.js';
+import { leaveLandscape } from './orient.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -93,7 +94,7 @@ export function initMenus(actions) {
   showDif(); $('difbtn').onclick = () => { cycleDifficulty(); showDif(); };
   $('endclips').onclick = shareHighlights;
   $('setadv').onchange = e => { settings.visual = e.target.checked ? 'aventura' : ''; saveSettings(); };
-  $('endmenu').onclick = () => { $('endov').hidden = true; showMenu('Reino Arcano'); };
+  $('endmenu').onclick = () => { leaveLandscape(); $('endov').hidden = true; showMenu('Reino Arcano'); };
   updateCrystals();
   $('closebook').onclick = () => $('grimoire').hidden = true;
   $('pausebtn').onclick = togglePause;

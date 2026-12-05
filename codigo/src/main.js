@@ -82,6 +82,7 @@ import { featureOf, thresholdOf } from './magic/customgest.js';
 import { nemesisMatchEnd, nemesisOnDeath, noteHitter, spawnNemesisNow, updateNemesis } from './meta/nemesis.js';
 import { castForged, openForge } from './magic/forge.js';
 import { openWandHost, startWandPhone, wandCode, wandMsg } from './net/wand.js';
+import { enterLandscape, leaveLandscape } from './ui/orient.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -151,7 +152,7 @@ function prepare(mode) {
   track('session_start', mode);
   Object.assign(S, { mode, playing: true, paused: false, score: 0, kills: 0, combo: 0 });
   battle.on = false; startedAt = performance.now();
-  hideMenu(mode); nemesisMatchEnd(); highlightsStop(); setTimeout(highlightsStart, 1500); // melhores momentos (ui/highlights.js)
+  hideMenu(mode); enterLandscape(); nemesisMatchEnd(); highlightsStop(); // celular sem câmera: horizontal (ui/orient.js) setTimeout(highlightsStart, 1500); // melhores momentos (ui/highlights.js)
 }
 // na primeira vez, o tutorial roda antes de começar
 async function withTutorial(go) {
@@ -204,7 +205,7 @@ setCoopStarter(async mode => {
   if (mode === 'battle') { await withTutorial(() => { prepare('battle'); if (coop.host) startBattle(); else { battle.on = true; banner(`👥 Batalha em dupla com ${coop.name}`, 3); } }); return; }
   start('free');
 });
-function quit() { nemesisMatchEnd(); highlightsStop(); S.playing = false; battle.on = false; abortMission(); clearEnemies(); showMenu('Reino Arcano'); }
+function quit() { leaveLandscape(); nemesisMatchEnd(); highlightsStop(); S.playing = false; battle.on = false; abortMission(); clearEnemies(); showMenu('Reino Arcano'); }
 const secs = () => Math.round((performance.now() - startedAt) / 1000);
 onGameOver(() => {
   nemesisOnDeath(); // quem te derrotou vira (ou fica mais forte como) nêmesis (meta/nemesis.js)
@@ -410,7 +411,7 @@ async function boot() {
   if (!meta.introSeen && !window.__fakeLandmarks && !navigator.webdriver) playIntro(() => showMenu('Reino Arcano')); // primeira visita: abertura (testes automáticos pulam)
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, enterLandscape, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 // ?wand=CÓDIGO: este aparelho é a varinha (tela leve, sem gerar o mundo)
