@@ -103,7 +103,7 @@ export function initDialog() {
   addEventListener('keydown', e => { if (!dialogOpen() || !['Space', 'Enter', 'KeyE'].includes(e.code)) return; e.preventDefault(); e.stopImmediatePropagation(); if (!dlg.choices || dlg.i < dlg.lines.length - 1 || !lineDone()) next(); }, true);
 }
 // voz do mestre: o próprio navegador fala (síntese de voz). Voz mais grave e devagar = velho sábio.
-function speak(text) {
+export function speak(text) {
   if (!settings.npcVoice && settings.npcVoice !== undefined || !window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text), want = lang.cur === 'en' ? 'en' : 'pt';

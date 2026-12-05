@@ -34,6 +34,7 @@ import { epicMoment } from '../ui/highlights.js';
 import { bossIntro, killCam } from '../fx/cinema.js';
 import { addFury, awaken } from '../magic/power.js';
 import { nemesisKilled } from '../meta/nemesis.js';
+import { chDmg, chHp } from '../meta/chapterdiff.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -332,7 +333,7 @@ export function spawnEnemy(type, at) {
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
     const nightK = S.survival ? 1 + day.night * .6 : 1; // sobrevivência: a noite fortalece
     if (battle.on && battle.wave >= 4 && !e.huge && !BOSS_TYPES[type] && !['bat', 'slimelet', 'tentacle', 'boss', 'dragon'].includes(type) && Math.random() < .07 + ngElite()) makeElite(e);
-    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * nightK * ddaHp() * (e.hpMul || 1) * ngHp() * bloodHp() * 10) / 10; e.speed *= dailyFx.speed; e.dmg *= nightK * ddaDmg() * ngDmg() * bloodDmg(); // ngHp/ngDmg: Nova Jornada+ (meta/ngplus.js) // ddaHp/ddaDmg: dificuldade adaptativa (director.js)
+    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * nightK * ddaHp() * (e.hpMul || 1) * ngHp() * bloodHp() * chHp() * 10) / 10; e.speed *= dailyFx.speed; e.dmg *= nightK * ddaDmg() * ngDmg() * bloodDmg() * chDmg(); // chHp/chDmg: dificuldade do capítulo (meta/chapterdiff.js) // ngHp/ngDmg: Nova Jornada+ (meta/ngplus.js) // ddaHp/ddaDmg: dificuldade adaptativa (director.js)
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
     scene.add(e.g); trackGeometries(e.g); enemies.push(e); if (e.role === "portal") e.home = e.pos.clone();
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);

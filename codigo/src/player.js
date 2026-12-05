@@ -2,7 +2,7 @@
 // @imports-begin
 import { castRoots, castRune, dash, styleBreak } from './magic/spells.js';
 import { D, MOBILE } from './config.js';
-import { toggleMount } from './world/mount.js';
+import { toggleMount, toggleWolf, wolfSpeed } from './world/mount.js';
 import { touchDown, touchMove, touchOn, touchUp } from './ui/touch.js';
 import { pad } from './ui/access.js';
 import { duelRound } from './net/coop.js';
@@ -13,6 +13,7 @@ import { weather } from './core/weather.js';
 import { tryAwaken } from './magic/power.js';
 import { noteHitter } from './meta/nemesis.js';
 import { castForged } from './magic/forge.js';
+import { toggleBigMap } from './ui/bigmap.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -45,6 +46,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleMount();
   if (e.code === 'KeyT') castRune('hourglass');
   if (e.code === 'KeyX') tryAwaken(); // Q já é o dash
+  if (e.code === 'KeyK') toggleWolf(); // lobo espectral
+  if (e.code === 'KeyM') toggleBigMap(); // mapa grande
   if (e.code === 'KeyZ') castForged(0); if (e.code === 'KeyH') castForged(1); if (e.code === 'KeyJ') castForged(2); // magias da Forja
   if (e.code === 'KeyC') castRune('circle'); if (e.code === 'KeyV') castRune('triangle'); if (e.code === 'KeyB') castRune('zigzag'); if (e.code === 'KeyN') castRune('square'); if (e.code === 'KeyG') castRune('golem');
   if (e.code === 'KeyQ') { const y = player.yaw, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); dash(-Math.sin(y) * f + Math.cos(y) * s, -Math.cos(y) * f - Math.sin(y) * s); }
@@ -115,7 +118,7 @@ world.onpointerup = world.onpointercancel = e => {
 
 export function updatePlayer(dt) {
   if (locked() && (!S.playing || S.paused || S.tutorial)) document.exitPointerLock(); // menus precisam da seta
-  let f = 0, s = 0, speed = keys.ShiftLeft || keys.ShiftRight ? 20 : 9;
+  let f = 0, s = 0, speed = (keys.ShiftLeft || keys.ShiftRight ? 20 : 9) * wolfSpeed(); // lobo: 2,6x
   if (S.playing && !S.paused) {
     if (keys.KeyW || keys.ArrowUp) f++;
     if (keys.KeyS || keys.ArrowDown) f--;
@@ -152,7 +155,7 @@ export function updatePlayer(dt) {
   const sk = 1 - Math.pow(.005, dt);
   player.roll = (player.roll || 0) + ((settings.calm ? 0 : -s * .022) - (player.roll || 0)) * sk;
   player.sprintK = (player.sprintK || 0) + ((speed > 15 && f > 0 && !settings.calm ? 1 : 0) - (player.sprintK || 0)) * sk;
-  camera.position.set(player.x + rv(S.shake) * .3, groundY(player.x, player.z) + 1.75 + player.jump + (player.fly || 0) + bob + rv(S.shake) * .3, player.z);
+  camera.position.set(player.x + rv(S.shake) * .3, groundY(player.x, player.z) + 1.75 + player.jump + (player.fly || 0) + (player.ride || 0) + bob + rv(S.shake) * .3, player.z);
   camera.rotation.set(player.pitch + rv(S.shake) * .01, yaw, player.roll);
   camera.updateMatrixWorld();
   S.shake *= Math.pow(.03, dt);

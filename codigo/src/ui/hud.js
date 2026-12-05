@@ -39,6 +39,9 @@ import { highlightCount, highlightsStop, shareHighlights } from './highlights.js
 import { awaken, masteryLvl } from '../magic/power.js';
 import { leaveLandscape } from './orient.js';
 import { freeplayText, packMarker } from '../world/freeplay.js';
+import { toggleBigMap } from './bigmap.js';
+import { campMarks } from '../world/camps.js';
+import { pickDifficulty } from '../meta/chapterdiff.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -94,6 +97,8 @@ export function initMenus(actions) {
   const showDif = () => { const d = D(); $('difbtn').textContent = `${d.icon} ${d.name}`; };
   showDif(); $('difbtn').onclick = () => { cycleDifficulty(); showDif(); };
   $('endclips').onclick = shareHighlights;
+  $('map').onclick = () => toggleBigMap(); // tocar no minimapa abre o mapa grande
+  $('map').style.pointerEvents = 'auto'; $('map').style.cursor = 'pointer';
   $('setadv').onchange = e => { settings.visual = e.target.checked ? 'aventura' : ''; saveSettings(); };
   $('endmenu').onclick = () => { leaveLandscape(); $('endov').hidden = true; showMenu('Reino Arcano'); };
   updateCrystals();
@@ -187,7 +192,7 @@ function renderStory(actions) {
     const locked = m.id > meta.story + 1, done = m.id <= meta.story;
     return `<button class="perk mission${locked ? ' locked' : ''}" data-id="${m.id}" ${locked ? 'disabled' : ''}><i>${done ? '✅' : locked ? '🔒' : '▶'}</i><b>${m.icon} ${m.id}. ${m.name}</b><span>${m.desc}</span><small>Prêmio: 💎 ${m.reward}</small></button>`;
   }).join('');
-  [...$('storylist').children].forEach(b => { if (b.id !== 'ngplus') b.onclick = () => { $('storyov').hidden = true; actions.mission(+b.dataset.id); }; });
+  [...$('storylist').children].forEach(b => { if (b.id !== 'ngplus') b.onclick = () => { const m = MISSIONS.find(x => x.id === +b.dataset.id); pickDifficulty(m, () => { $('storyov').hidden = true; actions.mission(m.id); }); }; }); // escolhe a dificuldade antes
   const ngb = $('ngplus'); if (ngb) ngb.onclick = () => { startNgPlus(); renderStory(actions); };
 }
 function renderTalents() {
@@ -290,6 +295,7 @@ function perkByHand(dt) {
 
 // ---------- minimapa ----------
 let mapBase = null, mapT = 0;
+export const getMapBase = () => mapBase; // o mapa grande (ui/bigmap.js) usa a mesma imagem
 export function buildMapBase() {
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d'), img = g.createImageData(N, N);
@@ -322,6 +328,7 @@ function drawMap(dt) {
     let px = (worldPortalAt.x - player.x) * k, pz = (worldPortalAt.z - player.z) * k; const l = Math.hypot(px, pz), R = W / 2 - 8;
     if (!S.dungeon && l < R * 3) { if (l > R) { px *= R / l; pz *= R / l; } g.fillStyle = '#c084fc'; g.beginPath(); g.arc(W / 2 + px, W / 2 + pz, 5, 0, 7); g.fill(); }
   }
+  for (const c of campMarks()) { let ax = (c.x - player.x) * k, az = (c.z - player.z) * k; if (Math.hypot(ax, az) < W / 2 - 9) { g.fillStyle = c.won ? '#60a5fa' : '#f87171'; g.font = 'bold 13px system-ui'; g.textAlign = 'center'; g.fillText('■', W / 2 + ax, W / 2 + az + 4); } } // acampamentos por perto
   { const pm = packMarker(); if (pm) { let ax = (pm.x - player.x) * k, az = (pm.z - player.z) * k; const l = Math.hypot(ax, az), R = W / 2 - 9; if (l > R) { ax *= R / l; az *= R / l; } g.fillStyle = '#f87171'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText('⚔', W / 2 + ax, W / 2 + az + 5); } } // bando errante
   for (const a of ancientMarks()) { // Santuários Antigos (◆ dourado, preso na borda)
     let ax = (a.x - player.x) * k, az = (a.z - player.z) * k; const l = Math.hypot(ax, az), R = W / 2 - 9;
