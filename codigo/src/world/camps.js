@@ -15,6 +15,7 @@ import { sound } from '../core/audio.js';
 import { stat } from '../meta/stats.js';
 import { V } from '../core/util.js';
 import { runeBurst } from '../fx/impact.js';
+import { spawnQueue } from './freeplay.js';
 // @imports-end
 // elite, e o acampamento vira território seu (bandeira azul, baú com cristais). Fica salvo.
 // Só no modo Livre. A guarnição nasce quando você chega a 70 m (não fica gastando processamento
@@ -54,12 +55,12 @@ export function updateCamps(dt, now) {
     if (!c.active && d < 70) { // chegou: nasce a guarnição
       c.active = true; c.mobs = [];
       const pool = ['knight', 'archer', 'skeleton', 'shaman', 'assassin', 'mirror'];
-      for (let i = 0; i < 6; i++) { const a = rand(0, 7); const e = spawnEnemy(pool[i % pool.length], { x: c.x + Math.cos(a) * rand(3, 8), z: c.z + Math.sin(a) * rand(3, 8) }); if (e) c.mobs.push(e); }
-      const lead = spawnEnemy(Math.random() < .5 ? 'golem' : 'knight', { x: c.x, z: c.z - 3 }); if (lead) { makeElite(lead); lead.hpMul = 1; c.mobs.push(lead); }
+      for (let i = 0; i < 6; i++) spawnQueue.push(() => { if (!c.active) return; const a = rand(0, 7); const e = spawnEnemy(pool[i % pool.length], { x: c.x + Math.cos(a) * rand(3, 8), z: c.z + Math.sin(a) * rand(3, 8) }); if (e && c.active) c.mobs.push(e); }); // um por quadro
+      spawnQueue.push(() => { if (!c.active) return; const lead = spawnEnemy(Math.random() < .5 ? 'golem' : 'knight', { x: c.x, z: c.z - 3 }); if (lead && c.active) { makeElite(lead); c.mobs.push(lead); } });
       banner(`🏰 ${c.name}: derrote a guarnição e o líder!`, 3);
     }
     if (c.active && d > 160) { despawn(c); continue; } // foi embora: desfaz (volta a nascer na próxima visita)
-    if (c.active && c.mobs.length && c.mobs.every(e => !e.alive)) { // conquistado
+    if (c.active && c.mobs.length >= 7 && c.mobs.every(e => !e.alive)) { // >= 7: só depois de todos terem nascido // conquistado
       c.active = false; meta.camps[c.id] = true; saveMeta(); paint(c);
       const got = earn(0, 25); banner(`🏰 ${c.name} conquistado! Agora é território seu. +${got} 💎`, 4); sound.perk(); stat('camps', 1);
       for (let i = 0; i < 4; i++) dropOrb(V(c.x + rv(3), c.y + 1, c.z + rv(3)), i % 2 ? 'hp' : 'mp');

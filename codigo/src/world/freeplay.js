@@ -35,8 +35,11 @@ function newContract() {
   let c; do c = C[Math.floor(Math.random() * C.length)]; while (c.id === F.last && C.length > 1);
   F.cur = c; F.last = c.id; F.goal = c.n[Math.floor(Math.random() * c.n.length)]; F.base = stats2[c.id] || 0;
 }
+// fila de nascimentos: um por quadro (usada pelos bandos e pelos acampamentos)
+export const spawnQueue = [];
 export function updateFreeplay(dt) {
-  if (!active()) { F.cur = null; clearPack(); return; }
+  if (!active()) { F.cur = null; spawnQueue.length = 0; clearPack(); return; } // fora do Livre, nada pendente nasce
+  if (spawnQueue.length) spawnQueue.shift()();
   if (!F.cur) newContract();
   const done = (stats2[F.cur.id] || 0) - F.base;
   if (done >= F.goal) {
@@ -46,14 +49,15 @@ export function updateFreeplay(dt) {
   F.text = `📜 ${F.cur.txt(F.goal)} · ${Math.min(F.goal, Math.max(0, (stats2[F.cur.id] || 0) - F.base))}/${F.goal}`;
   // bandos errantes
   F.pack = F.pack.filter(e => e.alive);
-  if (F.packOn && !F.pack.length) { F.packOn = false; const got = earn(0, 8); banner(`⚔️ Bando derrotado! +${got} 💎`, 2.5); }
+  if (F.packOn && !F.pack.length && !spawnQueue.length) { F.packOn = false; const got = earn(0, 8); banner(`⚔️ Bando derrotado! +${got} 💎`, 2.5); }
   if (!F.packOn && (F.packT -= dt) <= 0 && !enemies.some(e => e.alive && distXZ(e.pos, player) < 50) && !ev.cur) {
     F.packT = rand(40, 70);
     const a = rand(0, Math.PI * 2), c = { x: player.x + Math.cos(a) * 60, z: player.z + Math.sin(a) * 60 };
     const pools = [['knight', 'archer', 'archer'], ['skeleton', 'skeleton', 'necro'], ['wisp', 'wisp', 'shaman'], ['golem', 'knight'], ['harpy', 'harpy', 'harpy'], ['mirror', 'skeleton', 'skeleton']];
     const pool = pools[Math.floor(Math.random() * pools.length)], n = 3 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) { const e = spawnEnemy(pool[i % pool.length], { x: c.x + rv(8), z: c.z + rv(8) }); if (e) F.pack.push(e); }
-    if (F.pack.length) { F.packOn = true; banner('⚔️ Um bando apareceu por perto! (marcado no minimapa)', 2.5); }
+    // um inimigo por quadro: criar todos no mesmo quadro dava uma travadinha (modelos + shaders de uma vez)
+    for (let i = 0; i < n; i++) spawnQueue.push(() => { const e = spawnEnemy(pool[i % pool.length], { x: c.x + rv(8), z: c.z + rv(8) }); if (e) F.pack.push(e); });
+    F.packOn = true; banner('⚔️ Um bando apareceu por perto! (marcado no minimapa)', 2.5);
   }
 }
 function clearPack() { F.pack.length = 0; F.packOn = false; F.packT = 30; }

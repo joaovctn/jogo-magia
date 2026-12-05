@@ -361,7 +361,7 @@ export function updateHud(dt, now) {
   if (weather.k.rain > .45) lines.push('🌧️ Chuva: raio +50%, fogo −40%, inimigos molhados'); else if (weather.k.fog > .5) lines.push('🌫️ Neblina: arqueiros erram mais');
   if (settings.fps) lines.push(`${Math.round(S.fps || 0)} FPS`);
   { const ft = freeplayText(); if (ft) lines.push(ft); } // contrato do modo Livre
-  if (S.playing && (awaken.meter > 0 || awaken.t > 0)) lines.push(awaken.t > 0 ? `✨ DESPERTAR ${Math.ceil(awaken.t)}s` : awaken.meter >= 100 ? '⚡ DESPERTAR PRONTO (X)' : `⚡ Despertar ${Math.floor(awaken.meter)}%`);
+  if (S.playing && (awaken.meter > 0 || awaken.t > 0)) lines.push(awaken.t > 0 ? `✨ DESPERTAR ${Math.ceil(awaken.t)}s` : awaken.meter >= 100 ? (matchMedia('(pointer: coarse)').matches ? '⚡ Despertar: toque 🌟' : '⚡ DESPERTAR PRONTO (X)') : `⚡ Despertar ${Math.floor(awaken.meter)}%`);
   if (wfx.cur && S.playing) lines.push(wfx.cur.txt.split(':')[0]); // ícone e nome do clima que está mudando as magias
   if (voice.on) lines.push(voice.heardT > 0 ? `🎤 ${voice.heard}` : '🎤 ouvindo');
   lines.push(tracking.status || (S.hand ? NAMES[S.hand.gesture] || '' : S.landmarker ? 'Mostre sua mão' : ''));

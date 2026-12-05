@@ -133,11 +133,12 @@ function showCard(id) {
   const e = BOOK.find(x => x.id === id); if (!e) return;
   if (!card) {
     card = document.createElement('div'); card.id = 'bookcard'; document.body.appendChild(card);
-    card.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:45;width:min(420px,90vw);padding:12px 16px;border-radius:14px;background:#0f2a1edd;border:1px solid #4ade80;color:#fff;font:14px/1.4 system-ui;cursor:pointer;transition:opacity .4s';
+    card.style.cssText = 'position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:45;width:min(360px,50vw);padding:8px 12px;border-radius:12px;background:#0f2a1ee6;border:1px solid #4ade80;color:#fff;font:13px/1.35 system-ui;cursor:pointer;transition:opacity .4s'; // compacto e no topo: não cobre a ação (no celular deitado a tela é baixa)
     card.onclick = () => { card.style.opacity = 0; openBook(); };
   }
   B.showing = true; earn(0, 3);
-  card.innerHTML = `<div style="font-size:12px;color:#86efac">📗 NOVO NO LIVRO DO APRENDIZ · +3 💎</div><b style="font-size:16px">${titleOf(e)}</b><div style="opacity:.9;margin-top:4px">${textOf(e)}</div>`;
+  const full = textOf(e) || '', short = full.length > 95 ? full.slice(0, 92).replace(/\s+\S*$/, '') + '…' : full;
+  card.innerHTML = `<div style="font-size:11px;color:#86efac">📗 NOVO NO LIVRO · +3 💎 · toque para ler</div><b style="font-size:15px">${titleOf(e)}</b><div style="opacity:.85;margin-top:2px">${short}</div>`;
   card.style.opacity = 1; card.hidden = false;
   clearTimeout(card.t); card.t = setTimeout(() => { card.style.opacity = 0; setTimeout(() => { B.showing = false; }, 3500); }, 7500);
 }
