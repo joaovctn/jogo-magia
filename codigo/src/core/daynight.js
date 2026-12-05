@@ -29,7 +29,8 @@ stars.frustumCulled = false;
 scene.add(stars);
 
 export function updateDayNight(dt) {
-  if (S.dayCycle) day.t = (day.t + dt / DAY_SECONDS) % 1; else day.t = .36;
+  if (day.force != null) day.t = day.force; // abertura cinematográfica fixa a hora (ui/intro.js)
+  else if (S.dayCycle) day.t = (day.t + dt / DAY_SECONDS) % 1; else day.t = .36;
   const elev = Math.sin((day.t - .25) * Math.PI * 2);           // -1 meia-noite, 1 meio-dia
   const angle = elev * THREE.MathUtils.degToRad(64);
   const az = day.t * Math.PI * 2 + 1.2;

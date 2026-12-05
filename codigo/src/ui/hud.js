@@ -35,6 +35,7 @@ import { composer } from '../core/engine.js';
 import { ancientMarks } from '../world/ancient.js';
 import { startNgPlus } from '../meta/ngplus.js';
 import { wfx } from '../core/weatherfx.js';
+import { highlightCount, highlightsStop, shareHighlights } from './highlights.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -89,6 +90,7 @@ export function initMenus(actions) {
   $('recal').onclick = () => { togglePause(); actions.tutorial(true); };
   const showDif = () => { const d = D(); $('difbtn').textContent = `${d.icon} ${d.name}`; };
   showDif(); $('difbtn').onclick = () => { cycleDifficulty(); showDif(); };
+  $('endclips').onclick = shareHighlights;
   $('endmenu').onclick = () => { $('endov').hidden = true; showMenu('Reino Arcano'); };
   updateCrystals();
   $('closebook').onclick = () => $('grimoire').hidden = true;
@@ -108,7 +110,7 @@ export function initMenus(actions) {
   $('evobtn').onclick = () => { renderEvolutions(); $('evoov').hidden = false; };
   const showColor = () => { $('colorbtn').textContent = `🎨 Cores: ${{ normal: 'normal', protan: 'protanopia (vermelho)', deutan: 'deuteranopia (verde)', tritan: 'tritanopia (azul)' }[settings.color || 'normal']}`; };
   showColor(); $('colorbtn').onclick = () => { const i = COLOR_MODES.indexOf(settings.color || 'normal'); settings.color = COLOR_MODES[(i + 1) % COLOR_MODES.length]; saveSettings(); applyAccess(); showColor(); };
-  for (const [id, key] of [['setcap', 'captions'], ['setcalm', 'calm'], ['setbig', 'bigText'], ['setnpcvoice', 'npcVoice'], ['setnocam', 'noCam']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); applyAccess(); };
+  for (const [id, key] of [['setcap', 'captions'], ['setcalm', 'calm'], ['setbig', 'bigText'], ['setnpcvoice', 'npcVoice'], ['setnocam', 'noCam'], ['setclips', 'autoClips']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); applyAccess(); };
   $('coophost').onclick = () => hostRoom();
   $('coopdiagbtn').onclick = () => diagnose();
   $('coopdiagcopy').onclick = () => { navigator.clipboard?.writeText($('coopdiag').textContent).then(() => banner('📋 Diagnóstico copiado', 1.5)); };
@@ -200,6 +202,8 @@ async function renderBoard(el) {
     ? `<ol class="board">${list.map(e => `<li><b>${esc(e.name)}</b><span>${+e.score || 0} pts · onda ${+e.wave || 0}</span></li>`).join('')}</ol>` : '<p class="small">Ainda sem recordes. Jogue o modo batalha!</p>');
 }
 export function showEnd({ title, text, score, wave, mode, duration, crystals, canSave }) {
+  highlightsStop(); $('endclips').hidden = true;
+  setTimeout(() => { const n = highlightCount(); $('endclips').hidden = !n; $('endclips').textContent = `🎬 Melhores momentos (${n})`; }, 500); // o último trecho fecha um instante depois
   $('endtitle').textContent = title; $('endtext').textContent = text;
   $('endcrystals').textContent = crystals ? `+ 💎 ${crystals} cristais` : '';
   { // resumo da partida
@@ -499,7 +503,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens; $('setmouse').value = settings.mouseSens; $('vmouse').textContent = settings.mouseSens.toFixed(2) + '×';
-  $('setnocam').checked = !!settings.noCam;
+  $('setnocam').checked = !!settings.noCam; $('setclips').checked = settings.autoClips !== false;
   $('setleft').checked = settings.left; $('setall').checked = !!settings.allSpells; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false; $('setcap').checked = !!settings.captions; $('setcalm').checked = !!settings.calm; $('setbig').checked = !!settings.bigText; $('setnpcvoice').checked = settings.npcVoice !== false;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }

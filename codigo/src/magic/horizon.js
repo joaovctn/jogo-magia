@@ -10,6 +10,7 @@ import { spellPop } from '../ui/feedback.js';
 import { damageEnemy, enemies } from '../enemies/enemies.js';
 import { punch } from '../fx/spellfx.js';
 import { lockedMsg } from '../world/ancient.js';
+import { epicMoment } from '../ui/highlights.js';
 // @imports-end
 // Reaproveita o Corte dimensional: um traço que atravessa a tela inteira na altura dos olhos vira
 // um plano quase horizontal passando pela câmera. Tudo que ele atravessa até 170 m é cortado
@@ -54,6 +55,6 @@ export function updateHorizon(dt, holding) {
     const dx = e.pos.x - camera.position.x, dz = e.pos.z - camera.position.z, d = Math.hypot(dx, dz);
     if (d < 170 && (dx * f.x + dz * f.z) / (d || 1) > .3) damageEnemy(e, 45 * mods.dmg * (e.type === 'titan' ? 3 : 1), camera.position, 0, true); // Titã: golpe final, dano triplo
   }
-  inkFrame(.16); S.shake = Math.max(S.shake, 1.6); punch(.03, .9);
+  epicMoment(50, 'Horizonte'); inkFrame(.16); S.shake = Math.max(S.shake, 1.6); punch(.03, .9);
   runeBurst(camera.position.clone().addScaledVector(f, 20), { size: 46, life: 1.6 });
 }

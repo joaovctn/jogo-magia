@@ -30,6 +30,7 @@ import { ngDmg, ngElite, ngHp } from '../meta/ngplus.js';
 import { blood, bloodDmg, bloodHp } from '../world/bloodmoon.js';
 import { weatherMul } from '../core/weatherfx.js';
 import { killedEnemy, seeEnemy } from '../meta/bestiary.js';
+import { epicMoment } from '../ui/highlights.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -392,7 +393,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   // os vizinhos ficam com medo
   for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
   if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }
-  varietyDeath(e); killedEnemy(e.type); // antes do retorno silencioso: inimigo cortado também conta e some o monte de terra
+  varietyDeath(e); killedEnemy(e.type); if (e.huge && !e.type.startsWith('titan')) epicMoment(60, 'chefe'); // antes do retorno silencioso: inimigo cortado também conta e some o monte de terra
   if (silentBody) { e.gone = true; return; }
   if (e.type === 'titan') { for (const p of [...(e.armsE || []), ...(e.platesE || [])]) if (p.alive) killEnemy(p, e.pos, 0); titanDeath(e); e.gone = true; return; } // desmorona (enemies/titan.js)
   if (e.type === 'tentacle' || e.type === 'kraken') { // afunda no lago, espirrando água

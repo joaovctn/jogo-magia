@@ -41,6 +41,7 @@ import { summonGolem } from './golem.js';
 import { lockedMsg } from '../world/ancient.js';
 import { slashGuard } from '../enemies/variety.js';
 import { weatherFreeze } from '../core/weatherfx.js';
+import { iceAt } from '../fx/icefloor.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -647,7 +648,7 @@ export function updateSpells(dt, now) {
       if (d < 34 && v.normalize().dot(dir) > Math.cos(.38)) { e.chill = (e.chill || 0) + dt * 1.4 * mods.freeze; e.hp -= .4 * dt; if (e.chill >= 1) freezeEnemy(e); }
     }
     for (const em of emitters) { const v = em.p.clone().sub(o), d = v.length(); if (d < 34 && v.normalize().dot(dir) > Math.cos(.4)) { em.life = 0; smoke(em.p, 4, 1, 2, 2, .5); } }
-    if (Math.random() < dt * 6) { const gh = groundHit(r, 34); if (gh && flagAt(gh.x, gh.z) & F_WATER) frostMark(V(gh.x, WATER, gh.z), rand(2, 4), WATER + .06); }
+    if (Math.random() < dt * 6) { const gh = groundHit(r, 34); if (gh && flagAt(gh.x, gh.z) & F_WATER) { frostMark(V(gh.x, WATER, gh.z), rand(2, 4), WATER + .06); iceAt(gh.x, gh.z, rand(3, 4.5)); } } // água congela: dá para andar (fx/icefloor.js)
     if ((iceHiss -= dt) <= 0) { iceHiss = .25; sound.hiss(); }
   }
   // ---- escudo ----

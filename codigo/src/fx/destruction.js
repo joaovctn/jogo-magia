@@ -12,6 +12,7 @@ import { S } from '../state.js';
 import { heightAt } from '../world/terrain.js';
 import { addBox, removeBody } from './physics.js';
 import { CUTCOL } from './impact.js';
+import { stat } from '../meta/stats.js';
 // @imports-end
 // @exported
 export const pieces = [], debris = [], fallers = [], meteors = [], waves = [], bolts = [], crescents = [], emitters = [], corpses = [];
@@ -121,7 +122,7 @@ export function cutGroup(g, center, floor, plane, r, h, kind = '') {
     pieces.push({ pivot, own, cap, cut, live, fixed: lower, glowT: 1, cool: CAP_COOL[kind] || capCool,
       v: cut.normal.clone().multiplyScalar(lower ? 0 : 5).add(V(0, lower ? 0 : 2, 0)),
       spin: lower ? V() : V(cut.normal.z, 0, -cut.normal.x).multiplyScalar(cut.normal.y > .25 ? .7 : 1.2),
-      floor, inverse: pivot.matrixWorld.clone().invert(), life: 9, mats, r, h });
+      floor, inverse: pivot.matrixWorld.clone().invert(), life: 9, mats, r, h, src: g });
     const q = pieces[pieces.length - 1];
     if (!lower) { // a metade que se solta ganha um corpo físico (caixa do lado de cima/fora do corte)
       const n = cut.normal, k = Math.min(r, h) * .35;
@@ -156,6 +157,15 @@ export function updateDestruction(dt) {
       if (q.pivot.position.y < q.floor) { q.pivot.position.y = q.floor; if (q.v.y < -6) dust(q.pivot.position, 6, 3, 3); q.v.set(0, 0, 0); q.spin.set(0, 0, 0); }
     }
     if (q.life < 1.5) q.pivot.position.y -= 8 * dt;
+    // dominó: pedaço grande caindo rápido que encosta em outra construção/árvore a derruba
+    if (!q.fixed && q.h > 4 && q.life > 2 && (q.dTick = ((q.dTick || 0) + 1) % 3) === 0) {
+      const p = q.pivot.position, sp = q.lastP ? p.distanceTo(q.lastP) / (dt * 3) : 0; (q.lastP ||= p.clone()).copy(p);
+      if (sp > 5) for (const t of near(p.x, p.z, q.r + 12)) {
+        if (t.dead || t.g === q.src || t.kind === 'hill' || distXZ(t.pos, p) > q.r * .8 + effR(t)) continue;
+        if (t.kind === 'tree') topple(t, p); else shatter(t, p, Math.min(2, sp / 8));
+        S.shake = Math.max(S.shake, .6); stat('domino', 1);
+      }
+    }
     q.pivot.updateMatrixWorld(true);
     q.live.copy(q.cut).applyMatrix4(tmpM.multiplyMatrices(q.pivot.matrixWorld, q.inverse)); // o plano de corte anda junto com o pedaço
     if (q.life <= 0) { scene.remove(q.pivot); q.own.forEach(m => m.dispose()); q.pivot.traverse(o => { if (o.geometry?.userData.baked) o.geometry.dispose(); }); }

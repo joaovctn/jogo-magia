@@ -1,4 +1,7 @@
 // Motor gráfico: renderizador, cena, câmera, céu, luz do sol e pós-processamento.
+// @imports-begin
+import { S } from '../state.js';
+// @imports-end
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -121,13 +124,14 @@ const GradeShader = {
       gl_FragColor = vec4(clamp(col, 0., 1.), c.a); }`
 };
 export let composer = null, bloom = null;
+let handPass = null; // declarada antes do compositor (que é montado aqui mesmo, ao carregar o módulo)
 let fxaa = null;
 export const grade = new ShaderPass(GradeShader);
 if (Q.bloom) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: level === 2 ? 4 : 0 });
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-  const hp = new RenderPass(handScene, handCam); hp.clear = false; hp.clearDepth = true;
+  const hp = new RenderPass(handScene, handCam); hp.clear = false; hp.clearDepth = true; handPass = hp;
   composer.addPass(hp);
   // Higienização: o buffer é "meio float" (máximo ~65 mil). Muitas partículas de fogo somando luz
   // no mesmo pixel estouravam esse limite → virava infinito/NaN, e o bloom espalhava isso pela tela
@@ -164,8 +168,8 @@ export function render() {
   // sombra: redesenhada a cada 2 quadros; com a câmera parada e nada se mexendo perto, a cada 6
   // (shadowCalm é ligado pelo laço principal). A sombra é um segundo desenho da cena inteira.
   if (renderer.shadowMap.enabled && shadowTick++ % (shadowCalm.on ? 6 : 2) === 0) renderer.shadowMap.needsUpdate = true;
-  if (composer) { composer.render(); return; }
+  if (composer) { if (handPass) handPass.enabled = !S.intro; composer.render(); return; } // abertura: sem a mão 3D
   renderer.autoClear = true; renderer.render(scene, camera);
-  renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam);
+  if (!S.intro) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(handScene, handCam); }
   renderer.autoClear = true;
 }
