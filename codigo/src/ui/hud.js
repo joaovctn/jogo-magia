@@ -263,9 +263,11 @@ export function hideMenu(mode) {
   $('menu').hidden = true; $('hudwrap').classList.remove('hide');
   $('bars').classList.remove('hide'); // vida e mana aparecem em todos os modos
 }
+export const pauseHooks = [];
 export function togglePause() {
   if (!S.playing) return;
   S.paused = !S.paused; $('pause').hidden = !S.paused;
+  if (S.paused) pauseHooks.forEach(f => f()); // ex.: rótulo do botão da câmera (main.js)
   if (!S.paused && !MOBILE) { try { $('world').requestPointerLock()?.catch?.(() => { /* sem clique de verdade: trava no próximo clique */ }); } catch { /* sem suporte */ } } // o clique em Continuar já trava o mouse de novo
 }
 let quitAction = null;

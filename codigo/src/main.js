@@ -8,7 +8,7 @@ import { MISSIONS, abortMission, mission, onMissionEnd, rushDone, startMission, 
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
 import { hasCalib } from './magic/calib.js';
 import { startTutorial, updateTutorial } from './ui/tutorial.js';
-import { gameOver, showEnd, togglePause } from './ui/hud.js';
+import { gameOver, pauseHooks, showEnd, togglePause } from './ui/hud.js';
 import { setWeather, updateWeather, weather } from './core/weather.js';
 import { updateWater } from './world/water.js';
 import { fam, resetFamiliar, updateFamiliar } from './magic/familiar.js';
@@ -21,7 +21,7 @@ import { photo, takePhotoNow } from './ui/photo.js';
 import { stat, statMax, stats2 } from './meta/stats.js';
 import { toast } from './meta/achievements.js';
 import { updateSpellFx } from './fx/spellfx.js';
-import { settings } from './core/settings.js';
+import { saveSettings, settings } from './core/settings.js';
 import { setVoice, voice } from './magic/voice.js';
 import { toggleDiag, updateDiag } from './ui/diag.js';
 import { dismount, mount, toggleMount, toggleWolf, updateMount, updateWolf, wolf } from './world/mount.js';
@@ -43,7 +43,7 @@ import { setupPostFx, updatePostFx } from './core/postfx.js';
 import { bloom, grade, shadowCalm, sky, sun, sunDir } from './core/engine.js';
 import { applyEvolutions } from './meta/progress.js';
 import { applyAccess, updateAccess, updateGamepad, wrapCaptions } from './ui/access.js';
-import { prefetchTracking } from './hand/tracking.js';
+import { prefetchTracking, stopTracking } from './hand/tracking.js';
 import { startReplay, stopReplay } from './meta/replay.js';
 import { autoSave, initAccountUi } from './meta/account.js';
 import { fxq } from './fx/particles.js';
@@ -143,6 +143,24 @@ async function ensureCamera(force = false) {
   catch (err) { S.noCamera = true; setProgress(1, 'Câmera indisponível (' + err.message + '). Use o teclado ou toque nos ícones.'); }
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
 }
+// Liga/desliga a câmera da mão NO MEIO da partida (botão na pausa). Antes só dava no menu.
+// Desligar: para o vídeo (o modelo fica carregado na memória, então religar é rápido), ativa os
+// controles de toque e, no celular, deita a tela. Ligar: abre a câmera de novo e endireita a tela.
+const handCamLabel = () => { $('handcambtn').textContent = S.landmarker ? '📵 Jogar sem câmera' : '✋ Jogar com câmera'; $('cambtn').hidden = !S.landmarker; };
+pauseHooks.push(handCamLabel);
+$('handcambtn').onclick = async () => {
+  if (S.landmarker) {
+    stopTracking(); S.noCamera = true; settings.noCam = true; saveSettings(); enterLandscape();
+    toast('📵 Sem câmera', matchMedia('(pointer: coarse)').matches ? 'Esquerda da tela anda, direita lança magias' : 'Teclado e mouse');
+  } else {
+    settings.noCam = false; saveSettings(); S.noCamera = false; leaveLandscape();
+    $('handcambtn').textContent = '⏳ Abrindo a câmera...';
+    await ensureCamera(true);
+    if (S.landmarker) toast('✋ Câmera ligada', hasCalib() ? 'Mostre a mão para a câmera' : 'Dica: calibre em "Recalibrar gestos"');
+    else toast('📷 Não deu para abrir a câmera', 'Confira a permissão do navegador');
+  }
+  handCamLabel();
+};
 // treino de gestos (ui/trainer.js): abre a câmera se ainda não abriu
 for (const id of ['bestbtn', 'bestbtn2']) $(id).onclick = openBestiary;
 for (const id of ['forgebtn', 'forgebtn2']) $(id).onclick = openForge;
