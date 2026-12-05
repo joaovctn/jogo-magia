@@ -17,6 +17,7 @@ import { banner } from '../ui/hud.js';
 import { EDGE, LAKE, WATER } from '../world/mapdata.js';
 import { pushOut } from '../world/things.js';
 import { clearTitanFx, titanModel, updateTitan, updateTitanFx, updateTitanPart } from './titan.js';
+import { updateDigger } from './variety.js';
 // @imports-end
 // Cada fase muda o jeito de lutar, então o jogador precisa "ler" o chefe:
 //   Lich   F1 rajadas de almas + esqueletos · F2 três filactérias o deixam imune até você quebrá-las
@@ -213,6 +214,7 @@ function updateTentacle(t, dt, now) {
   }
 }
 export function updateBoss(e, dt, now) {
+  if (e.type === 'digger') return updateDigger(e, dt);
   if (e.type === 'titan') { updateTitan(e, dt, now); return true; }
   if (e.type === 'titanArm' || e.type === 'titanPlate') return updateTitanPart(e, dt, now);
   if (e.type === 'lich') { updateLich(e, dt, now); return true; }

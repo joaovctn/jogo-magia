@@ -30,9 +30,10 @@ import { deleteProfile, hasCalib, profileList, profileName, switchProfile } from
 import { wakeApi } from '../net/rtc.js';
 import { ALTS, altHow, altOf } from '../magic/alts.js';
 import { mods } from '../state.js';
-import { impact } from '../fx/impact.js';
+import { CUT, CUTCOL, impact } from '../fx/impact.js';
 import { composer } from '../core/engine.js';
 import { ancientMarks } from '../world/ancient.js';
+import { startNgPlus } from '../meta/ngplus.js';
 // @imports-end
 import { MOBILE, LEVELS, level, cycleQuality } from '../config.js';
 import { S, player, stats } from '../state.js';
@@ -106,7 +107,7 @@ export function initMenus(actions) {
   $('evobtn').onclick = () => { renderEvolutions(); $('evoov').hidden = false; };
   const showColor = () => { $('colorbtn').textContent = `🎨 Cores: ${{ normal: 'normal', protan: 'protanopia (vermelho)', deutan: 'deuteranopia (verde)', tritan: 'tritanopia (azul)' }[settings.color || 'normal']}`; };
   showColor(); $('colorbtn').onclick = () => { const i = COLOR_MODES.indexOf(settings.color || 'normal'); settings.color = COLOR_MODES[(i + 1) % COLOR_MODES.length]; saveSettings(); applyAccess(); showColor(); };
-  for (const [id, key] of [['setcap', 'captions'], ['setcalm', 'calm'], ['setbig', 'bigText'], ['setnpcvoice', 'npcVoice']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); applyAccess(); };
+  for (const [id, key] of [['setcap', 'captions'], ['setcalm', 'calm'], ['setbig', 'bigText'], ['setnpcvoice', 'npcVoice'], ['setnocam', 'noCam']]) $(id).onchange = e => { settings[key] = e.target.checked; saveSettings(); applyAccess(); };
   $('coophost').onclick = () => hostRoom();
   $('coopdiagbtn').onclick = () => diagnose();
   $('coopdiagcopy').onclick = () => { navigator.clipboard?.writeText($('coopdiag').textContent).then(() => banner('📋 Diagnóstico copiado', 1.5)); };
@@ -174,11 +175,13 @@ export function initMenus(actions) {
 export function updateCrystals() { $('talents').textContent = `🌳 Talentos (💎 ${meta.crystals})`; }
 // ---------- telas: história, talentos, placar, fim de partida ----------
 function renderStory(actions) {
-  $('storylist').innerHTML = MISSIONS.map(m => {
+  const ng = meta.story >= 15 ? `<button class="perk mission" id="ngplus"><i>🔁</i><b>Nova Jornada+ ${meta.ng + 1}</b><span>Recomeça a história com inimigos +${50 * (meta.ng + 1)}% de vida e +${25 * (meta.ng + 1)}% de dano, mais elites e prêmios ×${1 + .5 * (meta.ng + 1)}. Talentos, itens e magias continuam seus.</span><small>Você venceu o Titã${meta.ng ? ` na Jornada+ ${meta.ng}` : ''}</small></button>` : '';
+  $('storylist').innerHTML = ng + MISSIONS.map(m => {
     const locked = m.id > meta.story + 1, done = m.id <= meta.story;
     return `<button class="perk mission${locked ? ' locked' : ''}" data-id="${m.id}" ${locked ? 'disabled' : ''}><i>${done ? '✅' : locked ? '🔒' : '▶'}</i><b>${m.icon} ${m.id}. ${m.name}</b><span>${m.desc}</span><small>Prêmio: 💎 ${m.reward}</small></button>`;
   }).join('');
-  [...$('storylist').children].forEach(b => b.onclick = () => { $('storyov').hidden = true; actions.mission(+b.dataset.id); });
+  [...$('storylist').children].forEach(b => { if (b.id !== 'ngplus') b.onclick = () => { $('storyov').hidden = true; actions.mission(+b.dataset.id); }; });
+  const ngb = $('ngplus'); if (ngb) ngb.onclick = () => { startNgPlus(); renderStory(actions); };
 }
 function renderTalents() {
   $('crystals').textContent = `💎 ${meta.crystals} cristais · ganhe jogando (1 a cada 120 pontos) e completando missões`;
@@ -398,7 +401,7 @@ function drawOverlay(dt) {
   const trail = S.stroke;
   if (trail && trail.length > 1) {
     // traço dourado com brilho e uma estrela na ponta do dedo (como uma lâmina de luz sendo desenhada)
-    line(trail, 26, '#f59e0b2a'); line(trail, 10, '#fbbf24aa'); line(trail, 4, '#fde68a'); line(trail, 1.6, '#fff');
+    line(trail, 26, CUTCOL.css[0]); line(trail, 10, CUTCOL.css[1]); line(trail, 4, CUTCOL.css[2]); // cor do corte (Visual do mago) line(trail, 1.6, '#fff');
     g2d.setLineDash([6, 8]); line([trail[0], trail[trail.length - 1]], 1.5, '#fde68a99'); g2d.setLineDash([]);
     const tip = trail[trail.length - 1], s = 16 + Math.sin(performance.now() / 60) * 4;
     g2d.fillStyle = '#fff8e1'; g2d.beginPath();
@@ -494,6 +497,7 @@ function drawOverlay(dt) {
 
 function syncSettings() {
   $('setmusic').value = settings.music; $('setsfx').value = settings.sfx; $('setsens').value = settings.sens; $('setmouse').value = settings.mouseSens; $('vmouse').textContent = settings.mouseSens.toFixed(2) + '×';
+  $('setnocam').checked = !!settings.noCam;
   $('setleft').checked = settings.left; $('setall').checked = !!settings.allSpells; $('setfps').checked = settings.fps; $('setvoice').checked = !!voice.on; $('settouch').checked = !!settings.touch; $('settele').checked = settings.telemetry !== false; $('setcap').checked = !!settings.captions; $('setcalm').checked = !!settings.calm; $('setbig').checked = !!settings.bigText; $('setnpcvoice').checked = settings.npcVoice !== false;
   $('vmusic').textContent = Math.round(settings.music * 100) + '%'; $('vsfx').textContent = Math.round(settings.sfx * 100) + '%'; $('vsens').textContent = settings.sens.toFixed(2) + 'x';
 }

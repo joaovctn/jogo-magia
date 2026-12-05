@@ -2,7 +2,7 @@
 // Rodam no Node puro, sem câmera e sem navegador: node --test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, motionOf, measure, DEFAULT_CALIB } from '../src/magic/classify.js';
+import { classify, motionOf, measure, scores, DEFAULT_CALIB } from '../src/magic/classify.js';
 
 // Monta uma mão em pixels: pulso em (0,0), dedos apontando para cima (y negativo).
 // fingers = [indicador, médio, anelar, mínimo] esticado (true) ou dobrado (false).
@@ -80,3 +80,10 @@ test('sem histórico, indicador a 1,18 vira "apontar" (o erro antigo)', () => as
 test('vindo do punho, indicador a 1,18 continua punho', () => assert.equal(classify(fistWithKnuckle(1.18), false, DEFAULT_CALIB, 'fist'), 'fist'));
 test('vindo do punho, indicador bem esticado (1,26) vira apontar', () => assert.equal(classify(fistWithKnuckle(1.26), false, DEFAULT_CALIB, 'fist'), 'point'));
 test('apontando, uma tremida para 1,12 não derruba o apontar', () => assert.equal(classify(fistWithKnuckle(1.12), false, DEFAULT_CALIB, 'point'), 'point'));
+
+test('certeza dos gestos (treino): mão aberta e punho bem nítidos', () => {
+  const open = scores(hand([true, true, true, true], 'out')).s, fist = scores(hand([false, false, false, false], 'in')).s;
+  assert.ok(open.open > .75, 'aberta: ' + open.open); assert.ok(open.fist < .25);
+  assert.ok(fist.fist > .75, 'punho: ' + fist.fist); assert.ok(fist.open < .25);
+  assert.ok(scores(hand([true, false, false, true], 'in')).s.horns > .75);
+});

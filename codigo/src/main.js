@@ -4,7 +4,7 @@ import { damageEnemy, dropOrb, enemies, killEnemy, makeElite, spawnEnemy } from 
 import { aimPoint } from './aim.js';
 import { castBlink, castClap, castMeteor, castQuake, castRoots, castRune, castTidal, castTornado, castWave, dash, explode, forced, freezeEnemy, roots, rune, slash, strike, styleBreak, updateShards, withKind } from './magic/spells.js';
 import { things } from './world/things.js';
-import { abortMission, mission, onMissionEnd, startMission, updateMission } from './meta/missions.js';
+import { abortMission, mission, onMissionEnd, rushDone, startMission, updateMission } from './meta/missions.js';
 import { applyTalents, earn, meta, storyDone } from './meta/talents.js';
 import { hasCalib } from './magic/calib.js';
 import { startTutorial, updateTutorial } from './ui/tutorial.js';
@@ -30,7 +30,7 @@ import { react, updateElements } from './magic/elements.js';
 import { dungeon, dungeonLight, enterDungeon, leaveDungeon, updateDungeon } from './world/dungeon.js';
 import { clearBuilds, placeBuild, updateBuilds } from './world/towers.js';
 import { ev, startEvent, stopEvent, updateEvents } from './world/events.js';
-import { applyCosmetics } from './meta/cosmetics.js';
+import { applyCosmetics, buyOrWear } from './meta/cosmetics.js';
 import { ar, arAfterLight, toggleAR, updateAR } from './world/ar.js';
 import { updateTouch } from './ui/touch.js';
 import { clip, recordClip, updateClip } from './ui/clip.js';
@@ -57,7 +57,7 @@ import { VERSION } from './config.js';
 import { resetDirector, updateDirector } from './enemies/director.js';
 import { updateObjectives } from './meta/objectives.js';
 import { altCounts, announceAlts, resetAlts, updateAlts } from './magic/alts.js';
-import { bigHit, impact, impactCounts, inkFrame, updateImpact } from './fx/impact.js';
+import { CUTCOL, bigHit, impact, impactCounts, inkFrame, updateImpact } from './fx/impact.js';
 import { sound } from './core/audio.js';
 import { addBox, loadPhysics, physCounts, updatePhysics } from './fx/physics.js';
 import { heightAt } from './world/terrain.js';
@@ -66,6 +66,9 @@ import { timeStop, updateTimeStop } from './magic/timestop.js';
 import { golem, updateGolem } from './magic/golem.js';
 import { ANCIENT, buildAncient, updateAncient } from './world/ancient.js';
 import { pieces } from './fx/destruction.js';
+import { closeTrainer, openTrainer, updateTrainer } from './ui/trainer.js';
+import { ngReward } from './meta/ngplus.js';
+import { blood, updateBloodMoon } from './world/bloodmoon.js';
 // @imports-end
 //
 // Ordem de cada quadro:
@@ -106,14 +109,18 @@ onResize(r => { resizeParticles(r, camera, handCam, handFx); resizeOverlay(); })
 onCarve(() => { updateGrass(true); refreshGrassGPU(); });
 
 // ---------- partidas ----------
-async function ensureCamera() {
-  if (S.landmarker || S.noCamera) return;
+async function ensureCamera(force = false) {
+  if (S.landmarker || (S.noCamera && !force)) return;
+  if (settings.noCam && !force) { S.noCamera = true; return; } // "Jogar sem câmera": nem baixa o rastreador
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = true;
   setProgress(1, 'Abrindo a câmera e carregando a magia...');
   try { await setupTracking(); setProgress(1, ''); }
   catch (err) { S.noCamera = true; setProgress(1, 'Câmera indisponível (' + err.message + '). Use o teclado ou toque nos ícones.'); }
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
 }
+// treino de gestos (ui/trainer.js): abre a câmera se ainda não abriu
+$('rushbtn').onclick = () => { $('menu').hidden = true; playMission(99); };
+for (const id of ['trainbtn', 'trainbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openTrainer(); }; // o treino precisa da câmera mesmo com "sem câmera"
 let startedAt = 0;
 function prepare(mode) {
   loadPhysics(); // baixa o motor de física em segundo plano na primeira partida
@@ -195,8 +202,9 @@ onGameOver(() => {
 });
 onMissionEnd((m, win) => {
   S.playing = false; clearEnemies();
-  if (win) storyDone(m.id);
-  const crystals = earn(S.score, win ? m.reward : 0);
+  if (win && m.id <= 15) storyDone(m.id); // o Desafio dos chefes (id 99) não conta como capítulo
+  if (win && m.id === 99) rushDone();
+  const crystals = earn(S.score, win ? Math.round(m.reward * ngReward()) : 0);
   showEnd({ title: win ? `Missão cumprida! ${m.icon}` : 'Missão falhou', text: `${m.name} · ${S.score} pontos`, score: S.score, wave: 0, mode: 'story', duration: secs(), crystals, canSave: false });
 });
 
@@ -306,7 +314,7 @@ export function stepWorld(dt, real, now) {
     updateMusic(real, !S.playing || S.tutorial ? 0 : battle.boss ? 1 : Math.min(1, n / 3));
   });
   sys('ambiente', () => updateAmbient(dt, now)); sys('física', () => updatePhysics(dt)); sys('destruição', () => updateDestruction(dt)); sys('partículas', () => updateFx(dt));
-  sys('regiões', () => { updateRegions(dt, now); survivalTick(); }); sys('céu', () => { updateDayNight(dt); updateWeather(dt); updateWater(dt); });
+  sys('regiões', () => { updateRegions(dt, now); survivalTick(); }); sys('céu', () => { updateDayNight(dt); updateBloodMoon(dt); updateWeather(dt); updateWater(dt); });
   // estes rodam mesmo com o jogo pausado (o diálogo do Aldric pausa o jogo e precisa continuar escrevendo)
   if (S.playing && !S.paused) sys('elementos', () => updateElements(dt));
   sys('impacto', () => updateImpact(dt, real)); sys('tempo', () => updateTimeStop(real));
@@ -330,6 +338,7 @@ function frame(now) {
   sys('desenho', () => render());
   sys('foto', () => { if (photo.want) takePhotoNow(renderer.domElement); if (clip.want) { clip.want = false; recordClip(renderer.domElement); } });
   sys('interface', () => updateHud(real, now));
+  sys('treino', () => updateTrainer(real));
   adapt();
   sys('memória', () => watchMemory(now));
 }
@@ -380,7 +389,7 @@ async function boot() {
   setProgress(1, ''); $('loading').classList.add('done');
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 boot().catch(err => showError('inicialização', err));

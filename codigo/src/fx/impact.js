@@ -39,7 +39,9 @@ const plane = new THREE.PlaneGeometry(1, 1);
 const bursts = [];
 const ease = t => 1 - Math.pow(1 - Math.min(1, t), 3);
 // pos: centro; size: diâmetro final (m); ground: deitado no chão; color: cor HDR (acima de 1 o bloom faz brilhar)
-export function runeBurst(pos, { size = 14, color = [1.5, 1.05, .4], ground = false, life = 1.1, rings = 3 } = {}) {
+// cor do corte escolhida no Visual do mago (meta/cosmetics.js preenche); o resto do jogo lê daqui
+export const CUTCOL = { rgb: [2.2, 1.5, .5], rune: [1.5, 1.05, .4], css: ['#f59e0b2a', '#fbbf24aa', '#fde68a'] };
+export function runeBurst(pos, { size = 14, color = CUTCOL.rune, ground = false, life = 1.1, rings = 3 } = {}) {
   const g = new THREE.Group(); g.position.copy(pos);
   if (ground) g.rotation.x = -Math.PI / 2; else g.quaternion.copy(camera.quaternion);
   const mats = [];

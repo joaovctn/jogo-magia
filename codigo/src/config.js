@@ -29,4 +29,4 @@ export const DIFFS = [
 export const diff = { i: (() => { try { const v = +localStorage.getItem('reino-dif'); return v >= 0 && v <= 2 && localStorage.getItem('reino-dif') !== null ? v : 1; } catch { return 1; } })() };
 export const D = () => DIFFS[diff.i];
 export function cycleDifficulty() { diff.i = (diff.i + 1) % 3; try { localStorage.setItem('reino-dif', diff.i); } catch { /* ignora */ } return D(); }
-export const VERSION = 'v18.2'; // aparece no menu e no diagnóstico (ajuda a saber qual versão a pessoa tem)
+export const VERSION = 'v19'; // aparece no menu e no diagnóstico (ajuda a saber qual versão a pessoa tem)

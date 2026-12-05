@@ -48,3 +48,19 @@ export function explain(p, C = DEFAULT_CALIB) {
   const ext = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([a, b]) => d2(p[a], w) / (d2(p[b], w) || 1));
   return { size, gap, ext, extLimit: C.ext, thumbFar: d2(p[4], p[9]) / size, thumbLift: (p[5].y - p[4].y) / size, shaka: d2(p[4], p[17]) / size };
 }
+
+// ===== certeza de cada gesto (0 a 1), para o Treino de gestos (ui/trainer.js) =====
+// Nota de cada dedo: 50% no limite, 100% bem longe dele (para cima = esticado, para baixo = dobrado).
+// A nota do gesto é a do PIOR dedo: basta um dedo em dúvida para o gesto falhar.
+const UPS = { point: [1, 0, 0, 0], open: [1, 1, 1, 1], bolt: [1, 1, 0, 0], three: [1, 1, 1, 0], horns: [1, 0, 0, 1], shaka: [0, 0, 0, 1], fist: [0, 0, 0, 0], thumb: [0, 0, 0, 0] };
+const cl = v => Math.max(0, Math.min(1, v));
+export function scores(raw, C = DEFAULT_CALIB) {
+  const e = explain(raw, C), up = e.ext.map(x => cl(.5 + (x - C.ext) / .3));
+  const pat = g => Math.min(...UPS[g].map((u, f) => u ? up[f] : 1 - up[f]));
+  const lift = cl(.5 + (e.thumbLift - C.thumb) / .3), far = cl(.5 + (e.shaka - .95) / .3);
+  const s = {};
+  for (const g of Object.keys(UPS)) s[g] = pat(g);
+  s.thumb = Math.min(s.thumb, lift); s.fist = Math.min(s.fist, 1 - lift * .8); s.shaka = Math.min(s.shaka, far);
+  s.pinch = cl(1 - (e.gap - C.pinchIn * .5) / (C.pinchOut - C.pinchIn * .5));
+  return { s, ext: e.ext };
+}

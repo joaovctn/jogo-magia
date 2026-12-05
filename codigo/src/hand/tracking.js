@@ -66,6 +66,11 @@ export function readLandmarks(now) {
 // enquanto você está no menu, baixa o modelo da mão e a biblioteca em segundo plano.
 // O service worker guarda tudo; quando você toca em Jogar, a câmera abre bem mais rápido.
 export function prefetchTracking() {
-  if (navigator.connection?.saveData || window.__fakeLandmarks) return;
+  if (navigator.connection?.saveData || window.__fakeLandmarks || settings.noCam) return;
+  // sem nenhuma câmera no aparelho: não adianta baixar ~10 MB de modelo (quem joga com mouse começa mais rápido)
+  if (navigator.mediaDevices?.enumerateDevices) { navigator.mediaDevices.enumerateDevices().then(d => { if (d.some(x => x.kind === 'videoinput')) doPrefetch(); }).catch(doPrefetch); return; }
+  doPrefetch();
+}
+function doPrefetch() {
   setTimeout(() => { fetch(MODEL, { priority: 'low' }).catch(() => {}); fetch(`${BASE}/vision_bundle.mjs`, { priority: 'low' }).catch(() => {}); fetch(`${BASE}/wasm/vision_wasm_internal.wasm`, { priority: 'low' }).catch(() => {}); }, 2500);
 }

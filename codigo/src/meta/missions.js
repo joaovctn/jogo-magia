@@ -4,6 +4,8 @@ import { LAKE } from '../world/mapdata.js';
 import { killEnemy, makeElite } from '../enemies/enemies.js';
 import { spawnLoneArm, spawnTitan } from '../enemies/titan.js';
 import { timeStop } from '../magic/timestop.js';
+import { meta, saveMeta } from './talents.js';
+import { BOSS_NAMES } from '../enemies/bosses.js';
 // @imports-end
 // (inimigos, ondas, alvos). Cada missão é um pequeno "roteiro" com início, atualização e fim.
 import * as THREE from 'three';
@@ -76,10 +78,13 @@ function guardTarget(g, x, z, hp, radius) {
     hit(d) { this.hp -= d; dust(V(this.x, this.y + 1, this.z), 2, 1, 1.5); if (this.hp <= 0) { this.alive = false; fire(V(this.x, this.y + 1, this.z), 30, 1, 5, 3); } } };
 }
 const rv = k => (Math.random() - .5) * 2 * k;
+// fim do Desafio dos chefes: guarda o recorde de tempo
+export function rushDone() { const t = meta.rushLast; if (t && (!meta.rushBest || t < meta.rushBest)) { meta.rushBest = t; banner(`🏆 Novo recorde: ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}!`, 4); } saveMeta(); }
 const lockRegion = id => { for (const a of region.altars) if (a.R.id === id) a.spawned = true; }; // o guardião não aparece no meio da missão
 const ring = (c, r, n, i) => ({ x: c.x + Math.cos(i / n * Math.PI * 2) * r, z: c.z + Math.sin(i / n * Math.PI * 2) * r });
+export const RUSH = { id: 99, icon: '👑', name: 'Desafio dos chefes', desc: 'Colosso, Dragão, Lich e o Titã, um atrás do outro, contra o relógio.', reward: 120 };
 export function startMission(id) {
-  const m = MISSIONS.find(x => x.id === id); mission.cur = m; st = { t: 0, spawnT: 3 };
+  const m = MISSIONS.find(x => x.id === id) || (id === 99 ? RUSH : null); mission.cur = m; st = { t: 0, spawnT: 3 };
   banner(`${m.icon} ${m.name}`, 3.5);
   if (id === 1) { Object.assign(player, { x: 0, z: 30, yaw: 0 }); startBattle(3, () => end(true)); }
   if (id === 2) {
@@ -167,6 +172,7 @@ export function startMission(id) {
     st.arms = [[-24, -75], [24, -75]].map(([x, z]) => spawnLoneArm({ x, z })).filter(Boolean);
     Object.assign(player, { x: 0, z: -20, yaw: 0 });
   }
+  if (id === 99) { st.order = ['boss', 'dragon', 'lich', 'titan']; st.k = 0; st.cur = null; st.gap = 2; Object.assign(player, { x: 0, z: -60, yaw: 0 }); }
   if (id === 15) { Object.assign(player, { x: 0, z: -60, yaw: 0 }); battle.boss = spawnTitan({ x: 0, z: -175 }); }
   if (id === 11) { st.stage = 0; st.next = 4; Object.assign(player, { x: 0, z: 40, yaw: 0 }); }
   if (id === 6) { Object.assign(player, { x: LAKE.x + LAKE.r * 1.12, z: LAKE.z, yaw: Math.PI / 2 }); battle.boss = spawnEnemy('kraken', { x: LAKE.x, z: LAKE.z }); }
@@ -302,6 +308,20 @@ export function updateMission(dt) {
     mission.text = `Corte os braços do Titã · faltam ${alive.length} de 2`; mission.marker = { x: alive[0].pos.x, z: alive[0].pos.z };
     mission.bar = { label: 'Braço', frac: alive[0].hp / alive[0].maxHp };
     if ((st.spawnT -= dt) <= 0 && enemies.filter(e => e.alive).length < 8) { st.spawnT = 12; for (let i = 0; i < 2; i++) { const s = spawnEnemy('skeleton', { x: player.x + rv(16), z: player.z + rv(16) }); if (s) { s.rise = 1; s.pos.y -= s.height; } } }
+    return;
+  }
+  if (m.id === 99) {
+    if (!st.cur || !st.cur.alive) {
+      if (st.cur) { st.cur = null; st.gap = 3; if (st.k >= st.order.length) { meta.rushLast = Math.round(st.t); return end(true); } banner(`✅ Chefe derrotado! Próximo em 3 s (${st.k} de ${st.order.length})`, 2.5); }
+      if ((st.gap -= dt) <= 0) {
+        const type = st.order[st.k++], at = { x: player.x, z: player.z - 70 };
+        st.cur = type === 'titan' ? spawnTitan({ x: 0, z: player.z - 120 }) : spawnEnemy(type, at);
+        if (st.cur) { battle.boss = st.cur; banner(`👑 ${st.k} de ${st.order.length}: ${BOSS_NAMES[type] || ({ boss: 'O Colosso', dragon: 'O Dragão' })[type] || type}`, 2.5); }
+      }
+    }
+    const s = Math.floor(st.t);
+    mission.text = `👑 Chefe ${Math.max(1, st.k)} de ${st.order.length} · ⏱️ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${meta.rushBest ? ` · recorde ${Math.floor(meta.rushBest / 60)}:${String(meta.rushBest % 60).padStart(2, '0')}` : ''}`;
+    mission.bar = st.cur?.alive ? { label: 'Chefe', frac: st.cur.hp / st.cur.maxHp } : null;
     return;
   }
   if (m.id === 15) {

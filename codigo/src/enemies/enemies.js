@@ -25,6 +25,9 @@ import { earn, meta, saveMeta } from '../meta/talents.js';
 import { decoy } from '../magic/alts.js';
 import { storeHit, timeStop } from '../magic/timestop.js';
 import { titanDeath } from './titan.js';
+import { VARIETY_TYPES, varietyDeath, varietyGuard, varietyModel } from './variety.js';
+import { ngDmg, ngElite, ngHp } from '../meta/ngplus.js';
+import { blood, bloodDmg, bloodHp } from '../world/bloodmoon.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -147,9 +150,11 @@ const TYPES = {
   portal: { hp: 14, speed: 0, dmg: 0, reach: 0, cd: 99, points: 30, role: 'portal', dodge: 0, height: 3.6, radius: 1.6 },
   boss: { hp: 140, speed: 2.4, dmg: 30, reach: 5.5, cd: 2.4, points: 500, role: 'boss', dodge: 0, height: 11, radius: 3.4, huge: true },
   dragon: { hp: 320, speed: 16, dmg: 20, reach: 7, cd: 3, points: 1000, role: 'dragon', dodge: 0, height: 5, radius: 5, huge: true }
-};
+};Object.assign(TYPES, VARIETY_TYPES);
+
 
 export function model(type) {
+  if (VARIETY_TYPES[type]) return varietyModel(type, model); // espelho, harpia, escavador (enemies/variety.js)
   const g = new THREE.Group(), mats = [];
   const own = m => { const c = m.clone(); if (c.isMeshStandardMaterial) addRim(c); mats.push(c); return c; };
   const part = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !!Q.shadow; parent.add(m); return m; };
@@ -319,8 +324,8 @@ export function spawnEnemy(type, at) {
     if (type === 'boss') e.hp = e.maxHp = 140 + battle.wave * 12;
     if (type === 'dragon') { e.hp = e.maxHp = 320 + battle.wave * 10; e.state = 'circle'; e.ang = rand(0, 7); e.next = 6; }
     const nightK = S.survival ? 1 + day.night * .6 : 1; // sobrevivência: a noite fortalece
-    if (battle.on && battle.wave >= 4 && !e.huge && !BOSS_TYPES[type] && !['bat', 'slimelet', 'tentacle', 'boss', 'dragon'].includes(type) && Math.random() < .07) makeElite(e);
-    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * nightK * ddaHp() * (e.hpMul || 1) * 10) / 10; e.speed *= dailyFx.speed; e.dmg *= nightK * ddaDmg(); // ddaHp/ddaDmg: dificuldade adaptativa (director.js)
+    if (battle.on && battle.wave >= 4 && !e.huge && !BOSS_TYPES[type] && !['bat', 'slimelet', 'tentacle', 'boss', 'dragon'].includes(type) && Math.random() < .07 + ngElite()) makeElite(e);
+    e.hp = e.maxHp = Math.round(e.maxHp * D().hp * dailyFx.hp * nightK * ddaHp() * (e.hpMul || 1) * ngHp() * bloodHp() * 10) / 10; e.speed *= dailyFx.speed; e.dmg *= nightK * ddaDmg() * ngDmg() * bloodDmg(); // ngHp/ngDmg: Nova Jornada+ (meta/ngplus.js) // ddaHp/ddaDmg: dificuldade adaptativa (director.js)
     e.pos = e.g.position; e.pos.set(x, groundY(x, z) + (type === 'dragon' ? 45 : 0), z);
     scene.add(e.g); trackGeometries(e.g); enemies.push(e); if (e.role === "portal") e.home = e.pos.clone();
     dust(e.pos, type === 'boss' ? 30 : 6, type === 'boss' ? 6 : 2, type === 'boss' ? 6 : 2);
@@ -330,6 +335,7 @@ export function spawnEnemy(type, at) {
 
 export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   if (!e.alive) return;
+  if (varietyGuard(e)) return; // harpia (só raio), escavador enterrado (só terremoto)
   if (timeStop.t > 0 && !e.puppet) { storeHit(e, dmg, from, knock, area); return; } // aplicado quando o tempo voltar
   if (e.puppet) { puppetHit(e, dmg, knock); if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, '#ffd36b'); return; } // dano vai para o servidor
   if (bossImmune(e)) { if (Math.random() < .25) popNumber(e.pos.clone().add(V(0, e.height + .5, 0)), 'IMUNE', '#c4b5fd'); sparks(from?.clone?.() || e.pos.clone(), 6, [2, 1, 4], 4); return; }
@@ -365,7 +371,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (!e.alive) return;
   e.alive = false; e.held = false;
   const combo = S.comboT > 0 ? S.combo + 1 : 1; S.combo = combo; S.comboT = 3; match.kills++; match.maxCombo = Math.max(match.maxCombo, combo);
-  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * style.mult * (S.eventScore || 1)); recKill(e.type, combo, style.mult); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); addXp(XP.kill(e));
+  S.score += Math.round(e.points * (1 + (combo - 1) * .25) * style.mult * (S.eventScore || 1) * (blood.on ? 2 : 1)); recKill(e.type, combo, style.mult); S.kills++; battle.kills++; stat('kills', 1); if (e.huge && e.type !== 'tentacle') stat('bosses', 1); if (e.type === 'dragon') stat('dragons', 1); addXp(XP.kill(e));
   if (mods.shatter && e.frozen > 0) { hurtArea(e.pos, 6, 5 * mods.dmg, 12); for (let i = 0; i < 30; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(12), rand(2, 9), rv(12), .8, .4, .1, [3, 5, 7], [.8, 1.4, 2], 1, .3, 12); } // evolução: estilhaços statMax('combo', combo);
   if (mods.vamp) stats.hp = Math.min(stats.maxHp, stats.hp + mods.vamp);
   tokens.delete(e);
@@ -383,6 +389,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   for (const o of enemies) if (o.alive && distXZ(o.pos, e.pos) < 15) o.fear += .25;
   if (e.shell) { e.g.remove(e.shell); e.shell = null; for (let i = 0; i < 20; i++) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, rv(6), rand(2, 8), rv(6), rand(.5, 1), .5, .1, [1.5, 3, 4], [.4, .8, 1], 1, .5, 10); }
   if (silentBody) { e.gone = true; return; }
+  varietyDeath(e);
   if (e.type === 'titan') { for (const p of [...(e.armsE || []), ...(e.platesE || [])]) if (p.alive) killEnemy(p, e.pos, 0); titanDeath(e); e.gone = true; return; } // desmorona (enemies/titan.js)
   if (e.type === 'tentacle' || e.type === 'kraken') { // afunda no lago, espirrando água
     for (let i = 0; i < 30; i++) glow.add(e.pos.x + rv(3), WATER + .3, e.pos.z + rv(3), rv(4), rand(4, 10), rv(4), 1, .7, .2, [1.8, 2, 2.2], [.6, .7, .8], .8, .3, 12);
@@ -750,7 +757,7 @@ function bossSlam(e) {
 }
 export function clearEnemies() {
   rockRain.length = 0; waveRing.visible = false; slamRing.visible = false;
-  for (const e of enemies) { scene.remove(e.g); disposeEnemy(e); }
+  for (const e of enemies) { scene.remove(e.g); varietyDeath(e); disposeEnemy(e); }
   for (const c of corpses) if (!c.e.gone) { scene.remove(c.e.g); disposeEnemy(c.e); } corpses.length = 0;
   for (const s of shots) scene.remove(s.mesh);
   enemies.length = shots.length = 0; tokens.clear(); slamRing.visible = false; clearBossFx();

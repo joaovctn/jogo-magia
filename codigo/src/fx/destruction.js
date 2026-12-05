@@ -11,6 +11,7 @@ import { sound } from '../core/audio.js';
 import { S } from '../state.js';
 import { heightAt } from '../world/terrain.js';
 import { addBox, removeBody } from './physics.js';
+import { CUTCOL } from './impact.js';
 // @imports-end
 // @exported
 export const pieces = [], debris = [], fallers = [], meteors = [], waves = [], bolts = [], crescents = [], emitters = [], corpses = [];
@@ -61,7 +62,7 @@ export function hitThings(p, radius, dmg, how) {
 // Antes era ciano esfriando para quase preto; no vídeo de referência o corte é dourado e o morro mostra terra.
 export const capHot = new THREE.Color(2.4, 1.55, .45), capCool = new THREE.Color('#2a2420');
 const CAP_COOL = { hill: new THREE.Color('#5b3b22'), tree: new THREE.Color('#8a6a3c'), building: new THREE.Color('#6e655b'), wall: new THREE.Color('#7a7268') };
-const GOLD = [2.2, 1.5, .5];
+const GOLD = CUTCOL.rgb; // mesma lista: muda junto com a cor do corte escolhida
 // Personagem com ossos (SkinnedMesh): a cópia de uma malha com ossos continua presa aos ossos do
 // ORIGINAL, então as metades não acompanhariam o voo. Antes de cortar, "congelo" a pose atual:
 // calculo onde cada vértice está agora (applyBoneTransform) e troco por uma malha comum, sem ossos.

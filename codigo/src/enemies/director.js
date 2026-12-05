@@ -17,6 +17,9 @@ export const THEMES = {
   mortos: { name: '💀 Noite dos mortos', types: ['skeleton', 'skeleton', 'necro'], count: 1.2, min: 4 },
   muralha: { name: '🛡️ Muralha! Raio quebra bolhas, gelo segura gigantes', types: ['golem', 'warden', 'knight'], count: .7, min: 5 },
   sombras: { name: '👻 Sombras! Ataque logo depois do golpe delas', types: ['assassin', 'specter'], count: .9, min: 6 },
+  espelhos: { name: '🪞 Espelhos! O corte reflete — use outras magias', types: ['mirror', 'mirror', 'knight'], count: .8, min: 4 },
+  harpias: { name: '🦅 Harpias! Só o RAIO as derruba (✌️ Tempestade)', types: ['harpy', 'harpy', 'harpy', 'archer'], count: 1.3, min: 5 },
+  escavadores: { name: '⛏️ Escavadores! Use o TERREMOTO para arrancá-los', types: ['digger', 'digger', 'skeleton'], count: .8, min: 6 },
   elementos: { name: '🔥❄️⚡ Fúria elemental! Use o elemento oposto', types: ['efire', 'eice', 'estorm'], count: .9, min: 6 }
 };
 export const director = { dda: 1, t: 0, hurt0: 0, kills0: 0, theme: null };

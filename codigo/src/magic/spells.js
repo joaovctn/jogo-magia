@@ -39,6 +39,7 @@ import { updateHorizon } from './horizon.js';
 import { settings } from '../core/settings.js';
 import { summonGolem } from './golem.js';
 import { lockedMsg } from '../world/ancient.js';
+import { slashGuard } from '../enemies/variety.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -166,6 +167,7 @@ export function slash(a, b, max = 0) { // max: limite de objetos cortados (o Cor
   }
   for (const e of enemies) if (e.alive && e.pos.distanceTo(camera.position) < 170 && hits(e.pos, e.radius, e.height, [V()])) {
     if (e.huge) { damageEnemy(e, 25 * mods.dmg, camera.position, 0); continue; } // chefões não partem ao meio
+    if (slashGuard(e)) continue; // espelho reflete; harpia desvia; escavador enterrado (enemies/variety.js)
     if (timeStop.t > 0) { storeCut(e, plane); cuts++; continue; } // tempo parado: o corte fica guardado (magic/timestop.js)
     killEnemy(e, camera.position, 0, true); cuts++;
     cutGroup(e.g, e.pos.clone().setY(e.pos.y + e.height / 2), e.pos.y, plane, e.radius, e.height);
@@ -914,15 +916,15 @@ export function updateShards(dt) {
 // O anel é desenhado com um degradê calculado por pixel: borda de fora branca e fina (o "fio"),
 // rastro azul que some para dentro, e as pontas afinando. Tudo a partir da posição do pixel no anel.
 export const crescentMat = new THREE.ShaderMaterial({
-  uniforms: { opacity: { value: 1 } },
+  uniforms: { opacity: { value: 1 }, tint: { value: new THREE.Color(3.2, 1.7, .35) } }, // tint: cor do corte (Visual do mago)
   vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform float opacity; varying vec2 vP;
+  fragmentShader: `uniform float opacity; uniform vec3 tint; varying vec2 vP;
     void main(){
       float r = length(vP), t = clamp((r - .62) / .38, 0.0, 1.0);    // 0 = dentro, 1 = fio
       float a = abs(atan(vP.y, vP.x)) / 1.15;                          // 0 = meio, 1 = ponta
       float ends = 1.0 - pow(clamp(a, 0.0, 1.0), 3.0);
       float edge = pow(t, 14.0) * 3.0, trail = pow(t, 2.2) * .9;
-      vec3 c = vec3(10.0, 8.5, 5.0) * edge + vec3(3.2, 1.7, .35) * trail; // fio branco-dourado, rastro âmbar
+      vec3 c = (vec3(6.0) + tint * 1.2) * edge + tint * trail; // fio quase branco, rastro na cor do corte (dourado = padrão)
       gl_FragColor = vec4(c * ends * opacity, 1.0);
     }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
