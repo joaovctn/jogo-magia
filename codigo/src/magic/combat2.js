@@ -64,7 +64,7 @@ const weakMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.3, .12
 function placeWeak(e) {
   const w = e.weak, s = SPOTS[w.spot = (w.spot + 1 + Math.floor(Math.random() * 3)) % SPOTS.length];
   // o grupo do inimigo pode estar escalado; dividimos para o ponto ficar no tamanho certo
-  const sc = e.g.scale.x || 1;
+  const sc = e.baseScale || e.g.scale.x || 1;
   w.m.position.set(s[0] * e.radius / sc, s[1] * e.height / sc, s[2] * e.radius / sc);
   w.hits = 0; w.moveT = 9;
 }
@@ -77,6 +77,7 @@ function addWeak(e) {
 export function updateWeakPoints(dt, now) {
   if (counter.t > 0) counter.t -= dt;
   for (const e of enemies) {
+    if (e.alive) squash(e, dt);
     if (!e.alive || !WEAK_TYPES.has(e.type) || e.puppet) continue;
     if (!e.weak) { addWeak(e); if (!meta.seenWeak) { meta.seenWeak = true; banner('🎯 Ponto fraco! Mire na esfera dourada: dano dobrado', 3.5); learn('weakpoint'); } }
     const w = e.weak; w.moveT -= dt; if (w.moveT <= 0) placeWeak(e);
@@ -113,6 +114,24 @@ export function combatMul(e) {
     }
   }
   return k;
+}
+
+// ---------- 4) sensação de acerto (v25) ----------
+// Pequenos exageros que o cérebro lê como "bati com força": o inimigo amassa e volta (squash),
+// o jogo congela por uma fração de segundo nos golpes fortes (hit stop) e a câmera dá um tranco.
+// Nada disso muda o dano; é só a leitura do impacto.
+export function hitFeel(e, dmg) {
+  e.pulse = Math.min(1, (e.pulse || 0) + .55 + Math.min(.45, dmg * .06));
+  const special = performance.now() < counter.until || (e.weak && e.weak.flash > .9);
+  if (dmg >= 5 || special) { S.hitStop = Math.max(S.hitStop || 0, special ? .07 : e.huge ? .03 : .045); punch(.0025, special ? .28 : .14); }
+}
+function squash(e, dt) {
+  if (!e.pulse) return;
+  e.baseScale ??= e.g.scale.x;
+  e.pulse = Math.max(0, e.pulse - dt * 6);
+  const p = Math.sin(e.pulse * Math.PI) * .14 * (e.huge ? .35 : 1), b = e.baseScale;
+  e.g.scale.set(b * (1 + p), b * (1 - p * .9), b * (1 + p));
+  if (e.pulse === 0) e.g.scale.setScalar(b);
 }
 
 // ---------- 3) corrente arcana ----------

@@ -17,6 +17,7 @@ import { toggleBigMap } from './ui/bigmap.js';
 import { closeTrainer } from './ui/trainer.js';
 import { perfectDodge } from './magic/combat2.js';
 import { openPotions, speedBuff } from './world/village2.js';
+import { togglePet } from './meta/pet.js';
 // @imports-end
 import { S, player, stats, mods } from './state.js';
 import { $, clamp, rv } from './core/util.js';
@@ -56,6 +57,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyK') toggleWolf(); // lobo espectral
   if (e.code === 'KeyM') toggleBigMap(); // mapa grande
   if (e.code === 'KeyP') openPotions(); // poções (world/village2.js)
+  if (e.code === 'KeyL') togglePet(); // Faísca, o pet (meta/pet.js)
   if (e.code === 'KeyZ') castForged(0); if (e.code === 'KeyH') castForged(1); if (e.code === 'KeyJ') castForged(2); // magias da Forja
   if (e.code === 'KeyC') castRune('circle'); if (e.code === 'KeyV') castRune('triangle'); if (e.code === 'KeyB') castRune('zigzag'); if (e.code === 'KeyN') castRune('square'); if (e.code === 'KeyG') castRune('golem');
   if (e.code === 'KeyQ') { const y = player.yaw, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); dash(-Math.sin(y) * f + Math.cos(y) * s, -Math.cos(y) * f - Math.sin(y) * s); }

@@ -45,6 +45,7 @@ import { iceAt } from '../fx/icefloor.js';
 import { awaken, countCast, cutScar, elementHand, masteryCd, masteryCost, perfectCut } from './power.js';
 import { learn } from '../meta/book.js';
 import { lastSlash, noteElement } from './combat2.js';
+import { areaHit } from '../world/dungeon2.js';
 // @imports-end
 // @exported
 export const meteorGeo = new THREE.DodecahedronGeometry(1, 1);
@@ -585,6 +586,7 @@ export function updateSpells(dt, now) {
       spike(p.x + rv(2.5), p.z + rv(2.5), rand(.9, 1.7)); if (Math.random() < .6) spike(p.x + rv(3), p.z + rv(3), rand(.5, 1));
       for (let i = 0; i < 5; i++) glow.add(p.x + rv(1.5), p.y + .3, p.z + rv(1.5), rv(2), rand(5, 12), rv(2), rand(.6, 1.2), .45, .1, [5, 1.5, .3], [1, .2, 0], 1, .3, 10);
       dust(p, 3, 2, 3);
+      if (Math.random() < .3) areaHit(p, 5, 'earth'); // pilar de terra da masmorra (world/dungeon2.js)
       for (const e of enemies) if (e.alive && !e.held && !e.flying && !q.hit.has(e) && distXZ(e.pos, p) < 5 + e.radius) {
         q.hit.add(e); damageEnemy(e, 5 * mods.dmg, p, 0, true);
         if (e.alive && !e.huge) { e.air = true; e.vel.set(rv(3), e.type === 'golem' ? 7 : 12, rv(3)); }

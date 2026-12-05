@@ -66,6 +66,7 @@ function end(win, reward = 0) {
 }
 export function stopEvent() { if (ev.cur) end(false); }
 export function updateEvents(dt) {
+  if (S.firstRun) return; // primeira aventura: mundo calmo
   const free = S.playing && S.mode === 'free' && !mission.cur && !S.dungeon && !S.tutorial;
   if (!free) { if (ev.cur) end(false); return; }
   if (!ev.cur) { if ((ev.next -= dt) <= 0) { const ids = Object.keys(EVENTS); start(ids[Math.floor(Math.random() * ids.length)]); }; return; }

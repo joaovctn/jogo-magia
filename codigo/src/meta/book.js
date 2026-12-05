@@ -63,6 +63,12 @@ export const BOOK = [
     text: 'Ervas brilhantes nascem pelo mapa: 🌺 vermelha, 💠 azul e 🍃 verde. Passe por cima para coletar. 3 iguais viram uma poção (até 5 de cada): ❤️ vida (+50), 💧 mana (+60) e 💨 velocidade (+60% por 15 s). Abra com o botão 🧪 no topo, a tecla P ou a voz "poção".' }),
   T({ id: 'requests', ch: 'O mundo', icon: '🪧', title: 'Pedidos dos aldeões', open: true,
     text: 'Todo dia, 2 moradores da vila pedem ajuda. No modo Livre eles andam pela vila com um "!" amarelo em cima da cabeça (aparece também no mapa). Chegue perto para ouvir o pedido. Quando terminar, o "!" vira "?" dourado: volte nele para receber 12 cristais. Os mesmos pedidos ficam no Mural de missões.' }),
+  T({ id: 'pet', ch: 'O mundo', icon: '🦊', title: 'Faísca, a raposinha', open: true,
+    text: 'A Faísca segue você e busca sozinha as ervas e os orbes que estão longe. Cada coisa que ela traz dá experiência: nos níveis 5, 15, 35 e 70 ela busca mais longe e mais rápido, e do nível 3 em diante solta faíscas nos inimigos perto. Liga e desliga no botão 🦊, na tecla L ou pela voz "raposa".' }),
+  T({ id: 'dungeon2', ch: 'O mundo', icon: '🕳️', title: 'Segredos da masmorra', open: true,
+    text: 'Placas no chão brilham em vermelho antes de soltar espinhos: espere o ritmo e passe. A sala do tesouro tem 3 pilares de runa: acerte o 🔥 com o Meteoro, o ⚡ com a Tempestade e o 🪨 com o Terremoto para abrir um baú com cristais e ervas. Vencendo o chefe aparece um baú dourado com cristais e um item.' }),
+  T({ id: 'weathervis', ch: 'O mundo', icon: '🌧️', title: 'O clima no mundo', open: true,
+    text: 'Na chuva o chão das estradas forma poças com respingos, que secam devagar depois. No vento forte e na tempestade, folhas voam. Na neve, os telhados ficam brancos junto com o chão.' }),
   T({ id: 'wizardhouse', ch: 'O mundo', icon: '🏠', title: 'Casa do Mago', open: true,
     text: 'Uma torre roxa perto do Mestre Aldric (🏠 no mapa). Os 5 pedestais na frente acendem quando você derrota cada chefe: Colosso, Dragão, Lich, Kraken e Titã. Chegue na porta, no modo Livre, para ver seus troféus e os números da sua jornada.' }),
   T({ id: 'awaken', ch: 'Poderes', icon: '🌟', title: 'Despertar Arcano', when: () => awaken.meter >= 100,
@@ -143,7 +149,7 @@ const textOf = e => tr(e.spell ? SPELL[e.spell]?.how : e.rune ? RUNES[e.rune]?.h
 export function updateBook(dt) {
   if ((B.t -= dt) > 0) return; B.t = .5;
   for (const e of BOOK) if (!have(e.id)) { if (e.open) { meta.book.push(e.id); continue; } if (S.playing && e.when?.()) learn(e.id); } // "open" entram em silêncio
-  if (!B.showing && B.queue.length && S.playing) showCard(B.queue.shift());
+  if (!B.showing && B.queue.length && S.playing && !S.firstRun) showCard(B.queue.shift()); // na primeira aventura, os cartões esperam (não cobrem as instruções)
 }
 let card = null;
 function showCard(id) {

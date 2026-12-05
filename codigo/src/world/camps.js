@@ -47,6 +47,7 @@ export function buildCamps() {
 const isFree = () => S.playing && S.mode === 'free' && !mission.cur && !S.dungeon && !S.tutorial;
 function paint(c) { const won = meta.camps[c.id]; c.flag.material.color.set(won ? '#2563eb' : '#b91c1c'); c.flag.material.emissive.setRGB(won ? 0 : .15, 0, won ? .2 : 0); c.chest.visible = !won; }
 export function updateCamps(dt, now) {
+  if (S.firstRun) return; // primeira aventura: mundo calmo
   for (const c of CAMPS) {
     if (!c.flag) continue;
     c.flag.rotation.y = Math.sin(now / 700 + c.a) * .25;

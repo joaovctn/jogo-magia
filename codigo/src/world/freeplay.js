@@ -38,6 +38,7 @@ function newContract() {
 // fila de nascimentos: um por quadro (usada pelos bandos e pelos acampamentos)
 export const spawnQueue = [];
 export function updateFreeplay(dt) {
+  if (S.firstRun) return; // primeira aventura: mundo calmo
   if (!active()) { F.cur = null; spawnQueue.length = 0; clearPack(); return; } // fora do Livre, nada pendente nasce
   if (spawnQueue.length) spawnQueue.shift()();
   if (!F.cur) newContract();

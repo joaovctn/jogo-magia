@@ -120,7 +120,7 @@ export function castTempest() {
   live.clouds.push({ life: 12, zap: .5 }); sound.thunder?.(V(player.x, 0, player.z));
 }
 // raio pequeno de A até B (reaproveita o visual do raio em cadeia)
-function zap(from, to) { sound.zap(to);
+export function zap(from, to) { sound.zap(to);
   const geo = tube(zigzag(from, to, 8, 1.2), .1), m = new THREE.Mesh(geo, boltMat); scene.add(m); bolts.push({ mesh: m, life: .14 });
   sparks(to, 8, [2.5, 2.5, 7], 5);
 }

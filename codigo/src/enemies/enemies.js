@@ -35,7 +35,8 @@ import { bossIntro, killCam } from '../fx/cinema.js';
 import { addFury, awaken } from '../magic/power.js';
 import { nemesisKilled } from '../meta/nemesis.js';
 import { chDmg, chHp } from '../meta/chapterdiff.js';
-import { combatMul, noteElement } from '../magic/combat2.js';
+import { combatMul, hitFeel, noteElement } from '../magic/combat2.js';
+import { areaHit } from '../world/dungeon2.js';
 // @imports-end
 //
 // Como a IA pensa:
@@ -374,7 +375,7 @@ export function damageEnemy(e, dmg, from, knock = 0, area = false) {
   }
   if (e.frozen > 0) dmg *= 2; // congelado quebra fácil
   if (e.exposed > 0) dmg *= 2; // chefe com núcleo exposto
-  e.hp -= dmg; e.flash = 1; e.hitT = Math.min(.35, .15 + dmg * .05); // cambaleia (rig.js) match.dmg += Math.min(dmg, Math.max(0, e.hp + dmg));
+  e.hp -= dmg; e.flash = 1; hitFeel(e, dmg); e.hitT = Math.min(.35, .15 + dmg * .05); // cambaleia (rig.js) match.dmg += Math.min(dmg, Math.max(0, e.hp + dmg));
   if (dmg >= .5) popNumber(e.pos.clone().add(V(0, e.height + .3, 0)), Math.round(dmg * 10) / 10, e.frozen > 0 ? '#9be7ff' : '#ffd36b');
   const dir = V(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
   e.knock.addScaledVector(dir, knock / (e.type === 'golem' ? 3 : e.type === 'boss' ? 10 : 1));
@@ -415,6 +416,7 @@ export function killEnemy(e, from, force, silentBody = false) {
   if (e.fly) glow.add(e.pos.x, e.pos.y + 1, e.pos.z, 0, 0, 0, .5, 4, 8, [3, 1.2, 6], [.5, .2, 1], 1, 0, 0);
 }
 export function hurtArea(p, r, dmg, knock, area = true, sky = false) {
+  areaHit(p, r, hitKind.k); // pilares de runa da masmorra (world/dungeon2.js)
   for (const e of enemies) if (e.alive && !e.held && distXZ(e.pos, p) < r + e.radius) {
     if (e.flying && !sky) continue;
     damageEnemy(e, e.type === 'dragon' && sky ? dmg * 2 : dmg, p, e.huge ? 0 : knock, area);
@@ -596,7 +598,7 @@ export function updateEnemies(dt, now) {
     if (e.ghost) { e.vulnT = Math.max(0, (e.vulnT || 0) - dt); const o = e.vulnT > 0 ? .95 : .28 + Math.sin(now / 200) * .05; for (const m of e.mats) m.opacity = o; }
     if (e.element && Math.random() < .35) { const c = { fire: [4, 1.3, .2], ice: [1.5, 2.6, 4], bolt: [2.4, 2, 6] }[e.element]; glow.add(e.pos.x + rv(.4), e.pos.y + rand(.6, 2), e.pos.z + rv(.4), rv(.6), rand(.5, 2), rv(.6), rand(.3, .6), .3, .05, c, c.map(v => v * .2), 1, 0, 0); }
     if (e.elite && Math.random() < .5) { const a = Math.random() * 6.28; glow.add(e.pos.x + Math.cos(a) * e.radius * 1.6, e.pos.y + .2, e.pos.z + Math.sin(a) * e.radius * 1.6, 0, rand(1, 3), 0, .7, .35, .05, [4, 3, .8], [1, .6, .1], 1, 0, 0); } // aura dourada
-    for (const m of e.mats) m.emissive?.setRGB(e.flash * 3 + (e.frozen > 0 ? .2 : 0), e.flash * .3 + (e.frozen > 0 ? .5 : 0), e.flash * .2 + (e.frozen > 0 ? .8 : 0));
+    for (const m of e.mats) m.emissive?.setRGB(e.flash * 2.6 + (e.frozen > 0 ? .2 : 0), e.flash * 2.2 + (e.frozen > 0 ? .5 : 0), e.flash * 1.9 + (e.frozen > 0 ? .8 : 0)); // v25: clarão branco-quente (antes vermelho, se confundia com fogo)
     if (e.held) continue; // na telecinese: quem manda é o jogador
     if (e.puppet) { puppetTick(e, dt); continue; } // cooperativo: inimigo do servidor
     if (e.type === 'dragon') { updateDragon(e, dt, now); continue; }

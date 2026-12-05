@@ -91,8 +91,12 @@ import { toggleBigMap } from './ui/bigmap.js';
 import { updateQuickbar } from './ui/quickbar.js';
 import { openBook, updateBook } from './meta/book.js';
 import { combatMul, counter, lastAim, lastSlash, noteElement, perfectDodge, updateWeakPoints } from './magic/combat2.js';
-import { brew, drink, openHouse, openPotions, requestMarks, updateVillage2, wizHouse } from './world/village2.js';
+import { brew, drink, herbList, openHouse, openPotions, requestMarks, updateVillage2, wizHouse } from './world/village2.js';
 import { rubbleStats } from './fx/rubble.js';
+import { updateWeatherVis, weatherVis } from './fx/weathervis.js';
+import { pet, updatePet } from './meta/pet.js';
+import { firstRun, startFirstRun, updateFirstRun } from './meta/firstrun.js';
+import { areaHit, dungeon2 } from './world/dungeon2.js';
 // @imports-end
 import { model } from './enemies/enemies.js'; // manual: o gerador pula o nome "model"
 //
@@ -168,6 +172,7 @@ for (const id of ['wandbtn', 'wandbtn2']) $(id).onclick = openWandHost;
 for (const id of ['bookbtn', 'bookbtn2']) $(id).onclick = openBook;
 for (const id of ['mygbtn', 'mygbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openMyGestures(); };
 $('introbtn').onclick = () => playIntro(() => showMenu('Reino Arcano'));
+$('firstbtn').onclick = () => withTutorial(() => { prepare('free'); startFirstRun(); }); // tutorial jogável (meta/firstrun.js)
 $('rushbtn').onclick = () => { $('menu').hidden = true; playMission(99); };
 for (const id of ['trainbtn', 'trainbtn2']) $(id).onclick = async () => { S.noCamera = false; await ensureCamera(true); openTrainer(); }; // o treino precisa da câmera mesmo com "sem câmera"
 let startedAt = 0;
@@ -195,7 +200,7 @@ function runTutorial(after) {
   startTutorial(aborted => { banner(aborted ? 'Tutorial interrompido' : 'Calibração salva! ✨', 2.5); if (after) after(); else hideMenu('free'); });
 }
 async function start(mode) {
-  await withTutorial(() => { prepare(mode); if (mode === 'battle') { startReplay(); startBattle(); startSession(); } else banner('Modo livre'); });
+  await withTutorial(() => { prepare(mode); if (mode === 'battle') { startReplay(); startBattle(); startSession(); } else { banner('Modo livre'); if (mode === 'free' && !meta.firstRunDone && !navigator.webdriver) startFirstRun(); } }); // 1ª vez no Livre: primeira aventura
 }
 async function playDaily() {
   await withTutorial(() => {
@@ -363,7 +368,7 @@ export function stepWorld(dt, real, now) {
     // durante o tutorial o mundo congela: recalibrar no meio de uma partida não estraga a partida
     if (S.tutorial) sys('tutorial', () => updateTutorial(dt));
     else {
-      sys('combate', () => updateWeakPoints(dt, now)); sys('vila viva', () => updateVillage2(dt, now)); sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
+      sys('combate', () => updateWeakPoints(dt, now)); sys('vila viva', () => updateVillage2(dt, now)); sys('clima visível', () => updateWeatherVis(dt, now)); sys('pet', () => updatePet(dt, now)); sys('primeira aventura', () => updateFirstRun(dt)); sys('cristais', () => updateShards(dt)); sys('magias', () => updateSpells(dt, now)); sys('inimigos', () => updateEnemies(dt, now));
       sys('batalha', () => updateBattle(dt, now)); sys('missão', () => updateMission(dt)); sys('familiar', () => updateFamiliar(dt, now)); sys('golem', () => updateGolem(dt)); sys('poder', () => updatePower(dt)); sys('nêmesis', () => updateNemesis(dt)); sys('livre', () => updateFreeplay(dt)); sys('acampamentos', () => updateCamps(dt, now)); sys('lobo', () => updateWolf(dt)); sys('aldric', () => updateAldric(dt)); sys('ações', () => updateQuickbar(real)); sys('livro', () => updateBook(real)); sys('gelo', () => updateIce(dt));
   sys('sombra', () => { // câmera parada e sem inimigos andando perto = sombra pode atualizar menos
     const c = camera.position, moved = c.distanceToSquared(shadowCalm.last) > .0004 || Math.abs(camera.rotation.y - shadowCalm.lastY) > .002;
@@ -459,7 +464,7 @@ async function boot() {
   if (!meta.introSeen && !window.__fakeLandmarks && !navigator.webdriver) playIntro(() => showMenu('Reino Arcano')); // primeira visita: abertura (testes automáticos pulam)
   for (const id of ['battle', 'free', 'story', 'survival']) $(id).disabled = false;
   // gancho para depuração e testes automáticos
-  window.__reino = { shatter, rubbleStats, toScreen, lastAim, region, counter, perfectDodge, combatMul, noteElement, lastSlash, wizHouse, openHouse, openPotions, brew, drink, villagers, requestMarks, warmEnemies, ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, enterLandscape, freeDebug, showEnd, CAMPS, toggleWolf, wolf, toggleBigMap, aldricSay, actions: { start, quit, survival: playSurvival, mission: playMission } };
+  window.__reino = { startFirstRun, firstRun, pet, herbList, weatherVis, dungeon2, areaHit, shatter, rubbleStats, toScreen, lastAim, region, counter, perfectDodge, combatMul, noteElement, lastSlash, wizHouse, openHouse, openPotions, brew, drink, villagers, requestMarks, warmEnemies, ar, scene, castRune, clearEnemies, sunDir, coop, onData, toggleAR, settings, enterDungeon, dungeon, ev, placeBuild, toggleMount, mount, react, rune, toggleDiag, castClap, castTidal, toast, chests, shrines, buff, igniteArea, day, stats2, fam, meta, killEnemy, castRoots, roots, setWeather, weather, startMission, mission, S, player, stats, battle, perf, renderer, enemies, spawnEnemy, aimPoint, castMeteor, castWave, castQuake, castTornado, castBlink, slash, strike, dash, gameOver, forced, things, stepWorld, sysErr, memWatch, render, damageEnemy, withKind, freezeEnemy, explode, altCounts, impactCounts, impact, inkFrame, bigHit, audioInit, sound, physCounts, loadPhysics, addBox, heightAt, camera, sysTime, gpuGrass, startEvent, stopEvent, abortMission, makeElite, dropOrb, timeStop, ANCIENT, golem, shadowCalm, buyOrWear, CUTCOL, blood, openTrainer, closeTrainer, playIntro, introSeek, skyLife, awaken, tryAwaken, perfectCut, cheerPeople, masteryLvl, featureOf, thresholdOf, noteHitter, nemesisOnDeath, spawnNemesisNow, castForged, wandMsg, enterLandscape, freeDebug, showEnd, CAMPS, toggleWolf, wolf, toggleBigMap, aldricSay, actions: { start, quit, survival: playSurvival, mission: playMission } };
   requestAnimationFrame(loop);
 }
 // ?wand=CÓDIGO: este aparelho é a varinha (tela leve, sem gerar o mundo)

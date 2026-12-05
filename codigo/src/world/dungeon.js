@@ -15,13 +15,15 @@ import { statMax } from '../meta/stats.js';
 import { mission } from '../meta/missions.js';
 import { heightAt } from './terrain.js';
 import { rv } from '../core/math.js';
+import { bossChest, buildDungeon2, clearDungeon2, updateDungeon2 } from './dungeon2.js';
 // @imports-end
 // Algoritmo: pega um retângulo grande e corta em dois, de novo e de novo (como uma árvore).
 // Cada pedaço final ganha uma sala; salas "irmãs" são ligadas por um corredor em L.
 // Assim toda sala é alcançável e o mapa muda a cada andar (a semente é o número do andar).
 // A masmorra fica embaixo da terra (y = -300): o chão dela "substitui" o terreno ali dentro.
 export const dungeon = { on: false, floor: 1, rooms: [], grid: null, start: null, portal: null, done: false };
-const N = 30, CELL = 4, OX = 300, OZ = 500, FLOOR_Y = -300, H = 6;
+const N = 30, CELL = 4, OX = 300, OZ = 500, H = 6;
+export const FLOOR_Y = -300;
 const inside = (x, z) => x >= OX && x < OX + N * CELL && z >= OZ && z < OZ + N * CELL;
 const cellOf = (x, z) => [Math.floor((x - OX) / CELL), Math.floor((z - OZ) / CELL)];
 export function dungeonGround(x, z) { return dungeon.on && inside(x, z) ? FLOOR_Y : null; }
@@ -65,7 +67,7 @@ function generate(seed) {
   split(0, 0, N, N, 0);
   return { grid, rooms };
 }
-const toWorld = (i, j) => ({ x: OX + (i + .5) * CELL, z: OZ + (j + .5) * CELL });
+export const toWorld = (i, j) => ({ x: OX + (i + .5) * CELL, z: OZ + (j + .5) * CELL });
 let group = null, torchLight = null;
 const wallMat = (M.stone || M.rock).clone(); wallMat.color.set('#6e6560'); // pedra mais escura e úmida
 const torches = [];
@@ -113,7 +115,7 @@ export function enterDungeon(floor = meta.dungeon || 1) {
   dungeon.start = dungeon.rooms[0]; dungeon.start.state = 'clear';
   const far = [...dungeon.rooms].sort((a, b) => Math.hypot(b.c[0] - dungeon.start.c[0], b.c[1] - dungeon.start.c[1]) - Math.hypot(a.c[0] - dungeon.start.c[0], a.c[1] - dungeon.start.c[1]));
   far[0].boss = true; if (far[1] && far[1] !== dungeon.start) far[1].treasure = true;
-  build();
+  build(); buildDungeon2(dungeon.rooms, floor, toWorld); // armadilhas, enigma e baús (world/dungeon2.js)
   const st = toWorld(dungeon.start.c[0] + 1, dungeon.start.c[1]);
   Object.assign(player, { x: st.x, z: st.z }); S.dungeon = true; S.dayCycle = S.dayCycle; // continua o ciclo lá fora
   banner(`🕳️ Masmorra · andar ${floor}`, 3); sound.roar?.();
@@ -121,7 +123,7 @@ export function enterDungeon(floor = meta.dungeon || 1) {
 export function leaveDungeon(reward = 0) {
   if (!dungeon.on) return;
   clearEnemies(); dungeon.on = false; S.dungeon = false;
-  if (group) { scene.remove(group); group = null; } if (torchLight) torchLight.intensity = 0;
+  if (group) { scene.remove(group); group = null; } if (torchLight) torchLight.intensity = 0; clearDungeon2();
   Object.assign(player, { x: saved.x, z: saved.z + 6 });
   if (reward) { const n = earn(0, reward); banner(`Você saiu da masmorra · +${n} 💎`, 3); }
 }
@@ -149,10 +151,11 @@ export function updateDungeon(dt, now) {
   for (const r of dungeon.rooms) if (r.state === 'fight' && r.mobs.every(e => !e.alive)) {
     r.state = 'clear';
     if (r.treasure || r.boss) { const n = earn(0, r.boss ? 3 + dungeon.floor * 2 : 2 + dungeon.floor); banner(`${r.boss ? '👑 Chefe derrotado' : '🧰 Tesouro'}: +${n} 💎`, 3); sound.perk(); }
-    if (r.boss) { dungeon.done = true; battle.boss = null; meta.dungeon = Math.max(meta.dungeon || 1, dungeon.floor + 1); saveMeta(); statMax('dungeon', dungeon.floor); banner('Andar concluído! Volte ao portal azul para sair', 4); }
+    if (r.boss) { bossChest(r, toWorld); dungeon.done = true; battle.boss = null; meta.dungeon = Math.max(meta.dungeon || 1, dungeon.floor + 1); saveMeta(); statMax('dungeon', dungeon.floor); banner('Andar concluído! Volte ao portal azul para sair', 4); }
   }
   const left = dungeon.rooms.filter(r => r.state !== 'clear').length;
   mission.text = dungeon.done ? '🌀 Volte ao portal para sair (recompensa)' : `Andar ${dungeon.floor} · salas restantes: ${left}`;
+  updateDungeon2(dt, now);
 }
 // portal na superfície, perto da vila
 let worldPortal = null;

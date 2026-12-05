@@ -529,9 +529,12 @@ function drawOverlay(dt) {
   for (const n of nums) {
     n.t -= dt; n.p.y += dt * 1.5;
     const s = toScreen(n.p); if (!s.front) continue;
-    g2d.globalAlpha = Math.max(0, n.t); g2d.fillStyle = '#000'; g2d.fillText(n.value, s.x + 1, s.y + 1); g2d.fillStyle = n.color; g2d.fillText(n.value, s.x, s.y);
+    // v25: o número "estoura" grande e assenta (pop), dano alto e avisos especiais saem maiores
+    const big = typeof n.value === 'string' ? 1.25 : Math.min(1.8, 1 + (n.value || 0) / 25), pop = 1 + .7 * Math.max(0, (n.t - .82) / .18);
+    g2d.font = `900 ${Math.round(18 * big * pop)}px system-ui`;
+    g2d.globalAlpha = Math.max(0, Math.min(1, n.t * 1.6)); g2d.fillStyle = '#000'; g2d.fillText(n.value, s.x + 2, s.y + 2); g2d.fillStyle = n.color; g2d.fillText(n.value, s.x, s.y);
   }
-  g2d.globalAlpha = 1;
+  g2d.globalAlpha = 1; g2d.font = 'bold 18px system-ui';
   for (let i = nums.length - 1; i >= 0; i--) if (nums[i].t <= 0) nums.splice(i, 1);
   if (!MOBILE && !S.hand && S.playing) { g2d.fillStyle = '#ffffffaa'; g2d.fillRect(innerWidth / 2 - 1, innerHeight / 2 - 1, 3, 3); }
   void camera;

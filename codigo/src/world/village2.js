@@ -105,6 +105,15 @@ function buildHerbs() {
   for (let i = 0; i < HN; i++) { const kind = KINDS[i % 3]; herbs.push({ i, kind, pos: V(), alive: false }); bulbI.setColorAt(i, _c.setRGB(...HERBS[kind].col)); }
   bulbI.instanceColor.needsUpdate = true;
 }
+// coleta uma erva (você passando por cima, ou o pet buscando — meta/pet.js)
+export function collectHerb(h) {
+  if (!h.alive) return;
+  h.alive = false; meta.herbs[h.kind]++; saveMeta();
+  popNumber(h.pos.clone().add(V(0, 1.4, 0)), `+1 ${HERBS[h.kind].icon}`, '#bbf7d0'); sound.pickup(); stat('herbs', 1);
+  if (!meta.seenHerb) { meta.seenHerb = true; banner(`${HERBS[h.kind].icon} Erva coletada! 3 iguais viram uma poção (🧪 no topo ou P)`, 4); }
+  learn('potions');
+}
+export const herbList = () => herbs;
 function placeHerb(h) {
   for (let k = 0; k < 20; k++) {
     const a = Math.random() * 7, d = rand(25, 95), x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d;
@@ -118,12 +127,7 @@ function updateHerbs(dt, now) {
   stemI.visible = bulbI.visible = on; if (!on) return;
   for (const h of herbs) {
     if (!h.alive || distXZ(h.pos, player) > 160) placeHerb(h);
-    if (h.alive && distXZ(h.pos, player) < 2.2) {
-      h.alive = false; meta.herbs[h.kind]++; saveMeta();
-      popNumber(h.pos.clone().add(V(0, 1.4, 0)), `+1 ${HERBS[h.kind].icon}`, '#bbf7d0'); sound.pickup(); stat('herbs', 1);
-      if (!meta.seenHerb) { meta.seenHerb = true; banner(`${HERBS[h.kind].icon} Erva coletada! 3 iguais viram uma poção (🧪 no topo ou P)`, 4); }
-      learn('potions');
-    }
+    if (h.alive && distXZ(h.pos, player) < 2.2) collectHerb(h);
     const sc = h.alive ? 1 : 0;
     _o.position.copy(h.pos); _o.rotation.set(0, 0, 0); _o.scale.setScalar(sc); _o.updateMatrix(); stemI.setMatrixAt(h.i, _o.matrix);
     _o.position.y += .7 + Math.sin(now / 400 + h.pos.x) * .08; _o.rotation.y = now / 500 + h.i; _o.updateMatrix(); bulbI.setMatrixAt(h.i, _o.matrix);
